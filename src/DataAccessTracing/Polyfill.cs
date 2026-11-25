@@ -22,9 +22,4 @@ namespace DataAccessTracing
         }
     }
 }
-#pragma warning disable IDE0130
-namespace System.Runtime.CompilerServices
-{
-    internal sealed class IsExternalInit { }
-}
 #endif
