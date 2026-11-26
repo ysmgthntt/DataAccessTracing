@@ -34,5 +34,10 @@
         /// A database command builder.
         /// </summary>
         CommandBuilder,
+
+        /// <summary>
+        /// A database batch.
+        /// </summary>
+        Batch,
     }
 }

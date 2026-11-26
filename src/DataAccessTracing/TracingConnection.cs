@@ -159,8 +159,7 @@ namespace DataAccessTracing
                 _createDbBatch = mi!.CreateDelegate<Func<DbBatch>>();
             }
             var innerBatch = _createDbBatch();
-            // TODO: TracingBatch
-            return innerBatch;
+            return new TracingBatch(innerBatch, _traceHandler, this, _factory?.IsParameterValidationEnabled ?? DataAccessTrace.IsParameterValidationEnabledDefault);
         }
 
         public override Task<DataTable> GetSchemaAsync(CancellationToken cancellationToken = default)

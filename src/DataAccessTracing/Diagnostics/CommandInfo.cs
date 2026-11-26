@@ -1,7 +1,7 @@
 ﻿namespace DataAccessTracing.Diagnostics
 {
     /// <summary>
-    /// Provides information about a database command.
+    /// Provides information about a database command or batch.
     /// </summary>
     public sealed class CommandInfo : DbObjectInfo
     {
@@ -15,6 +15,6 @@
         /// </remarks>
         public string? CommandText { get; internal set; }
 
-        internal CommandInfo() : base(DbObjectKind.Command) { }
+        internal CommandInfo(bool isBatch = false) : base(isBatch ? DbObjectKind.Batch : DbObjectKind.Command) { }
     }
 }

@@ -134,7 +134,11 @@ namespace DataAccessTracing
         public override bool CanCreateBatch => _innerFactory.CanCreateBatch;
 
         /// <inheritdoc />
-        public override DbBatch CreateBatch() => _innerFactory.CreateBatch();
+        public override DbBatch CreateBatch()
+        {
+            var innerBatch = _innerFactory.CreateBatch();
+            return new TracingBatch(innerBatch, TraceHandler, null, IsParameterValidationEnabled);
+        }
 
         /// <inheritdoc />
         public override DbBatchCommand CreateBatchCommand() => _innerFactory.CreateBatchCommand();

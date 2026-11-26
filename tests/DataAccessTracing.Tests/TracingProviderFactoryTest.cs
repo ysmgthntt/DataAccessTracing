@@ -38,6 +38,72 @@ namespace DataAccessTracing.Tests
             Assert.Equal(nameof(CreateCommand), info?.CreationMethod?.Name);
         }
 
+#if NET
+        private sealed class BatchProviderFactory : DbProviderFactory
+        {
+            public override bool CanCreateBatch => true;
+            public override DbBatch CreateBatch() => new TestBatch();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CreateBatch(bool validationEnabled)
+        {
+            var executing = new List<CommandExecutionInfo>();
+            var executed = new List<CommandExecutionInfo>();
+            var invalid = new List<InvalidParameterDetails>();
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => executing.Add(info),
+                CommandExecuted = info => executed.Add(info),
+                InvalidParameterDetected = details => invalid.Add(details),
+            };
+            var factory = new TracingProviderFactory(new BatchProviderFactory(), handler)
+            {
+                IsParameterValidationEnabled = validationEnabled,
+            };
+
+            Assert.True(factory.CanCreateBatch);
+            using var batch = Assert.IsType<TracingBatch>(factory.CreateBatch());
+            Assert.Null(batch.Connection);
+            var inner = Assert.IsType<TestBatch>(batch.GetPrivateFieldValue<DbBatch>("_innerBatch"));
+            var info = batch.GetPrivateFieldValue<CommandInfo>("_info");
+            Assert.NotNull(info);
+            Assert.Equal(DbObjectKind.Batch, info.Kind);
+            Assert.Equal(nameof(TracingProviderFactoryTest), info.CreationMethod?.DeclaringType?.Name);
+            Assert.Equal(nameof(CreateBatch), info.CreationMethod?.Name);
+
+            var command = batch.CreateBatchCommand();
+            command.CommandText = "SELECT 1";
+            command.Parameters.Add(new TestParameter { ParameterName = "@missing", Value = 1 });
+            batch.BatchCommands.Add(command);
+            batch.ExecuteNonQuery();
+
+            var executingInfo = Assert.Single(executing);
+            Assert.True(executingInfo.IsInBatch);
+            Assert.Same(info, executingInfo.CommandInfo);
+            Assert.Same(executingInfo, Assert.Single(executed));
+            Assert.Equal(1, inner.ExecutionCount);
+            if (validationEnabled)
+            {
+                var details = Assert.Single(invalid);
+                Assert.Same(executingInfo, details.ExecutionInfo);
+                Assert.Equal(InvalidParameterReason.MissingInCommandText, details.Reason);
+            }
+            else
+                Assert.Empty(invalid);
+        }
+
+        [Fact]
+        public void CreateBatchWhenProviderDoesNotSupportBatch()
+        {
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance);
+            Assert.False(factory.CanCreateBatch);
+            Assert.Throws<NotSupportedException>(() => factory.CreateBatch());
+        }
+#endif
+
         [Fact]
         public void CreateDataAdapter()
         {

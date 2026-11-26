@@ -57,6 +57,11 @@ namespace DataAccessTracing.Diagnostics
         public CommandType CommandType { get; }
 
         /// <summary>
+        /// Gets whether the command is executed as part of a batch.
+        /// </summary>
+        public bool IsInBatch { get; }
+
+        /// <summary>
         /// Gets the duration of the command execution.
         /// </summary>
         public TimeSpan Duration => _sw.Elapsed;
@@ -97,7 +102,7 @@ namespace DataAccessTracing.Diagnostics
 
         internal CommandExecutionInfo(CommandInfo info, ConnectionInfo? connectionInfo, TransactionInfo? transactionInfo,
             string commandText, CommandType commandType, IDataParameterCollection parameterCollection, string executionMethodName,
-            DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled)
+            DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, bool isInBatch = false)
         {
             ExecutionId = Guid.NewGuid();
             CommandInfo = info;
@@ -109,6 +114,7 @@ namespace DataAccessTracing.Diagnostics
             CommandText = commandText;
             CommandType = commandType;
             _parameterCollection = parameterCollection;
+            IsInBatch = isInBatch;
 
             _traceHandler = traceHandler;
             _isParameterValidationEnabled = isParameterValidationEnabled;
@@ -269,14 +275,16 @@ namespace DataAccessTracing.Diagnostics
             return -1;
         }
 
+        internal void Dispose()
+        {
+            _parameterCollection = null;
+            Exception = null;
+            _sw.Stop();
+        }
+
         internal struct Disposer(CommandExecutionInfo info) : IDisposable
         {
-            public void Dispose()
-            {
-                info._parameterCollection = null;
-                info.Exception = null;
-                info._sw.Stop();
-            }
+            public readonly void Dispose() => info.Dispose();
         }
 
         internal Disposer GetDisposer() => new(this);
