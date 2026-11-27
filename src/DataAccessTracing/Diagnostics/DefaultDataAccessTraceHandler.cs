@@ -43,13 +43,15 @@ namespace DataAccessTracing.Diagnostics
         {
             var nl = Environment.NewLine;
             string caller = info.CallerMethod is null ? "" : $"Caller: {GetFullMethodName(info.CallerMethod)}, ";
-            Trace.WriteLine($"[{info.ExecutionMethodName}]{nl}{info.GetParameterExpandedCommandText()}{nl}{caller}Execution Id: {info.ExecutionId}");
+            string batch = info.IsInBatch ? $", Batch Id: {info.CommandInfo.Id}" : "";
+            Trace.WriteLine($"[{info.ExecutionMethodName}]{nl}{info.GetParameterExpandedCommandText()}{nl}{caller}Execution Id: {info.ExecutionId}{batch}");
         }
 
         /// <inheritdoc />
         protected internal override void OnCommandExecuted(CommandExecutionInfo info)
         {
-            Trace.WriteLine($"Command Executed: {info.ExecutionMethodName}, Duration: {info.Duration}, RecordsAffected: {info.RecordsAffected}, Execution Id: {info.ExecutionId}");
+            string batch = info.IsInBatch ? $", Batch Id: {info.CommandInfo.Id}" : "";
+            Trace.WriteLine($"Command Executed: {info.ExecutionMethodName}, Duration: {info.Duration}, RecordsAffected: {info.RecordsAffected}, Execution Id: {info.ExecutionId}{batch}");
         }
 
         /// <inheritdoc />
