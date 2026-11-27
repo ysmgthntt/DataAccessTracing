@@ -249,7 +249,7 @@ namespace DataAccessTracing.Tests
             using var inner = new TestBatch();
             using var batch = new TracingBatch(inner, handler, null, false);
             using var connection = new TestConnection();
-            using var tracingConnection = new TracingConnection(connection, handler, null);
+            using var tracingConnection = new TracingConnection(connection, handler, null, false);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection);
             batch.Timeout = 42;
@@ -284,7 +284,7 @@ namespace DataAccessTracing.Tests
                 CommandExecuted = _ => { },
             };
             using var innerConnection = new TestConnection();
-            using var connection = new TracingConnection(innerConnection, handler, null);
+            using var connection = new TracingConnection(innerConnection, handler, null, false);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
             using var transaction = new TracingTransaction(innerTransaction, handler, connection);
             using var inner = new TestBatch();

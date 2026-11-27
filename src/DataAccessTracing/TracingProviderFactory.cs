@@ -103,7 +103,7 @@ namespace DataAccessTracing
         public override DbConnection? CreateConnection()
         {
             var innerConnection = _innerFactory.CreateConnection();
-            return innerConnection is null ? null : new TracingConnection(innerConnection, TraceHandler, this);
+            return innerConnection is null ? null : new TracingConnection(innerConnection, TraceHandler, this, IsParameterValidationEnabled);
         }
 
         /// <inheritdoc />

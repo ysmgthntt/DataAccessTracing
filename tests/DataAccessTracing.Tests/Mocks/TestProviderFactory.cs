@@ -9,7 +9,7 @@ namespace DataAccessTracing.Tests.Mocks
 
         public TestProviderFactory() { }
 
-        public DataTable? ExecuteReaderDataTable;
+        public DataTable? ExecuteReaderDataTable { get; set; }
 
         public override DbConnection? CreateConnection() => new TestConnection() { ExecuteReaderDataTable = ExecuteReaderDataTable };
 

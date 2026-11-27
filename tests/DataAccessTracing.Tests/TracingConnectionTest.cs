@@ -19,7 +19,7 @@ namespace DataAccessTracing.Tests
 
         // for CallerMethod
         private static TracingConnection CreateTracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, TracingProviderFactory? factory)
-            => new(innerConnection, traceHandler, factory);
+            => new(innerConnection, traceHandler, factory, false);
 
         [Fact]
         public void Constructor()
@@ -82,7 +82,7 @@ namespace DataAccessTracing.Tests
             };
 
             using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null);
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -135,7 +135,7 @@ namespace DataAccessTracing.Tests
             };
 
             using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null);
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -182,7 +182,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             Assert.Equal(0, beginTransCount);
@@ -222,7 +222,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
             Assert.Equal(0, beginTransCount);
@@ -251,7 +251,7 @@ namespace DataAccessTracing.Tests
         {
             var traceHandler = new TestTraceHandler();
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             using var command = tracingConnection.CreateCommand();
             var tracingCommand = Assert.IsType<TracingCommand>(command);
             var innerCommand = tracingCommand.GetInnerCommand();
@@ -294,7 +294,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var innerConnection = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null);
+            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -342,7 +342,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var innerConnection = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null);
+            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -385,7 +385,7 @@ namespace DataAccessTracing.Tests
                 };
 #pragma warning disable CA2000
                 var innerConnection = new TestConnection();
-                var tracingConnection = new TracingConnection(innerConnection, traceHandler, null);
+                var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
 #pragma warning restore CA2000
                 id = tracingConnection.Info.Id;
                 tracingConnection.ConnectionString = "test";

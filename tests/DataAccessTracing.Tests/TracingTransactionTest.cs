@@ -18,7 +18,7 @@ namespace DataAccessTracing.Tests
                 BeginTransaction = (_) => { },
             };
             using var connection = new TestConnection();
-            using var tracingConnection = new TracingConnection(connection, traceHandler, null);
+            using var tracingConnection = new TracingConnection(connection, traceHandler, null, false);
             using var oracleTrans = new System.Data.OracleClient.OracleTransaction(connection, IsolationLevel.Unspecified);
             using var tracingTrans = new TracingTransaction(oracleTrans, traceHandler, tracingConnection);
             Assert.Equal(IsolationLevel.ReadCommitted, tracingTrans.Info.IsolationLevel);
@@ -58,7 +58,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             Assert.Equal(0, beginTransCount);
@@ -102,7 +102,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
             Assert.Equal(0, beginTransCount);
@@ -151,7 +151,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             Assert.Equal(0, beginTransCount);
@@ -195,7 +195,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
             Assert.Equal(0, beginTransCount);
@@ -223,7 +223,7 @@ namespace DataAccessTracing.Tests
                 BeginTransaction = (_) => { },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             var trans = tracingConnection.BeginTransaction();
@@ -244,7 +244,7 @@ namespace DataAccessTracing.Tests
                 BeginTransaction = (_) => { },
             };
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null);
+            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             var trans = await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken);
@@ -281,7 +281,7 @@ namespace DataAccessTracing.Tests
                     },
                 };
                 using var innerConnection = new TestConnection();
-                using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null);
+                using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
                 connectionId = tracingConnection.Info.Id;
                 tracingConnection.ConnectionString = "test";
                 tracingConnection.Open();

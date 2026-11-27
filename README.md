@@ -196,6 +196,28 @@ Available events include:
 | `OnDisposeLeakDetected` | An object is detected as not properly disposed. |
 | `OnInvalidParameterDetected` | Invalid command parameters are detected. |
 
+## Using TracingDataSource
+
+On .NET 8 or later, you can wrap an existing `DbDataSource` directly without using a `TracingProviderFactory`. For example, with Npgsql:
+
+```csharp
+using DataAccessTracing;
+using Npgsql;
+
+var innerDataSource = NpgsqlDataSource.Create(connectionString);
+using var dataSource = new TracingDataSource(innerDataSource, new MyTraceHandler())
+{
+    IsParameterValidationEnabled = true
+};
+
+using var command = dataSource.CreateCommand("SELECT 1");
+var result = command.ExecuteScalar();
+```
+
+The supplied trace handler receives events for operations performed through the data source. `IsParameterValidationEnabled` initially uses `DataAccessTrace.IsParameterValidationEnabledDefault` and can be set for objects subsequently created by the data source.
+
+Disposing `TracingDataSource` also disposes the wrapped data source. Data sources are checked for disposal leaks, but not for being unused.
+
 ## Exception Handling
 
 When parameter validation is enabled and the default trace handler is used, an `InvalidParameterException` is thrown if invalid parameters are detected.

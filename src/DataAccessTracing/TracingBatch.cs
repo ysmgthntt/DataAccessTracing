@@ -45,9 +45,7 @@ namespace DataAccessTracing
                 }
                 else if (value is not null)
                 {
-                    var innerFactory = DbProviderFactories.GetFactory(value);
-                    var tracingFactory = innerFactory is null ? null : new TracingProviderFactory(innerFactory);
-                    _connection = new TracingConnection(value, _traceHandler, tracingFactory);
+                    _connection = new TracingConnection(value, _traceHandler, null, _isParameterValidationEnabled);
                     _innerBatch.Connection = value;
                 }
                 else

@@ -5,53 +5,100 @@ using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing
 {
-    internal sealed class TracingDataSource : DbDataSource
+    /// <summary>
+    /// A data source that wraps another data source to add tracing functionality.
+    /// </summary>
+    /// <remarks>
+    /// Disposing this data source also disposes the wrapped data source.
+    /// </remarks>
+    public sealed class TracingDataSource : DbDataSource
     {
         private readonly DbDataSource _innerDataSource;
         private readonly DataAccessTraceHandler _traceHandler;
-        private readonly TracingProviderFactory _factory;
-        private readonly DataSourceInfo _info;
+        private readonly TracingProviderFactory? _factory;
+        private readonly DataSourceInfo _info = new();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether parameter validation is enabled.
+        /// </summary>
+        /// <remarks>
+        /// The initial value is determined by
+        /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/>.
+        /// </remarks>
+        public bool IsParameterValidationEnabled
+        {
+            get => _factory?.IsParameterValidationEnabled ?? field;
+            set
+            {
+                if (_factory is not null)
+                    throw new InvalidOperationException("Cannot set IsParameterValidationEnabled when using a TracingProviderFactory.");
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Initializes a new instance with the data source and trace handler to use.
+        /// </summary>
+        /// <param name="innerDataSource">The data source to wrap. It is disposed with this instance.</param>
+        /// <param name="traceHandler">The trace handler to use.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="innerDataSource"/> or <paramref name="traceHandler"/> is <see langword="null"/>.
+        /// </exception>
+        public TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler traceHandler)
+        {
+            ArgumentNullException.ThrowIfNull(innerDataSource);
+            ArgumentNullException.ThrowIfNull(traceHandler);
+            _innerDataSource = innerDataSource;
+            _traceHandler = traceHandler;
+            IsParameterValidationEnabled = DataAccessTrace.IsParameterValidationEnabledDefault;
+        }
 
         internal TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler traceHandler, TracingProviderFactory factory)
         {
             _innerDataSource = innerDataSource;
             _traceHandler = traceHandler;
             _factory = factory;
-            _info = new();
         }
 
+        /// <inheritdoc />
         public override string ConnectionString => _innerDataSource.ConnectionString;
 
+        /// <inheritdoc />
         protected override DbConnection CreateDbConnection()
         {
             var innerConnection = CreateInnerConnection(_innerDataSource);
-            return new TracingConnection(innerConnection, _traceHandler, _factory);
+            return new TracingConnection(innerConnection, _traceHandler, _factory, IsParameterValidationEnabled);
         }
 
+        /// <inheritdoc />
         protected override DbConnection OpenDbConnection()
         {
             var innerConnection = OpenInnerConnection(_innerDataSource);
-            return new TracingConnection(innerConnection, _traceHandler, _factory);
+            return new TracingConnection(innerConnection, _traceHandler, _factory, IsParameterValidationEnabled);
         }
 
+        /// <inheritdoc />
         protected override async ValueTask<DbConnection> OpenDbConnectionAsync(CancellationToken cancellationToken)
         {
             var innerConnection = await OpenInnerConnectionAsync(_innerDataSource, cancellationToken).ConfigureAwait(false);
-            return new TracingConnection(innerConnection, _traceHandler, _factory);
+            return new TracingConnection(innerConnection, _traceHandler, _factory, IsParameterValidationEnabled);
         }
 
+        /// <inheritdoc />
         protected override DbCommand CreateDbCommand(string? commandText)
         {
             var innerCommand = CreateInnerCommand(_innerDataSource, commandText);
-            return new TracingCommand(innerCommand, _traceHandler, null, _factory.IsParameterValidationEnabled);
+            return new TracingCommand(innerCommand, _traceHandler, null, IsParameterValidationEnabled);
         }
 
+        /// <inheritdoc />
         protected override DbBatch CreateDbBatch()
         {
             var innerBatch = CreateInnerBatch(_innerDataSource);
-            return new TracingBatch(innerBatch, _traceHandler, null, _factory.IsParameterValidationEnabled);
+            return new TracingBatch(innerBatch, _traceHandler, null, IsParameterValidationEnabled);
         }
 
+        /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -64,6 +111,7 @@ namespace DataAccessTracing
                 GC.SuppressFinalize(this);
         }
 
+        /// <inheritdoc />
         protected override async ValueTask DisposeAsyncCore()
         {
             await _innerDataSource.DisposeAsync().ConfigureAwait(false);
@@ -72,6 +120,7 @@ namespace DataAccessTracing
             GC.SuppressFinalize(this);
         }
 
+        /// <inheritdoc />
         ~TracingDataSource()
         {
             try

@@ -12,17 +12,20 @@ namespace DataAccessTracing
     {
         private readonly DbConnection _innerConnection;
         private readonly DataAccessTraceHandler _traceHandler;
-        private readonly TracingProviderFactory? _factory;
+        private TracingProviderFactory? _factory;
+        private readonly bool _isParameterValidationEnabled;
 
-        private readonly ConnectionInfo _info = new();
+        private readonly ConnectionInfo _info;
 
         internal ConnectionInfo Info => _info;
 
-        internal TracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, TracingProviderFactory? factory)
+        internal TracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, TracingProviderFactory? factory, bool isParameterValidationEnabled)
         {
             _innerConnection = innerConnection;
             _traceHandler = traceHandler;
             _factory = factory;
+            _isParameterValidationEnabled = isParameterValidationEnabled;
+            _info = new();
 
             if (innerConnection.State == ConnectionState.Open)
                 OpenConnection();
@@ -65,7 +68,20 @@ namespace DataAccessTracing
 
         public override ConnectionState State => _innerConnection.State;
 
-        protected override DbProviderFactory? DbProviderFactory => _factory;
+        protected override DbProviderFactory? DbProviderFactory => _factory ??= CreateTracingProviderFactory();
+
+        private TracingProviderFactory? CreateTracingProviderFactory()
+        {
+            DbProviderFactory? innerFactory;
+#if !NET35
+            innerFactory = DbProviderFactories.GetFactory(_innerConnection);
+#else
+            innerFactory = (DbProviderFactory)_innerConnection.GetType().GetProperty(nameof(DbProviderFactory), BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_innerConnection, null);
+#endif
+            if (innerFactory is null)
+                return null;
+            return new TracingProviderFactory(innerFactory, _traceHandler) { IsParameterValidationEnabled = _isParameterValidationEnabled };
+        }
 
         public override void ChangeDatabase(string databaseName) => _innerConnection.ChangeDatabase(databaseName);
 
@@ -94,7 +110,7 @@ namespace DataAccessTracing
         protected override DbCommand CreateDbCommand()
         {
             var innerCommand = _innerConnection.CreateCommand();
-            return new TracingCommand(innerCommand, _traceHandler, this, _factory?.IsParameterValidationEnabled ?? DataAccessTrace.IsParameterValidationEnabledDefault);
+            return new TracingCommand(innerCommand, _traceHandler, this, _isParameterValidationEnabled);
         }
 
         protected override object? GetService(Type service) => ((IServiceProvider)_innerConnection).GetService(service);
@@ -159,7 +175,7 @@ namespace DataAccessTracing
                 _createDbBatch = mi!.CreateDelegate<Func<DbBatch>>();
             }
             var innerBatch = _createDbBatch();
-            return new TracingBatch(innerBatch, _traceHandler, this, _factory?.IsParameterValidationEnabled ?? DataAccessTrace.IsParameterValidationEnabledDefault);
+            return new TracingBatch(innerBatch, _traceHandler, this, _isParameterValidationEnabled);
         }
 
         public override Task<DataTable> GetSchemaAsync(CancellationToken cancellationToken = default)

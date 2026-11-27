@@ -26,14 +26,39 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ReplaceDbProviderFactoriesWithTracingProviders_ShouldReplaceFactory()
         {
+            var tracingFactory = new TracingProviderFactory(new TestProviderFactory());
+            Assert.False(tracingFactory.IsParameterValidationEnabled);
+#if NET
+#pragma warning disable CA2000
+            var tracingDataSource = new TracingDataSource(new TestDataSource(), new EmptyTraceHandler());
+            Assert.False(tracingDataSource.IsParameterValidationEnabled);
+#endif
+
             DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler());
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
+
+            Assert.False(tracingFactory.IsParameterValidationEnabled);
+            tracingFactory = new TracingProviderFactory(new TestProviderFactory());
+            Assert.True(tracingFactory.IsParameterValidationEnabled);
+#if NET
+            Assert.False(tracingDataSource.IsParameterValidationEnabled);
+            tracingDataSource = new TracingDataSource(new TestDataSource(), new EmptyTraceHandler());
+            Assert.True(tracingDataSource.IsParameterValidationEnabled);
+#endif
 
             _ = new TracingProviderFactory(new TestProviderFactory());
             _ = TracingProviderFactory<TestProviderFactory>.Instance;
 
             DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler());
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
+
+            tracingFactory = new TracingProviderFactory(new TestProviderFactory());
+            Assert.True(tracingFactory.IsParameterValidationEnabled);
+#if NET
+            tracingDataSource = new TracingDataSource(new TestDataSource(), new EmptyTraceHandler());
+            Assert.True(tracingDataSource.IsParameterValidationEnabled);
+#pragma warning restore CA2000
+#endif
 
 #if NET
             DbProviderFactories.RegisterFactory("PrivateProviderFactory", typeof(PrivateProviderFactory).AssemblyQualifiedName!);
@@ -59,11 +84,12 @@ namespace DataAccessTracing.Tests
                     var name = row["InvariantName"].ToString()!;
                     var factory = DbProviderFactories.GetFactory(name);
 #pragma warning disable xUnit2032 // Type assertions based on 'assignable from' are confusingly named
-                    var tracingFactory = Assert.IsAssignableFrom<TracingProviderFactory>(factory);
+                    tracingFactory = Assert.IsAssignableFrom<TracingProviderFactory>(factory);
 #pragma warning restore xUnit2032 // Type assertions based on 'assignable from' are confusingly named
                     var typeName = row["AssemblyQualifiedName"].ToString()!;
                     Type originalType = Type.GetType(typeName)!;
                     Assert.Equal(originalType, tracingFactory.InnerFactory.GetType());
+                    Assert.True(tracingFactory.IsParameterValidationEnabled);
                 }
                 Assert.Equal(1, s_privateProviderFactoryCreateCount);
 
