@@ -85,6 +85,7 @@ namespace DataAccessTracing
                 else
                 {
                     _connection = null;
+                    _innerCommand.Connection = null;
                 }
             }
         }
