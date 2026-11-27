@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Transactions;
 using DataAccessTracing.Diagnostics;
 
@@ -165,18 +166,14 @@ namespace DataAccessTracing
 #if NET
         public override bool CanCreateBatch => _innerConnection.CanCreateBatch;
 
-        private Func<DbBatch>? _createDbBatch;
-
         protected override DbBatch CreateDbBatch()
         {
-            if (_createDbBatch is null)
-            {
-                var mi = _innerConnection.GetType().GetMethod(nameof(CreateDbBatch), BindingFlags.NonPublic | BindingFlags.Instance);
-                _createDbBatch = mi!.CreateDelegate<Func<DbBatch>>();
-            }
-            var innerBatch = _createDbBatch();
+            var innerBatch = CreateInnerBatch(_innerConnection);
             return new TracingBatch(innerBatch, _traceHandler, this, _isParameterValidationEnabled);
         }
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(CreateDbBatch))]
+        private static extern DbBatch CreateInnerBatch(DbConnection connection);
 
         public override Task<DataTable> GetSchemaAsync(CancellationToken cancellationToken = default)
             => _innerConnection.GetSchemaAsync(cancellationToken);

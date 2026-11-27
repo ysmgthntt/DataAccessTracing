@@ -84,6 +84,16 @@ namespace DataAccessTracing.Tests.Mocks
             return trans;
         }
 
+        public override bool CanCreateBatch => true;
+
+        public int CreateBatchCount { get; private set; }
+
+        protected override DbBatch CreateDbBatch()
+        {
+            CreateBatchCount++;
+            return new TestBatch { Connection = this };
+        }
+
         public override async Task CloseAsync()
         {
             await base.CloseAsync().ConfigureAwait(false);
