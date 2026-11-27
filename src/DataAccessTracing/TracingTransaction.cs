@@ -13,7 +13,7 @@ namespace DataAccessTracing
 
         internal TransactionInfo Info => _info;
 
-        internal TracingTransaction(DbTransaction innerTransaction, DataAccessTraceHandler traceHandler, TracingConnection connnection)
+        internal TracingTransaction(DbTransaction innerTransaction, DataAccessTraceHandler traceHandler, TracingConnection connnection, IStopwatch stopwatch)
         {
             _innerTransaction = innerTransaction;
             _traceHandler = traceHandler;
@@ -28,7 +28,7 @@ namespace DataAccessTracing
                 : _innerTransaction.IsolationLevel;
 #endif
 
-            _info = new TransactionInfo(connnection.Info, isolationLevel);
+            _info = new TransactionInfo(connnection.Info, isolationLevel, stopwatch);
 
             _traceHandler.OnBeginTransaction(_info);
             _info.Begin();

@@ -14,14 +14,20 @@ namespace DataAccessTracing
         private TracingConnection? _connection;
         private TracingTransaction? _transaction;
         private readonly bool _isParameterValidationEnabled;
+        private readonly Func<IStopwatch> _stopwatchFactory;
         private readonly CommandInfo _info;
 
         internal TracingBatch(DbBatch innerBatch, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled)
+            : this(innerBatch, traceHandler, connection, isParameterValidationEnabled, SystemStopwatch.Factory)
+        { }
+
+        internal TracingBatch(DbBatch innerBatch, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
         {
             _innerBatch = innerBatch;
             _traceHandler = traceHandler;
             _connection = connection;
             _isParameterValidationEnabled = isParameterValidationEnabled;
+            _stopwatchFactory = stopwatchFactory;
             _info = new(isBatch: true);
         }
 
@@ -45,7 +51,7 @@ namespace DataAccessTracing
                 }
                 else if (value is not null)
                 {
-                    _connection = new TracingConnection(value, _traceHandler, null, _isParameterValidationEnabled);
+                    _connection = new TracingConnection(value, _traceHandler, null, _isParameterValidationEnabled, _stopwatchFactory);
                     _innerBatch.Connection = value;
                 }
                 else
@@ -123,7 +129,7 @@ namespace DataAccessTracing
                 throw;
             }
             OnExecuted(infoArray);
-            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(infoArray), behavior, _connection);
+            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(infoArray), _stopwatchFactory(), behavior, _connection);
         }
 
         public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken = default)
@@ -175,7 +181,7 @@ namespace DataAccessTracing
                 throw;
             }
             OnExecuted(infoArray);
-            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(infoArray), behavior, _connection);
+            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(infoArray), _stopwatchFactory(), behavior, _connection);
         }
 
         [SuppressMessage("Usage", "CA2215")]
@@ -227,7 +233,7 @@ namespace DataAccessTracing
             {
                 var command = commands[i];
                 infoArray[i] = new CommandExecutionInfo(_info, _connection?.Info, _transaction?.Info, command.CommandText, command.CommandType, command.Parameters, methodName,
-                    _traceHandler, _isParameterValidationEnabled, isInBatch: true);
+                    _traceHandler, _isParameterValidationEnabled, _stopwatchFactory(), isInBatch: true);
             }
             var disposer = new ExecutionDisposer(infoArray);
             try

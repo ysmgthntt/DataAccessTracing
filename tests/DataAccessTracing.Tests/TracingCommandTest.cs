@@ -74,7 +74,7 @@ namespace DataAccessTracing.Tests
             using var cnn = new TestConnection();
             using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
             using var trans = new TestTransaction(cnn, IsolationLevel.Chaos);
-            using var tracingTrans = new TracingTransaction(trans, traceHandler, tracingConnection);
+            using var tracingTrans = new TracingTransaction(trans, traceHandler, tracingConnection, SystemStopwatch.Factory());
             Assert.Null(tracingCommand.Transaction);
             Assert.Null(cmd.Transaction);
             tracingCommand.Transaction = trans;

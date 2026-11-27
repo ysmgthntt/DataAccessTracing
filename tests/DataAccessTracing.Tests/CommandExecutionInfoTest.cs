@@ -25,7 +25,7 @@ namespace DataAccessTracing.Tests
                 new TestParameter { ParameterName = "@C100", Value = "VALUE8", DbType = DbType.Int32 },
                 new TestParameter { ParameterName = "@C10", Value = "VALUE9", DbType = DbType.Int32 },
             ];
-            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "GetParameterExpandedCommandText", s_traceHandler, false);
+            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "GetParameterExpandedCommandText", s_traceHandler, false, SystemStopwatch.Factory());
             var extendedCommandText = info.GetParameterExpandedCommandText();
             Assert.Equal("SELECT VALUE2, VALUE3, VALUE1, VALUE6, VALUE4, VALUE5, VALUE7, VALUE7, VALUE80, VALUE9, VALUE8", extendedCommandText);
         }
@@ -40,7 +40,7 @@ namespace DataAccessTracing.Tests
                 new TestParameter { ParameterName = "@P", Value = "VALUE1" },
                 new TestParameter { ParameterName = "@PPP", Value = "VALUE3" },
             ];
-            new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, validParams, "ParameterValidationMissingInCommandText", defaultTraceHandler, true)
+            new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, validParams, "ParameterValidationMissingInCommandText", defaultTraceHandler, true, SystemStopwatch.Factory())
                 .Begin();
 
             TestParameterCollection invalidParams =
@@ -66,12 +66,12 @@ namespace DataAccessTracing.Tests
                         invalidCount++;
                     },
                 };
-                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationMissingInCommandText", traceHandler, true);
+                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationMissingInCommandText", traceHandler, true, SystemStopwatch.Factory());
                 Assert.Equal(0, invalidCount);
                 invalidInfo.Begin();
                 Assert.Equal(1, invalidCount);
 
-                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationMissingInCommandText", defaultTraceHandler, true);
+                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationMissingInCommandText", defaultTraceHandler, true, SystemStopwatch.Factory());
                 var ex = Assert.Throws<InvalidParameterException>(invalidInfo.Begin);
                 Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
                 Assert.Equal(invalidInfo, ex.ExecutionInfo);
@@ -83,7 +83,7 @@ namespace DataAccessTracing.Tests
             }
 
             const string storedProc = "TestProc";
-            new CommandExecutionInfo(new CommandInfo(), null, null, storedProc, CommandType.StoredProcedure, invalidParams, "ParameterValidationMissingInCommandText", defaultTraceHandler, true)
+            new CommandExecutionInfo(new CommandInfo(), null, null, storedProc, CommandType.StoredProcedure, invalidParams, "ParameterValidationMissingInCommandText", defaultTraceHandler, true, SystemStopwatch.Factory())
                 .Begin();
         }
 
@@ -98,7 +98,7 @@ namespace DataAccessTracing.Tests
                 new TestParameter { ParameterName = "@PP", Value = "VALUE2" },
                 new TestParameter { ParameterName = "@PPP", Value = "VALUE3" },
             ];
-            new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, validParams, "ParameterValidationDuplicateParameterName", defaultTraceHandler, true)
+            new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, validParams, "ParameterValidationDuplicateParameterName", defaultTraceHandler, true, SystemStopwatch.Factory())
                 .Begin();
 
             TestParameterCollection invalidParams =
@@ -127,12 +127,12 @@ namespace DataAccessTracing.Tests
                 },
             };
             {
-                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationDuplicateParameterName", traceHandler, true);
+                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationDuplicateParameterName", traceHandler, true, SystemStopwatch.Factory());
                 Assert.Equal(0, invalidCount);
                 invalidInfo.Begin();
                 Assert.Equal(1, invalidCount);
 
-                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationDuplicateParameterName", defaultTraceHandler, true);
+                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, invalidParams, "ParameterValidationDuplicateParameterName", defaultTraceHandler, true, SystemStopwatch.Factory());
                 var ex = Assert.Throws<InvalidParameterException>(() => invalidInfo.Begin());
                 Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
                 Assert.Equal(invalidInfo, ex.ExecutionInfo);
@@ -144,12 +144,12 @@ namespace DataAccessTracing.Tests
             }
             {
                 sql = "TestProc";
-                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.StoredProcedure, invalidParams, "ParameterValidationDuplicateParameterName", traceHandler, true);
+                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.StoredProcedure, invalidParams, "ParameterValidationDuplicateParameterName", traceHandler, true, SystemStopwatch.Factory());
                 Assert.Equal(1, invalidCount);
                 invalidInfo.Begin();
                 Assert.Equal(2, invalidCount);
 
-                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.StoredProcedure, invalidParams, "ParameterValidationDuplicateParameterName", defaultTraceHandler, true);
+                invalidInfo = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.StoredProcedure, invalidParams, "ParameterValidationDuplicateParameterName", defaultTraceHandler, true, SystemStopwatch.Factory());
                 var ex = Assert.Throws<InvalidParameterException>(() => invalidInfo.Begin());
                 Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
                 Assert.Equal(invalidInfo, ex.ExecutionInfo);
@@ -193,7 +193,7 @@ namespace DataAccessTracing.Tests
         {
             const string sql = "SELECT @P ";
             TestParameterCollection parameters = [new TestParameter { ParameterName = "@P", Value = "value", DbType = dbType }];
-            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "DbTypeTest", s_traceHandler, false);
+            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "DbTypeTest", s_traceHandler, false, SystemStopwatch.Factory());
             string expected = $"SELECT {(quote ? "'value'" : "value")} ";
             Assert.Equal(expected, info.GetParameterExpandedCommandText());
         }
@@ -207,7 +207,7 @@ namespace DataAccessTracing.Tests
         {
             const string sql = "SELECT @P ";
             TestParameterCollection parameters = [new TestParameter { ParameterName = "@P", Value = "value", Direction = direction }];
-            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "ParameterDirectionTest", s_traceHandler, false);
+            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "ParameterDirectionTest", s_traceHandler, false, SystemStopwatch.Factory());
             string expected = expand ? "SELECT 'value' " : sql;
             Assert.Equal(expected, info.GetParameterExpandedCommandText());
         }
@@ -219,7 +219,7 @@ namespace DataAccessTracing.Tests
             {
                 const string sql = "SELECT @P ";
                 TestParameterCollection parameters = [new TestParameter { ParameterName = "@P", Value = value, DbType = dbType }];
-                var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "ParameterValueTest", s_traceHandler, false);
+                var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.Text, parameters, "ParameterValueTest", s_traceHandler, false, SystemStopwatch.Factory());
                 Assert.Equal(expected, info.GetParameterExpandedCommandText());
             }
             Test("SELECT NULL ", null);
@@ -242,7 +242,7 @@ namespace DataAccessTracing.Tests
                 new TestParameter { ParameterName = "@Param3", Value = "VALUE3", DbType = DbType.Object, Direction = ParameterDirection.InputOutput },
                 new TestParameter { ParameterName = "@Param4", Value = "VALUE4", DbType = DbType.Boolean, Direction = ParameterDirection.ReturnValue },
             ];
-            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.StoredProcedure, parameters, "GetStoredProcCommandTextTest", s_traceHandler, false);
+            var info = new CommandExecutionInfo(new CommandInfo(), null, null, sql, CommandType.StoredProcedure, parameters, "GetStoredProcCommandTextTest", s_traceHandler, false, SystemStopwatch.Factory());
             var extendedCommandText = info.GetParameterExpandedCommandText();
             var nl = Environment.NewLine;
             Assert.Equal("TestProc"

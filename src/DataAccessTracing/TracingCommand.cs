@@ -15,14 +15,20 @@ namespace DataAccessTracing
         private TracingConnection? _connection;
         private TracingTransaction? _transaction;
         private readonly bool _isParameterValidationEnabled;
+        private readonly Func<IStopwatch> _stopwatchFactory;
         private readonly CommandInfo _info;
 
         internal TracingCommand(DbCommand innerCommand, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled)
+            : this(innerCommand, traceHandler, connection, isParameterValidationEnabled, SystemStopwatch.Factory)
+        { }
+
+        internal TracingCommand(DbCommand innerCommand, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
         {
             _innerCommand = innerCommand;
             _traceHandler = traceHandler;
             _connection = connection;
             _isParameterValidationEnabled = isParameterValidationEnabled;
+            _stopwatchFactory = stopwatchFactory;
             _info = new();
         }
 
@@ -79,7 +85,7 @@ namespace DataAccessTracing
                 }
                 else if (value is not null)
                 {
-                    _connection = new TracingConnection(value, _traceHandler, null, _isParameterValidationEnabled);
+                    _connection = new TracingConnection(value, _traceHandler, null, _isParameterValidationEnabled, _stopwatchFactory);
                     _innerCommand.Connection = value;
                 }
                 else
@@ -167,7 +173,7 @@ namespace DataAccessTracing
             }
             info.End();
             _traceHandler.OnCommandExecuted(info);
-            return new TracingDataReader(innerReader, _traceHandler, info.ExecutionId, behavior, _connection);
+            return new TracingDataReader(innerReader, _traceHandler, info.ExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
 #if !NET35
@@ -226,7 +232,7 @@ namespace DataAccessTracing
             }
             info.End();
             _traceHandler.OnCommandExecuted(info);
-            return new TracingDataReader(innerReader, _traceHandler, info.ExecutionId, behavior, _connection);
+            return new TracingDataReader(innerReader, _traceHandler, info.ExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
 #if !NETFRAMEWORK
@@ -297,7 +303,7 @@ namespace DataAccessTracing
         {
             Used();
             info = new CommandExecutionInfo(_info, _connection?.Info, _transaction?.Info, _innerCommand.CommandText, _innerCommand.CommandType, _innerCommand.Parameters, methodName,
-                _traceHandler, _isParameterValidationEnabled);
+                _traceHandler, _isParameterValidationEnabled, _stopwatchFactory());
             var disposer = info.GetDisposer();
             try
             {

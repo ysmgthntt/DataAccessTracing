@@ -26,12 +26,13 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public TimeSpan Duration => _sw.Elapsed;
 
-        private readonly Stopwatch _sw = new();
+        private readonly IStopwatch _sw;
 
-        internal TransactionInfo(ConnectionInfo connectionInfo, IsolationLevel isolationLevel) : base(DbObjectKind.Transaction)
+        internal TransactionInfo(ConnectionInfo connectionInfo, IsolationLevel isolationLevel, IStopwatch stopwatch) : base(DbObjectKind.Transaction)
         {
             ConnectionInfo = connectionInfo;
             IsolationLevel = isolationLevel;
+            _sw = stopwatch;
         }
 
         internal void Begin() => _sw.Start();

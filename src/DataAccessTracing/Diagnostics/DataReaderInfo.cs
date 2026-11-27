@@ -22,12 +22,13 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         public TimeSpan Duration => _sw.Elapsed;
 
-        private readonly Stopwatch _sw;
+        private readonly IStopwatch _sw;
 
-        internal DataReaderInfo(Guid executionId) : base(DbObjectKind.DataReader)
+        internal DataReaderInfo(Guid executionId, IStopwatch stopwatch) : base(DbObjectKind.DataReader)
         {
             ExecutionId = executionId;
-            _sw = Stopwatch.StartNew();
+            _sw = stopwatch;
+            _sw.Start();
         }
 
         internal void Close(int rowCount)
