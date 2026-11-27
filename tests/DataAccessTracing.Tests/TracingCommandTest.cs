@@ -55,6 +55,10 @@ namespace DataAccessTracing.Tests
             Assert.NotNull(factory);
             factory = tracingConnection.GetPrivateFieldValue<TracingProviderFactory>("_factory");
             Assert.NotNull(factory);
+
+            tracingCommand.Connection = null;
+            Assert.Null(tracingCommand.Connection);
+            Assert.Null(cmd.Connection);
         }
 
         [Fact]
