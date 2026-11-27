@@ -4,7 +4,7 @@ using System.Data.Common;
 
 namespace DataAccessTracing.Tests.Mocks
 {
-    internal sealed class TestDataReader(DbDataReader dataReader) : DbDataReader
+    internal sealed class TestDataReader(DbDataReader dataReader, TestConnection? connection, CommandBehavior commandBehavior) : DbDataReader
     {
         public override object this[int ordinal] => dataReader[ordinal];
 
@@ -47,7 +47,12 @@ namespace DataAccessTracing.Tests.Mocks
         public override bool Read() => dataReader.Read();
 
         public override DataTable? GetSchemaTable() => dataReader.GetSchemaTable();
-        public override void Close() => dataReader?.Close();
+        public override void Close()
+        {
+            dataReader?.Close();
+            if (commandBehavior == CommandBehavior.CloseConnection)
+                connection?.Close();
+        }
 
         //
 

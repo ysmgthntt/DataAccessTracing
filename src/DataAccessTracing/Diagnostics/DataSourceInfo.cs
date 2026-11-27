@@ -1,0 +1,10 @@
+namespace DataAccessTracing.Diagnostics
+{
+    /// <summary>
+    /// Provides information about a database data source.
+    /// </summary>
+    public sealed class DataSourceInfo : DbObjectInfo
+    {
+        internal DataSourceInfo() : base(DbObjectKind.DataSource) { }
+    }
+}

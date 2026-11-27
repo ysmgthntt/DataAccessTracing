@@ -120,6 +120,134 @@ namespace DataAccessTracing.Tests
 
             await Task.WhenAll(tasks);
         }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task DataSourceTest(bool createUsingFactory)
+        {
+            int openCount = 0, closeCount = 0, executingCount = 0, executedCount = 0, dataReaderClosedCount = 0;
+            string? sql = null;
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) =>
+                {
+                    openCount++;
+                },
+                ConnectionClosed = (_) =>
+                {
+                    closeCount++;
+                },
+                CommandExecuting = (info) =>
+                {
+                    Assert.Equal(sql, info.CommandText);
+                    executingCount++;
+                },
+                CommandExecuted = (info) =>
+                {
+                    Assert.Equal(sql, info.CommandText);
+                    executedCount++;
+                },
+                DataReaderClosed = (info) =>
+                {
+                    Assert.Equal(1, info.RowCount);
+                    dataReaderClosedCount++;
+                },
+            };
+            var factory = new TracingProviderFactory(NpgsqlFactory.Instance, traceHandler);
+            using var dataSource = createUsingFactory ? factory.CreateDataSource(ConnectionString)
+#pragma warning disable CA2000
+                : new TracingDataSource(NpgsqlDataSource.Create(ConnectionString), traceHandler, factory);
+#pragma warning restore CA2000
+            using (var connection = dataSource.CreateConnection())
+            {
+                Assert.Equal(0, openCount);
+                connection.Open();
+                Assert.Equal(1, openCount);
+                Assert.Equal(0, closeCount);
+            }
+            Assert.Equal(1, closeCount);
+            Assert.Equal(1, openCount);
+            using (var connection = dataSource.OpenConnection())
+            {
+                Assert.Equal(2, openCount);
+                Assert.Equal(1, closeCount);
+            }
+            Assert.Equal(2, closeCount);
+            using (var command = dataSource.CreateCommand())
+            {
+                sql = "SELECT * FROM TestTable WHERE ID = 1";
+                command.CommandText = sql;
+                Assert.Equal(2, openCount);
+                Assert.Equal(2, closeCount);
+                Assert.Equal(0, executingCount);
+                Assert.Equal(0, executedCount);
+                command.ExecuteScalar();
+                Assert.Equal(2, openCount);
+                Assert.Equal(2, closeCount);
+                Assert.Equal(1, executingCount);
+                Assert.Equal(1, executedCount);
+                command.ExecuteNonQuery();
+                Assert.Equal(2, openCount);
+                Assert.Equal(2, closeCount);
+                Assert.Equal(2, executingCount);
+                Assert.Equal(2, executedCount);
+                using (var dr = command.ExecuteReader(CommandBehavior.CloseConnection))
+                {
+                    Assert.Equal(2, openCount);
+                    Assert.Equal(2, closeCount);
+                    Assert.Equal(3, executingCount);
+                    Assert.Equal(3, executedCount);
+                    Assert.Equal(0, dataReaderClosedCount);
+                    if (dr.Read())
+                    {
+                        Assert.Equal(1, dr.GetInt32(dr.GetOrdinal("Id")));
+                        Assert.Equal("Val1", dr.GetString(dr.GetOrdinal("Value")));
+                    }
+                }
+                Assert.Equal(2, closeCount);
+                Assert.Equal(1, dataReaderClosedCount);
+            }
+            using (var command = dataSource.CreateCommand())
+            {
+                sql = "SELECT * FROM TestTable WHERE ID = 2";
+                command.CommandText = sql;
+                Assert.Equal(2, openCount);
+                Assert.Equal(2, closeCount);
+                Assert.Equal(3, executingCount);
+                Assert.Equal(3, executedCount);
+                await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+                Assert.Equal(2, openCount);
+                Assert.Equal(2, closeCount);
+                Assert.Equal(4, executingCount);
+                Assert.Equal(4, executedCount);
+                await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+                Assert.Equal(2, openCount);
+                Assert.Equal(2, closeCount);
+                Assert.Equal(5, executingCount);
+                Assert.Equal(5, executedCount);
+                await using (var dr = await command.ExecuteReaderAsync(CommandBehavior.CloseConnection, TestContext.Current.CancellationToken))
+                {
+                    Assert.Equal(2, openCount);
+                    Assert.Equal(2, closeCount);
+                    Assert.Equal(6, executingCount);
+                    Assert.Equal(6, executedCount);
+                    Assert.Equal(1, dataReaderClosedCount);
+                    if (await dr.ReadAsync(TestContext.Current.CancellationToken))
+                    {
+                        Assert.Equal(2, await dr.GetFieldValueAsync<int>(dr.GetOrdinal("Id"), TestContext.Current.CancellationToken));
+                        Assert.Equal("Val2", await dr.GetFieldValueAsync<string>(dr.GetOrdinal("Value"), TestContext.Current.CancellationToken));
+                    }
+                }
+                Assert.Equal(2, closeCount);
+                Assert.Equal(2, dataReaderClosedCount);
+            }
+            Assert.Equal(2, openCount);
+            Assert.Equal(2, closeCount);
+            Assert.Equal(6, executingCount);
+            Assert.Equal(6, executedCount);
+            Assert.Equal(2, dataReaderClosedCount);
+        }
 #endif
     }
 }

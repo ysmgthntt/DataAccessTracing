@@ -62,10 +62,10 @@ namespace DataAccessTracing.Tests.Mocks
             if (ThrowException is not null)
                 throw ThrowException;
             if (ExecuteReaderDataTable is null)
-                return new TestDataReader(null!);
+                return new TestDataReader(null!, (TestConnection?)Connection, behavior);
             else
 #pragma warning disable CA2000
-                return new TestDataReader(new DataTableReader(ExecuteReaderDataTable));
+                return new TestDataReader(new DataTableReader(ExecuteReaderDataTable), (TestConnection?)Connection, behavior);
 #pragma warning restore CA2000
         }
 
@@ -95,10 +95,10 @@ namespace DataAccessTracing.Tests.Mocks
             if (ThrowException is not null)
                 throw ThrowException;
             if (ExecuteReaderDataTable is null)
-                return new TestDataReader(null!);
+                return new TestDataReader(null!, (TestConnection?)Connection, behavior);
             else
 #pragma warning disable CA2000
-                return new TestDataReader(new DataTableReader(ExecuteReaderDataTable));
+                return new TestDataReader(new DataTableReader(ExecuteReaderDataTable), (TestConnection?)Connection, behavior);
 #pragma warning restore CA2000
         }
 #endif

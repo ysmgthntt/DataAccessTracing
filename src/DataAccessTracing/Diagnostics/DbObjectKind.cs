@@ -39,5 +39,10 @@
         /// A database batch.
         /// </summary>
         Batch,
+
+        /// <summary>
+        /// A database data source.
+        /// </summary>
+        DataSource,
     }
 }

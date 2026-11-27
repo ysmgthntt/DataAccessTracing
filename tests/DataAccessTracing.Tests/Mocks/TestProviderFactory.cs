@@ -1,4 +1,5 @@
-﻿using System.Data.Common;
+﻿using System.Data;
+using System.Data.Common;
 
 namespace DataAccessTracing.Tests.Mocks
 {
@@ -8,9 +9,11 @@ namespace DataAccessTracing.Tests.Mocks
 
         public TestProviderFactory() { }
 
-        public override DbConnection? CreateConnection() => new TestConnection();
+        public DataTable? ExecuteReaderDataTable;
 
-        public override DbCommand? CreateCommand() => new TestCommand();
+        public override DbConnection? CreateConnection() => new TestConnection() { ExecuteReaderDataTable = ExecuteReaderDataTable };
+
+        public override DbCommand? CreateCommand() => new TestCommand() { ExecuteReaderDataTable = ExecuteReaderDataTable };
 
         public override DbDataAdapter CreateDataAdapter() => new TestDataAdapter();
 

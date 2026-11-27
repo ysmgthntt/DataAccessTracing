@@ -219,7 +219,7 @@ catch (InvalidParameterException ex)
 
 DataAccessTracing targets the following frameworks:
 
-- .NET 7 or later
+- .NET 8 or later
 - .NET Standard 2.1
 - .NET Framework 3.5 or later
 

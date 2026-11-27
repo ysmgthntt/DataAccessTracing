@@ -59,7 +59,9 @@ namespace DataAccessTracing.Tests.Mocks
             return new TestTransaction(this, isolationLevel);
         }
 
-        protected override DbCommand CreateDbCommand() => new TestCommand() { Connection = this };
+        public DataTable? ExecuteReaderDataTable;
+
+        protected override DbCommand CreateDbCommand() => new TestCommand() { Connection = this, ExecuteReaderDataTable = ExecuteReaderDataTable };
 
         //
 

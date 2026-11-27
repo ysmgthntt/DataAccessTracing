@@ -143,12 +143,31 @@ namespace DataAccessTracing
         /// <inheritdoc />
         public override DbBatchCommand CreateBatchCommand() => _innerFactory.CreateBatchCommand();
 
+        private bool? _customDataSource;
+
         /// <inheritdoc />
         public override DbDataSource CreateDataSource(string connectionString)
         {
-            var innerDataSource = _innerFactory.CreateDataSource(connectionString);
-            // TODO
-            return innerDataSource;
+            if (_customDataSource is null)
+            {
+                var innerDataSource = _innerFactory.CreateDataSource(connectionString);
+                if (innerDataSource.GetType().FullName != "System.Data.Common.DefaultDataSource")
+                {
+                    _customDataSource = true;
+                    return new TracingDataSource(innerDataSource, TraceHandler, this);
+                }
+                _customDataSource = false;
+                innerDataSource.Dispose();
+            }
+            else if (_customDataSource.Value)
+            {
+                var innerDataSource = _innerFactory.CreateDataSource(connectionString);
+                return new TracingDataSource(innerDataSource, TraceHandler, this);
+            }
+            // DefaultDataSource は CreateDataSource を呼び出されたインスタンスの DbProviderFactory を使って動作する。
+            // _innerFactory.CreateDataSouce だと _innerFactory を使用した DefaultDataSource が作成されるため、
+            // base を呼び出すことで TracingProviderFactory を使用した DefaultDataSource を作成することができる。
+            return base.CreateDataSource(connectionString);
         }
 #endif
     }

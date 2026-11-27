@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <!-- net45 : DbConnection.OpenAsync -->
-    <!-- net7.0: ArgumentNullException.ThrowIfNull -->
-    <TargetFrameworks>net7.0;netstandard2.1;net35;net45</TargetFrameworks>
+    <!-- net8.0: UnsafeAccessor -->
+    <TargetFrameworks>net8.0;netstandard2.1;net35;net45</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>15.0</LangVersion>

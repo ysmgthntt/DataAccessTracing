@@ -1,0 +1,321 @@
+#if NET
+using System.Data;
+using System.Data.Common;
+using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Tests.Mocks;
+
+namespace DataAccessTracing.Tests
+{
+    public class TracingDataSourceTest
+    {
+        private sealed class DataSourceProviderFactory : DbProviderFactory
+        {
+            public TestDataSource? LastDataSource { get; private set; }
+            public string? ConnectionString { get; private set; }
+
+            public override DbDataSource CreateDataSource(string connectionString)
+            {
+                ConnectionString = connectionString;
+                return LastDataSource = new TestDataSource();
+            }
+        }
+
+        [Fact]
+        public async Task FactoryWrapsDataSourceAndCallsProviderOverrides()
+        {
+            var innerFactory = new DataSourceProviderFactory();
+            var opened = new List<ConnectionInfo>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = info => opened.Add(info),
+                ConnectionClosed = _ => { },
+            };
+            var factory = new TracingProviderFactory(innerFactory, handler);
+            using var source = Assert.IsType<TracingDataSource>(factory.CreateDataSource("input"));
+            var inner = Assert.IsType<TestDataSource>(innerFactory.LastDataSource);
+            Assert.Equal("input", innerFactory.ConnectionString);
+            Assert.Equal(inner.ConnectionString, source.ConnectionString);
+
+            using var closed = Assert.IsType<TracingConnection>(source.CreateConnection());
+            Assert.Equal(ConnectionState.Closed, closed.State);
+            Assert.IsType<TestConnection>(closed.InnerConnection);
+            Assert.Same(factory, DbProviderFactories.GetFactory(closed));
+            using var openedConnection = Assert.IsType<TracingConnection>(source.OpenConnection());
+            using var asyncConnection = Assert.IsType<TracingConnection>(await source.OpenConnectionAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(ConnectionState.Open, openedConnection.State);
+            Assert.Equal(ConnectionState.Open, asyncConnection.State);
+            Assert.Equal(2, opened.Count);
+            Assert.Same(openedConnection.Info, opened[0]);
+            Assert.Same(asyncConnection.Info, opened[1]);
+            Assert.Equal(1, inner.CreateConnectionCount);
+            Assert.Equal(1, inner.OpenConnectionCount);
+            Assert.Equal(1, inner.OpenConnectionAsyncCount);
+            Assert.Equal(TestContext.Current.CancellationToken, inner.CancellationToken);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CommandsAndBatchesUseHandlerAndValidationSetting(bool validationEnabled)
+        {
+            var executing = new List<CommandExecutionInfo>();
+            var invalid = new List<InvalidParameterDetails>();
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => executing.Add(info),
+                CommandExecuted = _ => { },
+                CommandException = _ => { },
+                InvalidParameterDetected = details => invalid.Add(details),
+            };
+            var innerFactory = new DataSourceProviderFactory();
+            var factory = new TracingProviderFactory(innerFactory, handler) { IsParameterValidationEnabled = validationEnabled };
+            using var source = factory.CreateDataSource("input");
+            var inner = Assert.IsType<TestDataSource>(innerFactory.LastDataSource);
+            using var command = Assert.IsType<TracingCommand>(source.CreateCommand("SELECT 1"));
+            Assert.Equal("SELECT 1", inner.CommandText);
+            Assert.Equal("SELECT 1", command.CommandText);
+            command.Parameters.Add(new TestParameter { ParameterName = "@missing", Value = 1 });
+            Assert.Throws<InvalidOperationException>(() => command.ExecuteNonQuery());
+
+            using var batch = Assert.IsType<TracingBatch>(source.CreateBatch());
+            var batchCommand = batch.CreateBatchCommand();
+            batchCommand.CommandText = "SELECT 2";
+            batchCommand.Parameters.Add(new TestParameter { ParameterName = "@missing", Value = 2 });
+            batch.BatchCommands.Add(batchCommand);
+            batch.ExecuteNonQuery();
+            Assert.Equal(1, inner.CreateCommandCount);
+            Assert.Equal(1, inner.CreateBatchCount);
+            Assert.Equal(2, executing.Count);
+            Assert.False(executing[0].IsInBatch);
+            Assert.True(executing[1].IsInBatch);
+            Assert.Equal(validationEnabled ? 2 : 0, invalid.Count);
+            if (validationEnabled)
+            {
+                Assert.Same(executing[0], invalid[0].ExecutionInfo);
+                Assert.Same(executing[1], invalid[1].ExecutionInfo);
+            }
+        }
+
+        [Fact]
+        public async Task InheritedOpenImplementationsAreDispatched()
+        {
+            var handler = new TestTraceHandler { ConnectionOpened = _ => { }, ConnectionClosed = _ => { } };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
+            using var inner = new DefaultTestDataSource();
+            using var source = new TracingDataSource(inner, handler, factory);
+            using var connection = source.OpenConnection();
+            using var asyncConnection = await source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            Assert.IsType<TracingConnection>(connection);
+            Assert.IsType<TracingConnection>(asyncConnection);
+            Assert.Equal(ConnectionState.Open, connection.State);
+            Assert.Equal(ConnectionState.Open, asyncConnection.State);
+        }
+
+        [Fact]
+        public void InheritedCommandImplementationExecutes()
+        {
+            var executing = new List<string>();
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => executing.Add(info.CommandText),
+                CommandExecuted = _ => { },
+            };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
+            using var inner = new DefaultTestDataSource();
+            using var source = new TracingDataSource(inner, handler, factory);
+            using var command = source.CreateCommand("SELECT 1");
+            Assert.Equal(0, command.ExecuteNonQuery());
+            Assert.Equal("SELECT 1", Assert.Single(executing));
+        }
+
+        [Fact]
+        public void NpgsqlDataSourceCreatesTracingObjects()
+        {
+            var factory = new TracingProviderFactory(Npgsql.NpgsqlFactory.Instance, new TestTraceHandler());
+            using var source = factory.CreateDataSource("Host=localhost;Database=test");
+            Assert.IsType<TracingDataSource>(source);
+            using var connection = source.CreateConnection();
+            using var command = source.CreateCommand("SELECT 1");
+            using var batch = source.CreateBatch();
+            Assert.IsType<TracingConnection>(connection);
+            Assert.Equal("SELECT 1", Assert.IsType<TracingCommand>(command).CommandText);
+            Assert.IsType<TracingBatch>(batch);
+            Assert.IsType<Npgsql.NpgsqlBatchCommand>(batch.CreateBatchCommand());
+        }
+
+        [Fact]
+        public async Task ProviderExceptionsAndCancellationPropagate()
+        {
+            var handler = new TestTraceHandler();
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
+            var error = new InvalidOperationException("source error");
+            using var inner = new TestDataSource { Error = error };
+            using var source = new TracingDataSource(inner, handler, factory);
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => source.CreateConnection()));
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => source.OpenConnection()));
+            Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.OpenConnectionAsync(TestContext.Current.CancellationToken)));
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => source.CreateCommand()));
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => source.CreateBatch()));
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await source.OpenConnectionAsync(cancellation.Token));
+            Assert.Equal(cancellation.Token, inner.CancellationToken);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task DisposeForwardsWithoutReportingDataSourceUnused(bool asyncDispose, bool used)
+        {
+            var unused = new List<DbObjectInfo>();
+            var handler = new TestTraceHandler { UnusedObjectDetected = info => unused.Add(info) };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
+            using var inner = new TestDataSource();
+            var source = new TracingDataSource(inner, handler, factory);
+            if (used)
+            {
+                using var connection = source.CreateConnection();
+            }
+            if (asyncDispose)
+                await source.DisposeAsync();
+            else
+                source.Dispose();
+            Assert.Equal(asyncDispose ? 1 : 0, inner.DisposeAsyncCount);
+            Assert.Equal(asyncDispose ? 0 : 1, inner.DisposeCount);
+            Assert.DoesNotContain(unused, info => info.Kind == DbObjectKind.DataSource);
+        }
+
+        [Fact]
+        public async Task DefaultDataSourceTest()
+        {
+            int openCount = 0, closeCount = 0, executingCount = 0, executedCount = 0, dataReaderClosedCount = 0;
+            string? sql = null;
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) =>
+                {
+                    openCount++;
+                },
+                ConnectionClosed = (_) =>
+                {
+                    closeCount++;
+                },
+                CommandExecuting = (info) =>
+                {
+                    Assert.Equal(sql, info.CommandText);
+                    executingCount++;
+                },
+                CommandExecuted = (info) =>
+                {
+                    Assert.Equal(sql, info.CommandText);
+                    executedCount++;
+                },
+                DataReaderClosed = (info) =>
+                {
+                    Assert.Equal(1, info.RowCount);
+                    dataReaderClosedCount++;
+                },
+            };
+            var testData = new DataTable();
+            testData.Columns.Add("Id", typeof(int));
+            testData.Columns.Add("Value", typeof(string));
+            var row1 = testData.NewRow();
+            row1["Id"] = 1;
+            row1["Value"] = "Val1";
+            testData.Rows.Add(row1);
+            var factory = new TracingProviderFactory(new TestProviderFactory() { ExecuteReaderDataTable = testData }, traceHandler);
+            using var dataSource = factory.CreateDataSource("ConnectionString");
+            using (var connection = dataSource.CreateConnection())
+            {
+                Assert.Equal(0, openCount);
+                connection.Open();
+                Assert.Equal(1, openCount);
+                Assert.Equal(0, closeCount);
+            }
+            Assert.Equal(1, closeCount);
+            Assert.Equal(1, openCount);
+            using (var connection = dataSource.OpenConnection())
+            {
+                Assert.Equal(2, openCount);
+                Assert.Equal(1, closeCount);
+            }
+            Assert.Equal(2, closeCount);
+            using (var command = dataSource.CreateCommand())
+            {
+                sql = "SELECT * FROM TestTable WHERE ID = 1";
+                command.CommandText = sql;
+                Assert.Equal(2, openCount);
+                Assert.Equal(2, closeCount);
+                Assert.Equal(0, executingCount);
+                Assert.Equal(0, executedCount);
+                command.ExecuteScalar();
+                Assert.Equal(3, openCount);
+                Assert.Equal(3, closeCount);
+                Assert.Equal(1, executingCount);
+                Assert.Equal(1, executedCount);
+                command.ExecuteNonQuery();
+                Assert.Equal(4, openCount);
+                Assert.Equal(4, closeCount);
+                Assert.Equal(2, executingCount);
+                Assert.Equal(2, executedCount);
+                using (var dr = command.ExecuteReader(CommandBehavior.CloseConnection))
+                {
+                    Assert.Equal(5, openCount);
+                    Assert.Equal(4, closeCount);
+                    Assert.Equal(3, executingCount);
+                    Assert.Equal(3, executedCount);
+                    Assert.Equal(0, dataReaderClosedCount);
+                    if (dr.Read())
+                    {
+                        Assert.Equal(1, dr.GetInt32(dr.GetOrdinal("Id")));
+                        Assert.Equal("Val1", dr.GetString(dr.GetOrdinal("Value")));
+                    }
+                }
+                Assert.Equal(5, closeCount);
+                Assert.Equal(1, dataReaderClosedCount);
+            }
+            using (var command = dataSource.CreateCommand())
+            {
+                sql = "SELECT * FROM TestTable WHERE ID = 2";
+                command.CommandText = sql;
+                Assert.Equal(5, openCount);
+                Assert.Equal(5, closeCount);
+                Assert.Equal(3, executingCount);
+                Assert.Equal(3, executedCount);
+                await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+                Assert.Equal(6, openCount);
+                Assert.Equal(6, closeCount);
+                Assert.Equal(4, executingCount);
+                Assert.Equal(4, executedCount);
+                await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+                Assert.Equal(7, openCount);
+                Assert.Equal(7, closeCount);
+                Assert.Equal(5, executingCount);
+                Assert.Equal(5, executedCount);
+                await using (var dr = await command.ExecuteReaderAsync(CommandBehavior.CloseConnection, TestContext.Current.CancellationToken))
+                {
+                    Assert.Equal(8, openCount);
+                    Assert.Equal(7, closeCount);
+                    Assert.Equal(6, executingCount);
+                    Assert.Equal(6, executedCount);
+                    Assert.Equal(1, dataReaderClosedCount);
+                    if (await dr.ReadAsync(TestContext.Current.CancellationToken))
+                    {
+                        Assert.Equal(1, await dr.GetFieldValueAsync<int>(dr.GetOrdinal("Id"), TestContext.Current.CancellationToken));
+                        Assert.Equal("Val1", await dr.GetFieldValueAsync<string>(dr.GetOrdinal("Value"), TestContext.Current.CancellationToken));
+                    }
+                }
+                Assert.Equal(8, closeCount);
+                Assert.Equal(2, dataReaderClosedCount);
+            }
+            Assert.Equal(8, openCount);
+            Assert.Equal(8, closeCount);
+            Assert.Equal(6, executingCount);
+            Assert.Equal(6, executedCount);
+            Assert.Equal(2, dataReaderClosedCount);
+        }
+    }
+}
+#endif
