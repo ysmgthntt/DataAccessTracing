@@ -20,9 +20,12 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public TimeSpan Duration => _sw.Elapsed;
 
-        private readonly Stopwatch _sw = new();
+        private readonly IStopwatch _sw;
 
-        internal ConnectionInfo() : base(DbObjectKind.Connection) { }
+        internal ConnectionInfo(IStopwatch stopwatch) : base(DbObjectKind.Connection)
+        {
+            _sw = stopwatch;
+        }
 
         internal void Open()
         {

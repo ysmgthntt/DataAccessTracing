@@ -251,7 +251,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var tracingConnection = new TracingConnection(connection, handler, null, false);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection);
+            using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
             batch.Timeout = 42;
             Assert.Equal(42, inner.Timeout);
             inner.Timeout = 17;
@@ -286,7 +286,7 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, handler, null, false);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
-            using var transaction = new TracingTransaction(innerTransaction, handler, connection);
+            using var transaction = new TracingTransaction(innerTransaction, handler, connection, SystemStopwatch.Factory());
             using var inner = new TestBatch();
             using var batch = new TracingBatch(inner, handler, connection, false);
             batch.Transaction = transaction;

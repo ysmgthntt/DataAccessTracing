@@ -98,11 +98,11 @@ namespace DataAccessTracing.Diagnostics
         private readonly DataAccessTraceHandler _traceHandler;
         private readonly bool _isParameterValidationEnabled;
 
-        private readonly Stopwatch _sw = new();
+        private readonly IStopwatch _sw;
 
         internal CommandExecutionInfo(CommandInfo info, ConnectionInfo? connectionInfo, TransactionInfo? transactionInfo,
             string commandText, CommandType commandType, IDataParameterCollection parameterCollection, string executionMethodName,
-            DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, bool isInBatch = false)
+            DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, IStopwatch stopwatch, bool isInBatch = false)
         {
             ExecutionId = Guid.NewGuid();
             CommandInfo = info;
@@ -118,6 +118,7 @@ namespace DataAccessTracing.Diagnostics
 
             _traceHandler = traceHandler;
             _isParameterValidationEnabled = isParameterValidationEnabled;
+            _sw = stopwatch;
         }
 
         private string? _expandedCommandText;
