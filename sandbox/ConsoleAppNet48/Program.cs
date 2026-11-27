@@ -1,6 +1,6 @@
-﻿using DataAccessTracing;
-using System.Configuration;
+﻿using System.Configuration;
 using System.Data.Common;
+using DataAccessTracing;
 
 Console.WriteLine("Hello, World!");
 
