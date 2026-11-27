@@ -14,40 +14,42 @@ namespace DataAccessTracing.Tests
             Assert.Throws<ArgumentNullException>("traceHandler", () => new TracingProviderFactory(TestProviderFactory.Instance, null!));
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void CreateConnection(bool validationEnabled)
+        [Fact]
+        public void CreateConnection()
         {
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance)
+            foreach (var validationEnabled in new[] { false, true })
             {
-                IsParameterValidationEnabled = validationEnabled,
-            };
-            var connection = factory.CreateConnection();
-            var tracingConnection = Assert.IsType<TracingConnection>(connection);
-            Assert.IsType<TestConnection>(tracingConnection.InnerConnection);
-            Assert.Equal(validationEnabled, tracingConnection.GetPrivateFieldValue<bool>("_isParameterValidationEnabled"));
-            var info = tracingConnection.Info;
-            Assert.Equal(nameof(TracingProviderFactoryTest), info?.CreationMethod?.DeclaringType?.Name);
-            Assert.Equal(nameof(CreateConnection), info?.CreationMethod?.Name);
+                var factory = new TracingProviderFactory(TestProviderFactory.Instance)
+                {
+                    IsParameterValidationEnabled = validationEnabled,
+                };
+                var connection = factory.CreateConnection();
+                var tracingConnection = Assert.IsType<TracingConnection>(connection);
+                Assert.IsType<TestConnection>(tracingConnection.InnerConnection);
+                Assert.Equal(validationEnabled, tracingConnection.GetPrivateFieldValue<bool>("_isParameterValidationEnabled"));
+                var info = tracingConnection.Info;
+                Assert.Equal(nameof(TracingProviderFactoryTest), info?.CreationMethod?.DeclaringType?.Name);
+                Assert.Equal(nameof(CreateConnection), info?.CreationMethod?.Name);
+            }
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void CreateCommand(bool validationEnabled)
+        [Fact]
+        public void CreateCommand()
         {
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance)
+            foreach (var validationEnabled in new[] { false, true })
             {
-                IsParameterValidationEnabled = validationEnabled,
-            };
-            var command = factory.CreateCommand();
-            var tracingCommand = Assert.IsType<TracingCommand>(command);
-            Assert.IsType<TestCommand>(tracingCommand.GetInnerCommand());
-            Assert.Equal(validationEnabled, tracingCommand.GetPrivateFieldValue<bool>("_isParameterValidationEnabled"));
-            var info = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info");
-            Assert.Equal(nameof(TracingProviderFactoryTest), info?.CreationMethod?.DeclaringType?.Name);
-            Assert.Equal(nameof(CreateCommand), info?.CreationMethod?.Name);
+                var factory = new TracingProviderFactory(TestProviderFactory.Instance)
+                {
+                    IsParameterValidationEnabled = validationEnabled,
+                };
+                var command = factory.CreateCommand();
+                var tracingCommand = Assert.IsType<TracingCommand>(command);
+                Assert.IsType<TestCommand>(tracingCommand.GetInnerCommand());
+                Assert.Equal(validationEnabled, tracingCommand.GetPrivateFieldValue<bool>("_isParameterValidationEnabled"));
+                var info = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info");
+                Assert.Equal(nameof(TracingProviderFactoryTest), info?.CreationMethod?.DeclaringType?.Name);
+                Assert.Equal(nameof(CreateCommand), info?.CreationMethod?.Name);
+            }
         }
 
 #if NET
