@@ -15,9 +15,6 @@ namespace DataAccessTracing.Tests
 #pragma warning restore CS9113
 #endif
     {
-        const int DelayLowMargin = 20;
-        const int DelayHighMargin = 50;
-
         [Fact]
         public void Constructor()
         {
@@ -49,12 +46,10 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET35
-        public void OpenCloseNet35() => OpenClose().GetAwaiter().GetResult();
-#endif
-        public async Task OpenClose()
+        public void OpenClose()
         {
-            int delay = 1000;
+            var stopwatch = new TestStopwatch();
+            var duration = TimeSpan.Zero;
             int openCount = 0, closeCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -67,6 +62,8 @@ namespace DataAccessTracing.Tests
                         Assert.NotEqual(connectionId, info.ConnectionId);
                     }
                     Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     connectionId = info.ConnectionId;
                     openCount++;
@@ -75,27 +72,28 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     closeCount++;
                 },
             };
 
             using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
 
             for (int i = 0; i < 3; i++)
             {
-                delay = 500 + (i * 200);
+                duration = TimeSpan.FromMilliseconds(500 + (i * 200));
                 tracingConnection.Open();
                 Assert.Equal(i + 1, openCount);
                 Assert.Equal(i, closeCount);
 
-                await Task.Delay(delay, TestContext.Current.CancellationToken);
+                stopwatch.Advance(duration);
+                Assert.Equal(duration, tracingConnection.Info.Duration);
 
                 tracingConnection.Close();
                 Assert.Equal(i + 1, openCount);
@@ -107,7 +105,8 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task OpenCloseAsync()
         {
-            int delay = 1000;
+            var stopwatch = new TestStopwatch();
+            var duration = TimeSpan.Zero;
             int openCount = 0, closeCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -120,6 +119,8 @@ namespace DataAccessTracing.Tests
                         Assert.NotEqual(connectionId, info.ConnectionId);
                     }
                     Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     connectionId = info.ConnectionId;
                     openCount++;
@@ -128,27 +129,28 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     closeCount++;
                 },
             };
 
             using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
 
             for (int i = 0; i < 3; i++)
             {
-                delay = 600 + (i * 200);
+                duration = TimeSpan.FromMilliseconds(600 + (i * 200));
                 await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
                 Assert.Equal(i + 1, openCount);
                 Assert.Equal(i, closeCount);
 
-                await Task.Delay(delay, TestContext.Current.CancellationToken);
+                stopwatch.Advance(duration);
+                Assert.Equal(duration, tracingConnection.Info.Duration);
 
 #if NET
                 await tracingConnection.CloseAsync();
@@ -317,18 +319,18 @@ namespace DataAccessTracing.Tests
 #endif
 
         [Fact]
-#if NET35
-        public void DisposeTestNet35() => DisposeTest().GetAwaiter().GetResult();
-#endif
-        public async Task DisposeTest()
+        public void DisposeTest()
         {
-            int delay = 1000;
+            var stopwatch = new TestStopwatch();
+            var duration = TimeSpan.FromMilliseconds(1000);
             int openCount = 0, closeCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
             {
                 ConnectionOpened = (info) =>
                 {
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
                     Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     connectionId = info.ConnectionId;
@@ -338,9 +340,9 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     closeCount++;
                 },
             };
@@ -348,7 +350,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var innerConnection = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -357,7 +359,8 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, openCount);
             Assert.Equal(0, closeCount);
 
-            await Task.Delay(delay, TestContext.Current.CancellationToken);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, tracingConnection.Info.Duration);
 
             Assert.False(innerConnection.IsDisposed);
             tracingConnection.Dispose();
@@ -370,13 +373,16 @@ namespace DataAccessTracing.Tests
 #if NET
         public async Task DisposeAsyncTest()
         {
-            int delay = 1000;
+            var stopwatch = new TestStopwatch();
+            var duration = TimeSpan.FromMilliseconds(1000);
             int openCount = 0, closeCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
             {
                 ConnectionOpened = (info) =>
                 {
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
                     Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     connectionId = info.ConnectionId;
@@ -386,9 +392,9 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     closeCount++;
                 },
             };
@@ -396,7 +402,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var innerConnection = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -405,7 +411,8 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, openCount);
             Assert.Equal(0, closeCount);
 
-            await Task.Delay(delay, TestContext.Current.CancellationToken);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, tracingConnection.Info.Duration);
 
             Assert.False(innerConnection.IsDisposed);
             await tracingConnection.DisposeAsync();

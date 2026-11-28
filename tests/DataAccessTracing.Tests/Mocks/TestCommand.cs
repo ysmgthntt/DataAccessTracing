@@ -23,7 +23,7 @@ namespace DataAccessTracing.Tests.Mocks
         public override void Cancel()
         { }
 
-        public int ExecutionDelay;
+        public Action? ExecuteAction;
         public Exception? ThrowException;
 
         public int ExecuteNonQueryResult;
@@ -31,7 +31,7 @@ namespace DataAccessTracing.Tests.Mocks
         public override int ExecuteNonQuery()
         {
             Validate();
-            Thread.Sleep(ExecutionDelay);
+            ExecuteAction?.Invoke();
             if (ThrowException is not null)
                 throw ThrowException;
             return ExecuteNonQueryResult;
@@ -42,7 +42,7 @@ namespace DataAccessTracing.Tests.Mocks
         public override object ExecuteScalar()
         {
             Validate();
-            Thread.Sleep(ExecutionDelay);
+            ExecuteAction?.Invoke();
             if (ThrowException is not null)
                 throw ThrowException;
             return ExecuteScalarResult;
@@ -58,7 +58,7 @@ namespace DataAccessTracing.Tests.Mocks
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
         {
             Validate();
-            Thread.Sleep(ExecutionDelay);
+            ExecuteAction?.Invoke();
             if (ThrowException is not null)
                 throw ThrowException;
             if (ExecuteReaderDataTable is null)
@@ -73,7 +73,7 @@ namespace DataAccessTracing.Tests.Mocks
         public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken)
         {
             Validate();
-            await Task.Delay(ExecutionDelay, TestContext.Current.CancellationToken);
+            ExecuteAction?.Invoke();
             if (ThrowException is not null)
                 throw ThrowException;
             return ExecuteNonQueryResult;
@@ -82,7 +82,7 @@ namespace DataAccessTracing.Tests.Mocks
         public override async Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken)
         {
             Validate();
-            await Task.Delay(ExecutionDelay, TestContext.Current.CancellationToken);
+            ExecuteAction?.Invoke();
             if (ThrowException is not null)
                 throw ThrowException;
             return ExecuteScalarResult;
@@ -91,7 +91,7 @@ namespace DataAccessTracing.Tests.Mocks
         protected override async Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
         {
             Validate();
-            await Task.Delay(ExecutionDelay, TestContext.Current.CancellationToken);
+            ExecuteAction?.Invoke();
             if (ThrowException is not null)
                 throw ThrowException;
             if (ExecuteReaderDataTable is null)

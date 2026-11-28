@@ -7,10 +7,7 @@ namespace DataAccessTracing.Tests
     public class TracingDataReaderTest
     {
         [Fact]
-#if NET35
-        public void GetTestNet35() => GetTest().GetAwaiter().GetResult();
-#endif
-        public async Task GetTest()
+        public void GetTest()
         {
             using var dt = new DataTable();
             dt.Columns.Add("colObject", typeof(object));
@@ -56,6 +53,9 @@ namespace DataAccessTracing.Tests
             }
             Guid executionId = default;
             int readerCloseCount = 0;
+            var duration = TimeSpan.FromMilliseconds(500);
+            var stopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
             var traceHandler = new TestTraceHandler
             {
                 ConnectionOpened = (_) => { },
@@ -71,10 +71,9 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(executionId, info.ExecutionId);
                     Assert.Equal(1, info.RowCount);
 
-                    var duration = info.Duration.TotalMilliseconds;
-                    Assert.True(duration > 400);
-                    Thread.Sleep(100);
-                    Assert.Equal(duration, info.Duration.TotalMilliseconds);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
 
                     readerCloseCount++;
                 }
@@ -82,7 +81,7 @@ namespace DataAccessTracing.Tests
             using var c = new TestConnection();
             using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false, stopwatches.Dequeue);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;
@@ -123,7 +122,7 @@ namespace DataAccessTracing.Tests
                     Assert.Fail();
 
                 Assert.Equal(0, readerCloseCount);
-                await Task.Delay(500, TestContext.Current.CancellationToken);
+                stopwatch.Advance(duration);
             }
             Assert.Equal(1, readerCloseCount);
         }

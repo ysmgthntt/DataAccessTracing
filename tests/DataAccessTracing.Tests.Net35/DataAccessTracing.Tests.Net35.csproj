@@ -24,6 +24,7 @@
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestParameter.cs" Link="Mocks\TestParameter.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestParameterCollection.cs" Link="Mocks\TestParameterCollection.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestProviderFactory.cs" Link="Mocks\TestProviderFactory.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\Mocks\TestStopwatch.cs" Link="Mocks\TestStopwatch.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTraceHandler.cs" Link="Mocks\TestTraceHandler.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTransaction.cs" Link="Mocks\TestTransaction.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Polyfill.cs" Link="Polyfill.cs" />
@@ -38,7 +39,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AsyncBridge" Version="0.3.1" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <!--
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
@@ -51,6 +51,10 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Xunit.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Threading.Tasks" />
   </ItemGroup>
 
   <ItemGroup>

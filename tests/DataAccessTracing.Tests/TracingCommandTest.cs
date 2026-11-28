@@ -15,9 +15,6 @@ namespace DataAccessTracing.Tests
 #pragma warning restore CS9113
 #endif
     {
-        const int DelayLowMargin = 10;
-        const int DelayHighMargin = 50;
-
         [Fact]
         public void SetTracingConnection()
         {
@@ -129,14 +126,43 @@ namespace DataAccessTracing.Tests
             Assert.Null(info.Exception);
         }
 
-        private static void CheckExecutedInfo(CommandExecutionInfo info, Guid id, Guid executionId, Guid connectionId, int delay, int recordsAffected)
+        private sealed class CommandStopwatches
+        {
+            private TestStopwatch? _latest;
+            private TestStopwatch? _execution;
+
+            public IStopwatch Create() => _latest = new TestStopwatch();
+
+            public void CaptureExecution(CommandExecutionInfo info)
+            {
+                Assert.NotNull(_latest);
+                Assert.NotSame(_execution, _latest);
+                _execution = _latest;
+                _execution!.Advance(TimeSpan.FromMilliseconds(10));
+                Assert.Equal(TimeSpan.Zero, info.Duration);
+            }
+
+            public void AdvanceExecution(int milliseconds)
+            {
+                Assert.NotNull(_execution);
+                _execution!.Advance(TimeSpan.FromMilliseconds(milliseconds));
+            }
+
+            public void CheckStopped(CommandExecutionInfo info, int milliseconds)
+            {
+                var expected = TimeSpan.FromMilliseconds(milliseconds);
+                Assert.Equal(expected, info.Duration);
+                AdvanceExecution(50);
+                Assert.Equal(expected, info.Duration);
+            }
+        }
+
+        private static void CheckExecutedInfo(CommandExecutionInfo info, Guid id, Guid executionId, Guid connectionId, int delay, int recordsAffected, CommandStopwatches stopwatches)
         {
             Assert.Equal(id, info.CommandInfo.Id);
             Assert.Equal(executionId, info.ExecutionId);
             Assert.Equal(connectionId, info.ConnectionInfo?.ConnectionId);
-            Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-            Thread.Sleep(DelayLowMargin + DelayHighMargin);
-            Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+            stopwatches.CheckStopped(info, delay);
             Assert.Equal(recordsAffected, info.RecordsAffected);
             Assert.Null(info.Exception);
         }
@@ -145,6 +171,7 @@ namespace DataAccessTracing.Tests
         public void ExecuteNonQueryTest()
         {
             int delay = 500;
+            var stopwatches = new CommandStopwatches();
             int executingCount = 0, executedCount = 0;
             Guid id = default, executionId = default, connectionId = default;
             int recordsAffected = 0;
@@ -157,6 +184,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteNonQuery");
                     Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
                     Assert.Equal(nameof(ExecuteNonQueryTest), info.CallerMethod?.Name);
@@ -166,18 +194,18 @@ namespace DataAccessTracing.Tests
                 },
                 CommandExecuted = (info) =>
                 {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, recordsAffected);
+                    CheckExecutedInfo(info, id, executionId, connectionId, delay, recordsAffected, stopwatches);
                     executedCount++;
                 },
             };
             using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false, stopwatches.Create);
             using var tracingCommand = CreateCommandForTest(tracingConnection);
             var cmd = (TestCommand)tracingCommand.GetInnerCommand();
             id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
-            cmd.ExecutionDelay = delay;
+            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
 
             Assert.Equal(0, executingCount);
             Assert.Equal(0, executedCount);
@@ -196,6 +224,7 @@ namespace DataAccessTracing.Tests
         public async Task ExecuteNonQueryAsyncTest()
         {
             int delay = 600;
+            var stopwatches = new CommandStopwatches();
             int executingCount = 0, executedCount = 0;
             Guid id = default, executionId = default, connectionId = default;
             int recordsAffected = 0;
@@ -208,6 +237,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteNonQueryAsync");
                     //Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
                     //Assert.Equal(nameof(ExecuteNonQueryAsyncTest), info.CallerMethod?.Name);
@@ -217,18 +247,18 @@ namespace DataAccessTracing.Tests
                 },
                 CommandExecuted = (info) =>
                 {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, recordsAffected);
+                    CheckExecutedInfo(info, id, executionId, connectionId, delay, recordsAffected, stopwatches);
                     executedCount++;
                 },
             };
             using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false, stopwatches.Create);
             using var tracingCommand = CreateCommandForTest(tracingConnection);
             var cmd = (TestCommand)tracingCommand.GetInnerCommand();
             id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            cmd.ExecutionDelay = delay;
+            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
 
             Assert.Equal(0, executingCount);
             Assert.Equal(0, executedCount);
@@ -249,6 +279,7 @@ namespace DataAccessTracing.Tests
         public void ExecuteScalarTest()
         {
             int delay = 700;
+            var stopwatches = new CommandStopwatches();
             int executingCount = 0, executedCount = 0;
             Guid id = default, executionId = default, connectionId = default;
             object? resultValue;
@@ -261,6 +292,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteScalar");
                     Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
                     Assert.Equal(nameof(ExecuteScalarTest), info.CallerMethod?.Name);
@@ -270,18 +302,18 @@ namespace DataAccessTracing.Tests
                 },
                 CommandExecuted = (info) =>
                 {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0);
+                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
                     executedCount++;
                 },
             };
             using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false, stopwatches.Create);
             using var tracingCommand = CreateCommandForTest(tracingConnection);
             var cmd = (TestCommand)tracingCommand.GetInnerCommand();
             id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
-            cmd.ExecutionDelay = delay;
+            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
 
             Assert.Equal(0, executingCount);
             Assert.Equal(0, executedCount);
@@ -300,6 +332,7 @@ namespace DataAccessTracing.Tests
         public async Task ExecuteScalarAsyncTest()
         {
             int delay = 800;
+            var stopwatches = new CommandStopwatches();
             int executingCount = 0, executedCount = 0;
             Guid id = default, executionId = default, connectionId = default;
             object? resultValue;
@@ -312,6 +345,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteScalarAsync");
                     //Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
                     //Assert.Equal(nameof(ExecuteScalarAsyncTest), info.CallerMethod?.Name);
@@ -321,18 +355,18 @@ namespace DataAccessTracing.Tests
                 },
                 CommandExecuted = (info) =>
                 {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0);
+                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
                     executedCount++;
                 },
             };
             using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false, stopwatches.Create);
             using var tracingCommand = CreateCommandForTest(tracingConnection);
             var cmd = (TestCommand)tracingCommand.GetInnerCommand();
             id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            cmd.ExecutionDelay = delay;
+            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
 
             Assert.Equal(0, executingCount);
             Assert.Equal(0, executedCount);
@@ -353,6 +387,7 @@ namespace DataAccessTracing.Tests
         public void ExecuteReaderTest()
         {
             int delay = 900;
+            var stopwatches = new CommandStopwatches();
             int executingCount = 0, executedCount = 0;
             Guid id = default, executionId = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -364,6 +399,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteDbDataReader");
                     Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
                     Assert.Equal(nameof(ExecuteReaderTest), info.CallerMethod?.Name);
@@ -373,19 +409,19 @@ namespace DataAccessTracing.Tests
                 },
                 CommandExecuted = (info) =>
                 {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0);
+                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
                     executedCount++;
                 },
                 DataReaderClosed = (_) => { },
             };
             using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false, stopwatches.Create);
             using var tracingCommand = CreateCommandForTest(tracingConnection);
             var cmd = (TestCommand)tracingCommand.GetInnerCommand();
             id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
-            cmd.ExecutionDelay = delay;
+            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
 
             Assert.Equal(0, executingCount);
             Assert.Equal(0, executedCount);
@@ -405,6 +441,7 @@ namespace DataAccessTracing.Tests
         public async Task ExecuteReaderAsyncTest()
         {
             int delay = 1000;
+            var stopwatches = new CommandStopwatches();
             int executingCount = 0, executedCount = 0;
             Guid id = default, executionId = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -416,6 +453,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteDbDataReaderAsync");
                     //Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
                     //Assert.Equal(nameof(ExecuteReaderAsyncTest), info.CallerMethod?.Name);
@@ -425,19 +463,19 @@ namespace DataAccessTracing.Tests
                 },
                 CommandExecuted = (info) =>
                 {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0);
+                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
                     executedCount++;
                 },
                 DataReaderClosed = (_) => { },
             };
             using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false, stopwatches.Create);
             using var tracingCommand = CreateCommandForTest(tracingConnection);
             var cmd = (TestCommand)tracingCommand.GetInnerCommand();
             id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            cmd.ExecutionDelay = delay;
+            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
 
             Assert.Equal(0, executingCount);
             Assert.Equal(0, executedCount);
@@ -456,7 +494,9 @@ namespace DataAccessTracing.Tests
 #endif
 
         private static void ExecuteForExceptionTest<TResult>(Func<TResult> func) => func();
+#if !NET35
         private static async Task ExecuteForExceptionTest<TResult>(Func<Task<TResult>> func) => await func();
+#endif
 
         [Fact]
 #if NET35
@@ -466,6 +506,7 @@ namespace DataAccessTracing.Tests
 #endif
         {
             int delay = 100;
+            var stopwatches = new CommandStopwatches();
             int executingCount = 0, exceptionCount = 0;
             Guid id = default, executionId = default, connectionId = default;
             Exception? exception = null;
@@ -487,6 +528,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    stopwatches.CaptureExecution(info);
                     executionId = info.ExecutionId;
                     executingCount++;
                 },
@@ -514,9 +556,7 @@ namespace DataAccessTracing.Tests
 
                     CheckCommandExecutionInfo(info);
 
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    stopwatches.CheckStopped(info, delay);
                     Assert.Equal(0, info.RecordsAffected);
 
                     Assert.Equal(exception, info.Exception);
@@ -526,13 +566,13 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false, stopwatches.Create);
             using var tracingCommand = CreateCommandForTest(tracingConnection);
             var cmd = (TestCommand)tracingCommand.GetInnerCommand();
             id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
-            cmd.ExecutionDelay = delay;
+            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
 
             Assert.Equal(0, executingCount);
             Assert.Equal(0, exceptionCount);

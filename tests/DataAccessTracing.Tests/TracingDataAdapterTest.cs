@@ -7,13 +7,11 @@ namespace DataAccessTracing.Tests
 {
     public class TracingDataAdapterTest
     {
-        const int DelayLowMargin = 10;
-        const int DelayHighMargin = 50;
-
         [Fact]
         public void FillAndFillScheme()
         {
-            int delay = 200;
+            var duration = TimeSpan.FromMilliseconds(200);
+            var stopwatch = new TestStopwatch();
             int executingCount = 0, executedCount = 0, unusedCount = 0;
             Guid executionId = default, connectionId = default;
             string? executionMethodName = null;
@@ -31,6 +29,9 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(nameof(TracingDataAdapterTest), info.CallerMethod?.DeclaringType?.Name);
                     Assert.Equal(nameof(FillAndFillScheme), info.CallerMethod?.Name);
                     Assert.Equal(executionMethodName, info.ExecutionMethodName);
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     executionId = info.ExecutionId;
                     executingCount++;
                 },
@@ -40,9 +41,9 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(connectionId, info.ConnectionInfo?.ConnectionId);
                     Assert.Equal(executionMethodName, info.ExecutionMethodName);
 
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     Assert.Equal(0, info.RecordsAffected);
                     Assert.Null(info.Exception);
 
@@ -56,10 +57,11 @@ namespace DataAccessTracing.Tests
             };
             for (int i = 0; i < 2; i++)
             {
+                stopwatch = new TestStopwatch();
                 using (var c = new TestConnection())
                 using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
                 using (var cmd = new TestCommand())
-                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false))
+                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false, () => stopwatch))
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
                 {
@@ -76,7 +78,7 @@ namespace DataAccessTracing.Tests
                         newrow["colTest"] = "TestValue";
                         dtTest.Rows.Add(newrow);
                     }
-                    cmd.ExecutionDelay = delay;
+                    cmd.ExecuteAction = () => stopwatch.Advance(duration);
                     cmd.ExecuteReaderDataTable = dtTest;
                     tracingDataAdapter.SelectCommand = tracingCommand;
 
@@ -121,7 +123,6 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void FillAndFillSchemeUsingInnerCommand()
         {
-            int delay = 300;
             int executingCount = 0, executedCount = 0, unusedCount = 0;
             var traceHandler = new TestTraceHandler
             {
@@ -163,7 +164,6 @@ namespace DataAccessTracing.Tests
                         newrow["colTest"] = "TestValue";
                         dtTest.Rows.Add(newrow);
                     }
-                    cmd.ExecutionDelay = delay;
                     cmd.ExecuteReaderDataTable = dtTest;
                     tracingDataAdapter.SelectCommand = cmd;
 
@@ -203,7 +203,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void FillAndFillSchemeException()
         {
-            int delay = 400;
+            var duration = TimeSpan.FromMilliseconds(400);
+            var stopwatch = new TestStopwatch();
             int executingCount = 0, executedCount = 0, exceptionCount = 0, unusedCount = 0;
             Guid executionId = default, connectionId = default;
             Exception? exception = null;
@@ -225,6 +226,9 @@ namespace DataAccessTracing.Tests
                 BeginTransaction = (_) => { },
                 CommandExecuting = (info) =>
                 {
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     executionId = info.ExecutionId;
                     executingCount++;
                 },
@@ -238,9 +242,9 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(connectionId, info.ConnectionInfo?.ConnectionId);
                     Assert.Equal(executionMethodName, info.ExecutionMethodName);
 
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     Assert.Equal(0, info.RecordsAffected);
 
                     Assert.Equal(exception, info.Exception);
@@ -256,10 +260,11 @@ namespace DataAccessTracing.Tests
             };
             for (int i = 0; i < 2; i++)
             {
+                stopwatch = new TestStopwatch();
                 using (var c = new TestConnection())
                 using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
                 using (var cmd = new TestCommand())
-                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false))
+                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false, () => stopwatch))
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
                 {
@@ -269,7 +274,7 @@ namespace DataAccessTracing.Tests
                     tracingCommand.Connection = tracingConnection;
                     tracingCommand.Transaction = trans;
 
-                    cmd.ExecutionDelay = delay;
+                    cmd.ExecuteAction = () => stopwatch.Advance(duration);
                     cmd.ThrowException = exception = new Exception();
                     tracingDataAdapter.SelectCommand = tracingCommand;
 
