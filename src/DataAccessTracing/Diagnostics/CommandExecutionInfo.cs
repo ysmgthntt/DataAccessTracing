@@ -130,6 +130,8 @@ namespace DataAccessTracing.Diagnostics
         /// Parameter placeholders are replaced with their corresponding values
         /// without parsing the command text.
         /// This method is intended for logging and diagnostic purposes.
+        /// The result may contain sensitive or personal information;
+        /// handle it with care, especially when logging it.
         /// </remarks>
         public string GetParameterExpandedCommandText()
             => _expandedCommandText ??= CommandType == CommandType.StoredProcedure ? GetStoredProcCommandText() : ExpandCommandText();
@@ -142,6 +144,10 @@ namespace DataAccessTracing.Diagnostics
         /// <returns>
         /// An enumerable collection of the command's parameters.
         /// </returns>
+        /// <remarks>
+        /// Parameter values may contain sensitive or personal information; handle them with care,
+        /// especially when logging or storing them.
+        /// </remarks>
         public IEnumerable<ParameterInfo> GetParameters()
             // 代入はしない。
             => _parameters ?? EnumerateParameters();

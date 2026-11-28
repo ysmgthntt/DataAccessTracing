@@ -6,6 +6,11 @@ namespace DataAccessTracing.Diagnostics
     /// Provides a default implementation of <see cref="DataAccessTraceHandler"/>
     /// that outputs tracing information using <see cref="System.Diagnostics.Trace.WriteLine(string)"/>.
     /// </summary>
+    /// <remarks>
+    /// <see cref="DataAccessTraceHandler.OnCommandExecuting(CommandExecutionInfo)"/> writes the command text
+    /// with parameter values expanded to <see cref="System.Diagnostics.Trace"/>. If this may expose sensitive
+    /// or personal information, override that method as needed to customize its handling.
+    /// </remarks>
     public class DefaultDataAccessTraceHandler : DataAccessTraceHandler
     {
         /// <inheritdoc />
