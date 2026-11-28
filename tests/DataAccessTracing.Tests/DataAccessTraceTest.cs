@@ -146,6 +146,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+#if !NET35
         public async Task GetCallerMethodAsyncTest()
         {
             static async Task<MethodBase?> GetCallerMethodAsync()
@@ -157,6 +158,9 @@ namespace DataAccessTracing.Tests
             Assert.True(fullName?.Contains(nameof(GetCallerMethodAsyncTest)) ?? false);
             Assert.True(fullName?.Contains('<') ?? false);
         }
+#else
+        public void GetCallerMethodAsyncTest() { }
+#endif
 
         [Fact]
         public void StackTraceExcludedNamespacePrefixes()
