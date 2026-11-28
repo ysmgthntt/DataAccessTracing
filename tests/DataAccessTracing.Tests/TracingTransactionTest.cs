@@ -245,6 +245,34 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DisposeStopsDuration()
+        {
+            var stopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                ConnectionClosed = (_) => { },
+                BeginTransaction = (_) => { },
+            };
+            using var connection = new TestConnection();
+            using var tracingConnection = new TracingConnection(connection, traceHandler, null, false, stopwatches.Dequeue);
+            tracingConnection.ConnectionString = "test";
+            tracingConnection.Open();
+
+            var transaction = Assert.IsType<TracingTransaction>(tracingConnection.BeginTransaction());
+            var info = transaction.Info;
+            var duration = TimeSpan.FromMilliseconds(500);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, info.Duration);
+
+            transaction.Dispose();
+            Assert.Equal(duration, info.Duration);
+            stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+            Assert.Equal(duration, info.Duration);
+        }
+
+        [Fact]
 #if NET
         public async Task DisposeAsyncTest()
         {
@@ -266,6 +294,36 @@ namespace DataAccessTracing.Tests
         }
 #else
         public void DisposeAsyncTest() { }
+#endif
+
+#if NET
+        [Fact]
+        public async Task DisposeAsyncStopsDuration()
+        {
+            var stopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                ConnectionClosed = (_) => { },
+                BeginTransaction = (_) => { },
+            };
+            await using var connection = new TestConnection();
+            await using var tracingConnection = new TracingConnection(connection, traceHandler, null, false, stopwatches.Dequeue);
+            tracingConnection.ConnectionString = "test";
+            tracingConnection.Open();
+
+            var transaction = Assert.IsType<TracingTransaction>(await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken));
+            var info = transaction.Info;
+            var duration = TimeSpan.FromMilliseconds(500);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, info.Duration);
+
+            await transaction.DisposeAsync();
+            Assert.Equal(duration, info.Duration);
+            stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+            Assert.Equal(duration, info.Duration);
+        }
 #endif
 
         [Fact]
