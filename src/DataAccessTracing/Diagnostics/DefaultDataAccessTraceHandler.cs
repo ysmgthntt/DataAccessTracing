@@ -48,14 +48,14 @@ namespace DataAccessTracing.Diagnostics
         {
             var nl = Environment.NewLine;
             string caller = info.CallerMethod is null ? "" : $"Caller: {GetFullMethodName(info.CallerMethod)}, ";
-            string batch = info.IsInBatch ? $", Batch Id: {info.CommandInfo.Id}" : "";
+            string batch = info.IsInBatch ? $", Batch Id: {info.BatchExecutionId}" : "";
             Trace.WriteLine($"[{info.ExecutionMethodName}]{nl}{info.GetParameterExpandedCommandText()}{nl}{caller}Execution Id: {info.ExecutionId}{batch}");
         }
 
         /// <inheritdoc />
         protected internal override void OnCommandExecuted(CommandExecutionInfo info)
         {
-            string batch = info.IsInBatch ? $", Batch Id: {info.CommandInfo.Id}" : "";
+            string batch = info.IsInBatch ? $", Batch Id: {info.BatchExecutionId}" : "";
             Trace.WriteLine($"Command Executed: {info.ExecutionMethodName}, Duration: {info.Duration}, RecordsAffected: {info.RecordsAffected}, Execution Id: {info.ExecutionId}{batch}");
         }
 
@@ -67,7 +67,8 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnDataReaderClosed(DataReaderInfo info)
         {
-            Trace.WriteLine($"RowCount: {info.RowCount}, Execution Id: {info.ExecutionId}");
+            string batch = info.BatchExecutionId.HasValue ? $", Batch Id: {info.BatchExecutionId}" : "";
+            Trace.WriteLine($"RowCount: {info.RowCount}, Execution Id: {info.ExecutionId}{batch}");
         }
 
         //

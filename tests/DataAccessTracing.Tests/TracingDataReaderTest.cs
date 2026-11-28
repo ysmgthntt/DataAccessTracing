@@ -69,6 +69,7 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(DbObjectKind.DataReader, info.Kind);
                     Assert.Equal(executionId, info.ExecutionId);
+                    Assert.Null(info.BatchExecutionId);
                     Assert.Equal(1, info.RowCount);
 
                     Assert.Equal(duration, info.Duration);
@@ -208,6 +209,7 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(DbObjectKind.DataReader, info.Kind);
                     Assert.Equal(executionId, info.ExecutionId);
+                    Assert.Null(info.BatchExecutionId);
                     Assert.Equal(42, info.RowCount);
                     readerCloseCount++;
                 }

@@ -84,6 +84,59 @@ namespace DataAccessTracing.Diagnostics
 
         //
 
+#if NET
+        /// <summary>
+        /// Called immediately before a database batch is executed.
+        /// </summary>
+        /// <param name="info">Information about the batch execution.</param>
+        /// <remarks>
+        /// The default implementation calls <see cref="OnCommandExecuting"/> for each command.
+        /// Override this method to handle the batch as a whole instead.
+        /// </remarks>
+        protected internal virtual void OnBatchExecuting(BatchExecutionInfo info)
+        {
+            foreach (var executionInfo in info.CommandExecutions)
+                OnCommandExecuting(executionInfo);
+        }
+
+        /// <summary>
+        /// Called after a database batch has been executed successfully.
+        /// </summary>
+        /// <param name="info">Information about the batch execution.</param>
+        /// <remarks>
+        /// The default implementation calls <see cref="OnCommandExecuted"/> for each command.
+        /// Override this method to handle the batch as a whole instead.
+        /// For reader executions, this is called when the reader is returned, before it is read or closed.
+        /// </remarks>
+        protected internal virtual void OnBatchExecuted(BatchExecutionInfo info)
+        {
+            foreach (var executionInfo in info.CommandExecutions)
+                OnCommandExecuted(executionInfo);
+        }
+
+        /// <summary>
+        /// Called when an exception occurs during batch execution.
+        /// </summary>
+        /// <param name="info">Information about the batch execution, including the exception.</param>
+        /// <remarks>
+        /// The default implementation calls <see cref="OnCommandException"/> for the first command only.
+        /// If the batch contains no commands, no command exception callback is invoked.
+        /// Override this method to handle the batch exception directly.
+        /// </remarks>
+        protected internal virtual void OnBatchException(BatchExecutionInfo info)
+        {
+            // 代表で 1 つ目のコマンドの例外を通知する。
+            if (info.CommandExecutions.Count > 0)
+            {
+                var executionInfo = info.CommandExecutions[0];
+                executionInfo.Exception = info.Exception;
+                OnCommandException(executionInfo);
+            }
+        }
+#endif
+
+        //
+
         /// <summary>
         /// Called when a database object is disposed without ever having been used.
         /// </summary>

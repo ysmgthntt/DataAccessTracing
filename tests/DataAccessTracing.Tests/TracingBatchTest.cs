@@ -4,10 +4,14 @@ using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
 
 #pragma warning disable CA1861
+#pragma warning disable IDE0042
+#pragma warning disable IDE0305
 
 namespace DataAccessTracing.Tests
 {
-    public class TracingBatchTest
+#pragma warning disable CS9113
+    public class TracingBatchTest(CallerMethodFixture _) : IClassFixture<CallerMethodFixture>
+#pragma warning restore CS9113
     {
         [Fact]
         public void BatchCommandsUseProviderInstancesAndCollection()
@@ -43,16 +47,361 @@ namespace DataAccessTracing.Tests
 
         private static async Task<object?> Execute(TracingBatch batch, int method, CancellationToken token)
         {
-            switch (method)
+            return method switch
             {
-                case 0: return batch.ExecuteNonQuery();
-                case 1: return batch.ExecuteScalar();
-                case 2: return batch.ExecuteReader(CommandBehavior.SingleResult);
-                case 3: return await batch.ExecuteNonQueryAsync(token);
-                case 4: return await batch.ExecuteScalarAsync(token);
-                case 5: return await batch.ExecuteReaderAsync(CommandBehavior.SingleResult, token);
-                default: throw new ArgumentOutOfRangeException(nameof(method));
+                0 => batch.ExecuteNonQuery(),
+                1 => batch.ExecuteScalar(),
+                2 => batch.ExecuteReader(CommandBehavior.SingleResult),
+                3 => await batch.ExecuteNonQueryAsync(token),
+                4 => await batch.ExecuteScalarAsync(token),
+                5 => await batch.ExecuteReaderAsync(CommandBehavior.SingleResult, token),
+                _ => throw new ArgumentOutOfRangeException(nameof(method)),
+            };
+        }
+
+        private sealed class BatchTraceHandler : DataAccessTraceHandler
+        {
+            public Action<BatchExecutionInfo>? Executing { get; set; }
+            public Action<BatchExecutionInfo>? Executed { get; set; }
+            public Action<BatchExecutionInfo>? Exception { get; set; }
+            public Action<DataReaderInfo>? ReaderClosed { get; set; }
+
+            protected internal override void OnBatchExecuting(BatchExecutionInfo info) => Executing?.Invoke(info);
+            protected internal override void OnBatchExecuted(BatchExecutionInfo info) => Executed?.Invoke(info);
+            protected internal override void OnBatchException(BatchExecutionInfo info) => Exception?.Invoke(info);
+            protected internal override void OnDataReaderClosed(DataReaderInfo info) => ReaderClosed?.Invoke(info);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task ReaderReportsBatchExecutionId(bool asyncExecution, bool empty)
+        {
+            var executions = new List<BatchExecutionInfo>();
+            var readers = new List<DataReaderInfo>();
+            var handler = new BatchTraceHandler
+            {
+                Executed = info => executions.Add(info),
+                ReaderClosed = info => readers.Add(info),
+            };
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, null, false);
+            if (!empty)
+                AddCommands(batch);
+
+            for (int i = 0; i < 2; i++)
+            {
+                var reader = asyncExecution
+                    ? await batch.ExecuteReaderAsync(TestContext.Current.CancellationToken)
+                    : batch.ExecuteReader();
+                reader.Dispose();
             }
+
+            Assert.Equal(2, executions.Count);
+            Assert.Equal(2, readers.Count);
+            Assert.NotEqual(executions[0].BatchExecutionId, executions[1].BatchExecutionId);
+            for (int i = 0; i < executions.Count; i++)
+            {
+                Assert.Equal(executions[i].BatchExecutionId, readers[i].BatchExecutionId);
+                if (empty)
+                    Assert.NotEqual(Guid.Empty, readers[i].ExecutionId);
+                else
+                    Assert.Equal(executions[i].CommandExecutions[0].ExecutionId, readers[i].ExecutionId);
+            }
+        }
+
+        [Fact]
+        public void CommandExecutionsCannotBeModified()
+        {
+            CommandExecutionInfo[]? observed = null;
+            var handler = new BatchTraceHandler
+            {
+                Executing = info =>
+                {
+                    var executions = info.CommandExecutions;
+                    observed = executions.ToArray();
+                    Assert.Equal(2, executions.Count);
+                    Assert.False(executions is CommandExecutionInfo[]);
+#pragma warning disable xUnit2032 // Type assertions based on 'assignable from' are confusingly named
+                    var list = Assert.IsAssignableFrom<IList<CommandExecutionInfo>>(executions);
+#pragma warning restore xUnit2032 // Type assertions based on 'assignable from' are confusingly named
+                    Assert.True(list.IsReadOnly);
+                    Assert.Throws<NotSupportedException>(() => list[0] = list[1]);
+                    Assert.Throws<NotSupportedException>(() => list.Clear());
+                    Assert.Same(observed[0], executions[0]);
+                    Assert.Same(observed[1], executions[1]);
+                },
+                Executed = info =>
+                {
+                    Assert.NotNull(observed);
+                    Assert.Equal(observed, info.CommandExecutions);
+                },
+            };
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, null, false);
+            AddCommands(batch);
+
+            batch.ExecuteNonQuery();
+
+            Assert.NotNull(observed);
+            Assert.All(observed, info => Assert.Null(info.GetPrivateFieldValue<object>("_parameterCollection")));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        public async Task ExecuteReportsOneBatch(int method)
+        {
+            var events = new List<string>();
+            var duration = TimeSpan.FromMilliseconds(500);
+            var stopwatch = new TestStopwatch();
+            var readerStopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>([stopwatch, readerStopwatch]);
+            BatchExecutionInfo? executing = null;
+            var handler = new BatchTraceHandler
+            {
+                Executing = info =>
+                {
+                    events.Add("executing");
+                    executing = info;
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
+                    Assert.Equal(2, info.CommandExecutions.Count);
+                    Assert.All(info.CommandExecutions, executionInfo => Assert.Equal(TimeSpan.Zero, executionInfo.Duration));
+                },
+                Executed = info =>
+                {
+                    events.Add("executed");
+                    Assert.Same(executing, info);
+                    Assert.Null(info.Exception);
+                    Assert.Equal(duration, info.Duration);
+                    Assert.All(info.CommandExecutions, executionInfo => Assert.Equal(duration, executionInfo.Duration));
+                    Assert.Equal(method is 0 or 3 ? 5 : 0, info.RecordsAffected);
+                    Assert.Equal(method is 0 or 3 ? [2, 3] : [0, 0], info.CommandExecutions.Select(executionInfo => executionInfo.RecordsAffected));
+                },
+                Exception = _ => Assert.Fail("Unexpected exception notification"),
+            };
+            using var inner = new TestBatch { NonQueryResult = 5, ExecuteAction = () => stopwatch.Advance(duration) };
+            using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
+            AddCommands(batch);
+
+            var result = await Execute(batch, method, TestContext.Current.CancellationToken);
+            Assert.Equal(new[] { "executing", "executed" }, events);
+            Assert.NotNull(executing);
+            Assert.All(executing.CommandExecutions, executionInfo => Assert.Null(executionInfo.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.Equal(method is 2 or 5 ? 0 : 1, stopwatches.Count);
+            if (result is IDisposable reader)
+                reader.Dispose();
+        }
+
+        [Theory]
+        [InlineData(0, false)]
+        [InlineData(1, false)]
+        [InlineData(2, false)]
+        [InlineData(3, false)]
+        [InlineData(4, false)]
+        [InlineData(5, false)]
+        [InlineData(0, true)]
+        [InlineData(1, true)]
+        [InlineData(2, true)]
+        [InlineData(3, true)]
+        [InlineData(4, true)]
+        [InlineData(5, true)]
+        public async Task ExecuteReportsOneBatchException(int method, bool empty)
+        {
+            var events = new List<string>();
+            var error = new InvalidOperationException("batch failure");
+            var duration = TimeSpan.FromMilliseconds(500);
+            var stopwatch = new TestStopwatch();
+            int stopwatchCount = 0;
+            BatchExecutionInfo? executing = null;
+            var handler = new BatchTraceHandler
+            {
+                Executing = info => { events.Add("executing"); executing = info; },
+                Executed = _ => Assert.Fail("Unexpected success notification"),
+                Exception = info =>
+                {
+                    events.Add("exception");
+                    Assert.Same(executing, info);
+                    Assert.Same(error, info.Exception);
+                    Assert.NotEqual(Guid.Empty, info.BatchExecutionId);
+                    Assert.Equal(duration, info.Duration);
+                    Assert.Equal(empty ? 0 : 2, info.CommandExecutions.Count);
+                    Assert.All(info.CommandExecutions, executionInfo =>
+                    {
+                        Assert.Equal(info.BatchExecutionId, executionInfo.BatchExecutionId);
+                        Assert.Equal(duration, executionInfo.Duration);
+                    });
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
+                },
+            };
+            using var inner = new TestBatch { Exception = error, ExecuteAction = () => stopwatch.Advance(duration) };
+            using var batch = new TracingBatch(inner, handler, null, false, () => { stopwatchCount++; return stopwatch; });
+            if (!empty)
+                AddCommands(batch);
+
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(batch, method, TestContext.Current.CancellationToken));
+            Assert.Same(error, thrown);
+            Assert.Equal(new[] { "executing", "exception" }, events);
+            Assert.Equal(1, stopwatchCount);
+            Assert.NotNull(executing);
+            Assert.Null(executing.Exception);
+            Assert.All(executing.CommandExecutions, executionInfo => Assert.Null(executionInfo.GetPrivateFieldValue<object>("_parameterCollection")));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ExceptionIsClearedWhenBatchExceptionHandlerThrows(bool empty)
+        {
+            var executionError = new InvalidOperationException("batch failure");
+            var handlerError = new InvalidOperationException("handler failure");
+            BatchExecutionInfo? seen = null;
+            var handler = new BatchTraceHandler
+            {
+                Exception = info =>
+                {
+                    seen = info;
+                    Assert.Same(executionError, info.Exception);
+                    throw handlerError;
+                },
+            };
+            using var inner = new TestBatch { Exception = executionError };
+            using var batch = new TracingBatch(inner, handler, null, false);
+            if (!empty)
+                AddCommands(batch);
+
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(batch, 3, TestContext.Current.CancellationToken));
+            Assert.Same(handlerError, thrown);
+            Assert.NotNull(seen);
+            Assert.Null(seen.Exception);
+            Assert.All(seen.CommandExecutions, executionInfo => Assert.Null(executionInfo.GetPrivateFieldValue<object>("_parameterCollection")));
+        }
+
+        [Theory]
+        [InlineData(0, false)]
+        [InlineData(1, false)]
+        [InlineData(2, false)]
+        [InlineData(3, false)]
+        [InlineData(4, false)]
+        [InlineData(5, false)]
+        [InlineData(0, true)]
+        [InlineData(1, true)]
+        [InlineData(2, true)]
+        [InlineData(3, true)]
+        [InlineData(4, true)]
+        [InlineData(5, true)]
+        public async Task BatchExecutionIdIdentifiesEachExecution(int method, bool empty)
+        {
+            var executions = new List<BatchExecutionInfo>();
+            var completedIds = new List<Guid>();
+            var handler = new BatchTraceHandler
+            {
+                Executing = info =>
+                {
+                    Assert.NotEqual(Guid.Empty, info.BatchExecutionId);
+                    Assert.All(info.CommandExecutions, command =>
+                    {
+                        Assert.True(command.IsInBatch);
+                        Assert.Equal(info.BatchExecutionId, command.BatchExecutionId);
+                        Assert.NotEqual(info.BatchExecutionId, command.ExecutionId);
+                    });
+                    executions.Add(info);
+                },
+                Executed = info => completedIds.Add(info.BatchExecutionId),
+            };
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, null, false);
+            if (!empty)
+                AddCommands(batch);
+
+            for (int i = 0; i < 2; i++)
+            {
+                var result = await Execute(batch, method, TestContext.Current.CancellationToken);
+                if (result is IDisposable reader)
+                    reader.Dispose();
+            }
+
+            Assert.Equal(2, executions.Count);
+            Assert.Same(executions[0].CommandInfo, executions[1].CommandInfo);
+            Assert.NotEqual(executions[0].BatchExecutionId, executions[1].BatchExecutionId);
+            Assert.Equal(executions.Select(info => info.BatchExecutionId), completedIds);
+            Assert.All(executions, info =>
+            {
+                Assert.Equal(empty ? 0 : 2, info.CommandExecutions.Count);
+                Assert.All(info.CommandExecutions, command => Assert.Equal(info.BatchExecutionId, command.BatchExecutionId));
+            });
+        }
+
+        [Theory]
+        [InlineData(0, "ExecuteNonQuery")]
+        [InlineData(1, "ExecuteScalar")]
+        [InlineData(2, "ExecuteDbDataReader")]
+        [InlineData(3, "ExecuteNonQueryAsync")]
+        [InlineData(4, "ExecuteScalarAsync")]
+        [InlineData(5, "ExecuteDbDataReaderAsync")]
+        public async Task ExecuteReportsBatchMetadata(int method, string methodName)
+        {
+            foreach (bool empty in new[] { false, true })
+            {
+                foreach (bool attached in new[] { false, true })
+                {
+                    BatchExecutionInfo? seen = null;
+                    var handler = new BatchTraceHandler { Executing = info => seen = info };
+                    using var innerConnection = new TestConnection();
+                    using var connection = new TracingConnection(innerConnection, handler, null, false);
+                    using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
+                    using var transaction = new TracingTransaction(innerTransaction, handler, connection, SystemStopwatch.Factory());
+                    using var inner = new TestBatch();
+                    using var batch = new TracingBatch(inner, handler, attached ? connection : null, false);
+                    if (attached)
+                        batch.Transaction = transaction;
+                    if (!empty)
+                        AddCommands(batch);
+
+                    var result = await Execute(batch, method, TestContext.Current.CancellationToken);
+                    Assert.NotNull(seen);
+                    Assert.Same(attached ? connection.Info : null, seen.ConnectionInfo);
+                    Assert.Same(attached ? transaction.Info : null, seen.TransactionInfo);
+                    Assert.Equal(methodName, seen.ExecutionMethodName);
+                    Assert.Equal(empty ? 0 : 2, seen.CommandExecutions.Count);
+                    Assert.All(seen.CommandExecutions, executionInfo =>
+                    {
+                        Assert.Same(seen.ConnectionInfo, executionInfo.ConnectionInfo);
+                        Assert.Same(seen.TransactionInfo, executionInfo.TransactionInfo);
+                        Assert.Equal(seen.ExecutionMethodName, executionInfo.ExecutionMethodName);
+                        Assert.Equal(seen.CallerMethod, executionInfo.CallerMethod);
+                    });
+                    if (result is IDisposable reader)
+                        reader.Dispose();
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ExecuteReportsCallerForEmptyAndNonEmptyBatches(bool empty)
+        {
+            BatchExecutionInfo? seen = null;
+            var handler = new BatchTraceHandler { Executing = info => seen = info };
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, null, false);
+            if (!empty)
+                AddCommands(batch);
+
+            batch.ExecuteNonQuery();
+
+            Assert.NotNull(seen);
+            Assert.Equal(nameof(TracingBatchTest), seen.CallerMethod?.DeclaringType?.Name);
+            Assert.Equal(nameof(ExecuteReportsCallerForEmptyAndNonEmptyBatches), seen.CallerMethod?.Name);
+            Assert.All(seen.CommandExecutions, executionInfo => Assert.Equal(seen.CallerMethod, executionInfo.CallerMethod));
         }
 
         [Theory]
@@ -69,9 +418,9 @@ namespace DataAccessTracing.Tests
             var executed = new List<(Guid Id, string Expanded, int Affected)>();
             var duration = TimeSpan.FromMilliseconds(500);
             var readerDuration = TimeSpan.FromMilliseconds(300);
-            var commandStopwatches = new[] { new TestStopwatch(), new TestStopwatch() };
+            var batchStopwatch = new TestStopwatch();
             var readerStopwatch = new TestStopwatch();
-            var stopwatches = new Queue<IStopwatch>(commandStopwatches.Cast<IStopwatch>().Append(readerStopwatch));
+            var stopwatches = new Queue<IStopwatch>([batchStopwatch, readerStopwatch]);
             DataReaderInfo? readerInfo = null;
             var handler = new TestTraceHandler
             {
@@ -84,7 +433,7 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(CommandType.Text, info.CommandType);
                     Assert.Equal("SELECT @p", info.CommandText);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
-                    commandStopwatches[executing.Count].Advance(TimeSpan.FromMilliseconds(100));
+                    batchStopwatch.Advance(TimeSpan.FromMilliseconds(100));
                     Assert.Equal(TimeSpan.Zero, info.Duration);
                     Assert.Null(info.Exception);
                     executing.Add(info);
@@ -96,8 +445,7 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(DbObjectKind.Batch, info.CommandInfo.Kind);
                     Assert.Null(info.Exception);
                     Assert.Equal(duration, info.Duration);
-                    foreach (var stopwatch in commandStopwatches)
-                        stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    batchStopwatch.Advance(TimeSpan.FromMilliseconds(100));
                     Assert.Equal(duration, info.Duration);
                     executed.Add((info.ExecutionId, info.GetParameterExpandedCommandText(), info.RecordsAffected));
                 },
@@ -114,11 +462,7 @@ namespace DataAccessTracing.Tests
             {
                 NonQueryResult = 5,
                 ScalarResult = "result",
-                ExecuteAction = () =>
-                {
-                    foreach (var stopwatch in commandStopwatches)
-                        stopwatch.Advance(duration);
-                },
+                ExecuteAction = () => batchStopwatch.Advance(duration),
             };
             using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
             AddCommands(batch);
@@ -132,7 +476,7 @@ namespace DataAccessTracing.Tests
             Assert.NotEqual(executing[0].ExecutionId, executing[1].ExecutionId);
             Assert.Equal(executing.Select(i => i.ExecutionId), executed.Select(i => i.Id));
             Assert.Equal(new[] { "SELECT 'first'", "SELECT 'second'" }, executed.Select(i => i.Expanded));
-            Assert.Equal(method is 0 or 3 ? new[] { 2, 3 } : new[] { 0, 0 }, executed.Select(i => i.Affected));
+            Assert.Equal(method is 0 or 3 ? [2, 3] : [0, 0], executed.Select(i => i.Affected));
             Assert.All(executing, info => Assert.Null(info.GetPrivateFieldValue<object>("_parameterCollection")));
             if (method >= 3)
                 Assert.Equal(token, inner.CancellationToken);
@@ -159,20 +503,20 @@ namespace DataAccessTracing.Tests
         [InlineData(3)]
         [InlineData(4)]
         [InlineData(5)]
-        public async Task ExecuteReportsExceptionForEachCommand(int method)
+        public async Task ExecuteReportsExceptionForFirstCommand(int method)
         {
             var error = new InvalidOperationException("batch failure");
             var executing = new List<CommandExecutionInfo>();
             var exceptions = new List<(Guid Id, Exception? Error, string Expanded)>();
             var duration = TimeSpan.FromMilliseconds(500);
-            var commandStopwatches = new[] { new TestStopwatch(), new TestStopwatch() };
-            var stopwatches = new Queue<IStopwatch>(commandStopwatches);
+            var batchStopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>([batchStopwatch]);
             var handler = new TestTraceHandler
             {
                 CommandExecuting = info =>
                 {
                     Assert.Equal(TimeSpan.Zero, info.Duration);
-                    commandStopwatches[executing.Count].Advance(TimeSpan.FromMilliseconds(100));
+                    batchStopwatch.Advance(TimeSpan.FromMilliseconds(100));
                     Assert.Equal(TimeSpan.Zero, info.Duration);
                     executing.Add(info);
                 },
@@ -182,7 +526,7 @@ namespace DataAccessTracing.Tests
                     Assert.True(info.IsInBatch);
                     Assert.Equal(DbObjectKind.Batch, info.CommandInfo.Kind);
                     Assert.Equal(duration, info.Duration);
-                    commandStopwatches[exceptions.Count].Advance(TimeSpan.FromMilliseconds(100));
+                    batchStopwatch.Advance(TimeSpan.FromMilliseconds(100));
                     Assert.Equal(duration, info.Duration);
                     exceptions.Add((info.ExecutionId, info.Exception, info.GetParameterExpandedCommandText()));
                 },
@@ -190,11 +534,7 @@ namespace DataAccessTracing.Tests
             using var inner = new TestBatch
             {
                 Exception = error,
-                ExecuteAction = () =>
-                {
-                    foreach (var stopwatch in commandStopwatches)
-                        stopwatch.Advance(duration);
-                },
+                ExecuteAction = () => batchStopwatch.Advance(duration),
             };
             using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
             AddCommands(batch);
@@ -203,9 +543,10 @@ namespace DataAccessTracing.Tests
             Assert.Same(error, thrown);
             Assert.Equal(1, inner.ExecutionCount);
             Assert.Equal(2, executing.Count);
-            Assert.Equal(executing.Select(i => i.ExecutionId), exceptions.Select(i => i.Id));
-            Assert.All(exceptions, e => Assert.Same(error, e.Error));
-            Assert.Equal(new[] { "SELECT 'first'", "SELECT 'second'" }, exceptions.Select(e => e.Expanded));
+            var exception = Assert.Single(exceptions);
+            Assert.Equal(executing[0].ExecutionId, exception.Id);
+            Assert.Same(error, exception.Error);
+            Assert.Equal("SELECT 'first'", exception.Expanded);
             Assert.All(executing, info =>
             {
                 Assert.True(info.IsInBatch);
@@ -233,8 +574,7 @@ namespace DataAccessTracing.Tests
             AddCommands(batch);
             var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Execute(batch, method, cancellation.Token));
             Assert.Equal(cancellation.Token, inner.CancellationToken);
-            Assert.Equal(2, errors.Count);
-            Assert.All(errors, e => Assert.Same(error, e));
+            Assert.Same(error, Assert.Single(errors));
         }
 
         [Fact]
