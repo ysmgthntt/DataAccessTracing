@@ -180,34 +180,36 @@ namespace DataAccessTracing.Diagnostics
                 yield return new ParameterInfo(parameter.ParameterName, parameter.Value, parameter.DbType, parameter.Direction);
         }
 
-        [SuppressMessage("Style", "IDE0305")]
-        internal void Begin(bool start = true)
+        internal void Begin()
         {
             if (_isParameterValidationEnabled)
+                ValidateParameters();
+
+            _sw.Start();
+        }
+
+        [SuppressMessage("Style", "IDE0305")]
+        internal void ValidateParameters()
+        {
+            // throw されると _parameterCollection は null になるため、 _expandedCommandText, _parameters を作成しておく。
+            if (_expandedCommandText is null)
+                GetParameterExpandedCommandText();
+
+            var duplicates = GetParameters()
+                .GroupBy(p => p.ParameterName)
+                .Where(g => g.Count() > 1)
+                ;
+            if (duplicates.Any())
             {
-                // throw されると _parameterCollection は null になるため、 _expandedCommandText, _parameters を作成しておく。
-                if (_expandedCommandText is null)
-                    GetParameterExpandedCommandText();
-
-                var duplicates = GetParameters()
-                    .GroupBy(p => p.ParameterName)
-                    .Where(g => g.Count() > 1)
-                    ;
-                if (duplicates.Any())
-                {
-                    var duplicatedParams = duplicates.SelectMany(g => g);
-                    var details = new InvalidParameterDetails(this, duplicatedParams.ToArray(), InvalidParameterReason.DuplicateParameterName);
-                    _traceHandler.OnInvalidParameterDetected(details);
-                }
-                else if (_missingParametersInCommandText is not null)
-                {
-                    var details = new InvalidParameterDetails(this, _missingParametersInCommandText.ToArray(), InvalidParameterReason.MissingInCommandText);
-                    _traceHandler.OnInvalidParameterDetected(details);
-                }
+                var duplicatedParams = duplicates.SelectMany(g => g);
+                var details = new InvalidParameterDetails(this, duplicatedParams.ToArray(), InvalidParameterReason.DuplicateParameterName);
+                _traceHandler.OnInvalidParameterDetected(details);
             }
-
-            if (start)
-                _sw.Start();
+            else if (_missingParametersInCommandText is not null)
+            {
+                var details = new InvalidParameterDetails(this, _missingParametersInCommandText.ToArray(), InvalidParameterReason.MissingInCommandText);
+                _traceHandler.OnInvalidParameterDetected(details);
+            }
         }
 
         internal void End() => _sw.Stop();

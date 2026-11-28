@@ -259,7 +259,7 @@ namespace DataAccessTracing
             try
             {
                 _traceHandler.OnBatchExecuting(info);
-                info.Begin();
+                info.Begin(_isParameterValidationEnabled);
             }
             catch
             {

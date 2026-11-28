@@ -108,10 +108,13 @@ namespace DataAccessTracing.Diagnostics
             _sw = sw;
         }
 
-        internal void Begin()
+        internal void Begin(bool isParameterValidationEnabled)
         {
-            foreach (var executionInfo in CommandExecutions)
-                executionInfo.Begin(false);
+            if (isParameterValidationEnabled)
+            {
+                foreach (var executionInfo in CommandExecutions)
+                    executionInfo.ValidateParameters();
+            }
             _sw.Start();
         }
 
