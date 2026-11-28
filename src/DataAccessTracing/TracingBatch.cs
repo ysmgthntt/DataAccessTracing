@@ -82,25 +82,28 @@ namespace DataAccessTracing
 
         public override int ExecuteNonQuery()
         {
-            using var _ = BeginExecution(out var infoArray);
+            using var _ = BeginExecution(out var info);
             int recordsAffected;
             try
             {
                 recordsAffected = _innerBatch.ExecuteNonQuery();
-                SetRecordsAffected(infoArray);
+                info.RecordsAffected = recordsAffected;
+                info.SetRecordsAffected(_innerBatch.BatchCommands);
             }
             catch (Exception ex)
             {
-                OnException(infoArray, ex);
+                info.Exception = ex;
+                _traceHandler.OnBatchException(info);
                 throw;
             }
-            OnExecuted(infoArray);
+            info.End();
+            _traceHandler.OnBatchExecuted(info);
             return recordsAffected;
         }
 
         public override object? ExecuteScalar()
         {
-            using var _ = BeginExecution(out var infoArray);
+            using var _ = BeginExecution(out var info);
             object? result;
             try
             {
@@ -108,16 +111,18 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                OnException(infoArray, ex);
+                info.Exception = ex;
+                _traceHandler.OnBatchException(info);
                 throw;
             }
-            OnExecuted(infoArray);
+            info.End();
+            _traceHandler.OnBatchExecuted(info);
             return result;
         }
 
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
         {
-            using var _ = BeginExecution(out var infoArray);
+            using var _ = BeginExecution(out var info);
             DbDataReader innerReader;
             try
             {
@@ -125,34 +130,39 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                OnException(infoArray, ex);
+                info.Exception = ex;
+                _traceHandler.OnBatchException(info);
                 throw;
             }
-            OnExecuted(infoArray);
-            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(infoArray), _stopwatchFactory(), behavior, _connection);
+            info.End();
+            _traceHandler.OnBatchExecuted(info);
+            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
         public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken = default)
         {
-            using var _ = BeginExecution(out var infoArray);
+            using var _ = BeginExecution(out var info);
             int recordsAffected;
             try
             {
                 recordsAffected = await _innerBatch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                SetRecordsAffected(infoArray);
+                info.RecordsAffected = recordsAffected;
+                info.SetRecordsAffected(_innerBatch.BatchCommands);
             }
             catch (Exception ex)
             {
-                OnException(infoArray, ex);
+                info.Exception = ex;
+                _traceHandler.OnBatchException(info);
                 throw;
             }
-            OnExecuted(infoArray);
+            info.End();
+            _traceHandler.OnBatchExecuted(info);
             return recordsAffected;
         }
 
         public override async Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken = default)
         {
-            using var _ = BeginExecution(out var infoArray);
+            using var _ = BeginExecution(out var info);
             object? result;
             try
             {
@@ -160,16 +170,18 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                OnException(infoArray, ex);
+                info.Exception = ex;
+                _traceHandler.OnBatchException(info);
                 throw;
             }
-            OnExecuted(infoArray);
+            info.End();
+            _traceHandler.OnBatchExecuted(info);
             return result;
         }
 
         protected override async Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
         {
-            using var _ = BeginExecution(out var infoArray);
+            using var _ = BeginExecution(out var info);
             DbDataReader innerReader;
             try
             {
@@ -177,11 +189,13 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                OnException(infoArray, ex);
+                info.Exception = ex;
+                _traceHandler.OnBatchException(info);
                 throw;
             }
-            OnExecuted(infoArray);
-            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(infoArray), _stopwatchFactory(), behavior, _connection);
+            info.End();
+            _traceHandler.OnBatchExecuted(info);
+            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
         [SuppressMessage("Usage", "CA2215")]
@@ -224,25 +238,28 @@ namespace DataAccessTracing
             _transaction?.Info.Used();
         }
 
-        private ExecutionDisposer BeginExecution(out CommandExecutionInfo[] infoArray, [CallerMemberName] string methodName = "")
+        private BatchExecutionInfo.Disposer BeginExecution(out BatchExecutionInfo info, [CallerMemberName] string methodName = "")
         {
             Used();
+            var callerMethod = DataAccessTrace.GetCallerMethod(3);
+            var stopwatch = _stopwatchFactory();
+            var connectionInfo = _connection?.Info;
+            var transactionInfo = _transaction?.Info;
+            var batchExecutionId = Guid.NewGuid();
             var commands = _innerBatch.BatchCommands;
-            infoArray = new CommandExecutionInfo[commands.Count];
-            for (int i = 0; i < infoArray.Length; i++)
+            var commandExecutions = new CommandExecutionInfo[commands.Count];
+            for (int i = 0; i < commandExecutions.Length; i++)
             {
                 var command = commands[i];
-                infoArray[i] = new CommandExecutionInfo(_info, _connection?.Info, _transaction?.Info, command.CommandText, command.CommandType, command.Parameters, methodName,
-                    _traceHandler, _isParameterValidationEnabled, _stopwatchFactory(), isInBatch: true);
+                commandExecutions[i] = new CommandExecutionInfo(_info, connectionInfo, transactionInfo, command.CommandText, command.CommandType, command.Parameters,
+                    methodName, callerMethod, _traceHandler, _isParameterValidationEnabled, stopwatch, batchExecutionId);
             }
-            var disposer = new ExecutionDisposer(infoArray);
+            info = new BatchExecutionInfo(batchExecutionId, _info, connectionInfo, transactionInfo, methodName, callerMethod, commandExecutions, stopwatch);
+            var disposer = info.GetDisposer();
             try
             {
-                foreach (var info in infoArray)
-                {
-                    _traceHandler.OnCommandExecuting(info);
-                    info.Begin();
-                }
+                _traceHandler.OnBatchExecuting(info);
+                info.Begin();
             }
             catch
             {
@@ -252,42 +269,9 @@ namespace DataAccessTracing
             return disposer;
         }
 
-        private void SetRecordsAffected(CommandExecutionInfo[] infoArray)
-        {
-            var commands = _innerBatch.BatchCommands;
-            for (int i = 0; i < infoArray.Length; i++)
-                infoArray[i].RecordsAffected = commands[i].RecordsAffected;
-        }
-
-        private void OnExecuted(CommandExecutionInfo[] infoArray)
-        {
-            foreach (var info in infoArray)
-                info.End();
-            foreach (var info in infoArray)
-                _traceHandler.OnCommandExecuted(info);
-        }
-
-        private void OnException(CommandExecutionInfo[] infoArray, Exception ex)
-        {
-            foreach (var info in infoArray)
-            {
-                info.Exception = ex;
-                _traceHandler.OnCommandException(info);
-            }
-        }
-
         // リーダーはバッチ全体で一つのため、先頭のコマンドの ExecutionId を使用する。
-        private static Guid GetReaderExecutionId(CommandExecutionInfo[] infoArray)
-            => infoArray.Length > 0 ? infoArray[0].ExecutionId : Guid.NewGuid();
-
-        private readonly struct ExecutionDisposer(CommandExecutionInfo[] infoArray) : IDisposable
-        {
-            public void Dispose()
-            {
-                foreach (var info in infoArray)
-                    info.Dispose();
-            }
-        }
+        private static Guid GetReaderExecutionId(IReadOnlyList<CommandExecutionInfo> commandExecutions)
+            => commandExecutions.Count > 0 ? commandExecutions[0].ExecutionId : Guid.NewGuid();
 
         // dispose check
         ~TracingBatch()

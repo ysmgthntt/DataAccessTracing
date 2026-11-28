@@ -99,6 +99,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(CommandType.Text, info.CommandType);
             Assert.Equal(TestCommandText, info.CommandText);
             Assert.False(info.IsInBatch);
+            Assert.Null(info.BatchExecutionId);
 
             Assert.Equal("SELECT 'value1', 'value2' ", info.GetParameterExpandedCommandText());
             var parameters = info.GetParameters().ToList();

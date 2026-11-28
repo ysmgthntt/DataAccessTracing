@@ -1,4 +1,5 @@
-﻿using System.Data;
+﻿using System.ComponentModel;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -16,6 +17,18 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the unique identifier of the command execution.
         /// </summary>
         public Guid ExecutionId { get; }
+
+        /// <summary>
+        /// Gets the identifier of the batch execution containing this command execution.
+        /// </summary>
+        /// <remarks>
+        /// This matches the batch execution's identifier and is <see langword="null" />
+        /// when the command is not executed as part of a batch.
+        /// </remarks>
+#if !NET
+        [EditorBrowsable(EditorBrowsableState.Never)]
+#endif
+        public Guid? BatchExecutionId { get; }
 
         /// <summary>
         /// Gets information about the command.
@@ -59,11 +72,18 @@ namespace DataAccessTracing.Diagnostics
         /// <summary>
         /// Gets whether the command is executed as part of a batch.
         /// </summary>
-        public bool IsInBatch { get; }
+#if !NET
+        [EditorBrowsable(EditorBrowsableState.Never)]
+#endif
+        public bool IsInBatch => BatchExecutionId.HasValue;
 
         /// <summary>
         /// Gets the duration of the command execution.
         /// </summary>
+        /// <remarks>
+        /// For a command in a batch, this is the shared batch execution duration,
+        /// not the duration of the individual command.
+        /// </remarks>
         public TimeSpan Duration => _sw.Elapsed;
 
         /// <summary>
@@ -101,20 +121,20 @@ namespace DataAccessTracing.Diagnostics
         private readonly IStopwatch _sw;
 
         internal CommandExecutionInfo(CommandInfo info, ConnectionInfo? connectionInfo, TransactionInfo? transactionInfo,
-            string commandText, CommandType commandType, IDataParameterCollection parameterCollection, string executionMethodName,
-            DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, IStopwatch stopwatch, bool isInBatch = false)
+            string commandText, CommandType commandType, IDataParameterCollection parameterCollection, string executionMethodName, MethodBase? callerMethod,
+            DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, IStopwatch stopwatch, Guid? batchExecutionId = null)
         {
             ExecutionId = Guid.NewGuid();
+            BatchExecutionId = batchExecutionId;
             CommandInfo = info;
             ConnectionInfo = connectionInfo;
             TransactionInfo = transactionInfo;
             ExecutionMethodName = executionMethodName;
-            CallerMethod = DataAccessTrace.GetCallerMethod(4);
+            CallerMethod = callerMethod;
 
             CommandText = commandText;
             CommandType = commandType;
             _parameterCollection = parameterCollection;
-            IsInBatch = isInBatch;
 
             _traceHandler = traceHandler;
             _isParameterValidationEnabled = isParameterValidationEnabled;
@@ -161,7 +181,7 @@ namespace DataAccessTracing.Diagnostics
         }
 
         [SuppressMessage("Style", "IDE0305")]
-        internal void Begin()
+        internal void Begin(bool start = true)
         {
             if (_isParameterValidationEnabled)
             {
@@ -186,7 +206,8 @@ namespace DataAccessTracing.Diagnostics
                 }
             }
 
-            _sw.Start();
+            if (start)
+                _sw.Start();
         }
 
         internal void End() => _sw.Stop();
