@@ -16,6 +16,7 @@ namespace DataAccessTracing.Tests.Mocks
 
         public int NonQueryResult { get; set; }
         public object? ScalarResult { get; set; }
+        public Action? ExecuteAction { get; set; }
         public Exception? Exception { get; set; }
         public int ExecutionCount { get; private set; }
         public CommandBehavior ReaderBehavior { get; private set; }
@@ -39,6 +40,7 @@ namespace DataAccessTracing.Tests.Mocks
             ExecutionCount++;
             CancellationToken = token;
             token.ThrowIfCancellationRequested();
+            ExecuteAction?.Invoke();
             if (Exception is not null)
                 throw Exception;
         }

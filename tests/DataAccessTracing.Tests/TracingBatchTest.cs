@@ -67,6 +67,11 @@ namespace DataAccessTracing.Tests
             var events = new List<string>();
             var executing = new List<CommandExecutionInfo>();
             var executed = new List<(Guid Id, string Expanded, int Affected)>();
+            var duration = TimeSpan.FromMilliseconds(500);
+            var readerDuration = TimeSpan.FromMilliseconds(300);
+            var commandStopwatches = new[] { new TestStopwatch(), new TestStopwatch() };
+            var readerStopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(commandStopwatches.Cast<IStopwatch>().Append(readerStopwatch));
             DataReaderInfo? readerInfo = null;
             var handler = new TestTraceHandler
             {
@@ -79,6 +84,8 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(CommandType.Text, info.CommandType);
                     Assert.Equal("SELECT @p", info.CommandText);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
+                    commandStopwatches[executing.Count].Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     Assert.Null(info.Exception);
                     executing.Add(info);
                 },
@@ -88,13 +95,32 @@ namespace DataAccessTracing.Tests
                     Assert.True(info.IsInBatch);
                     Assert.Equal(DbObjectKind.Batch, info.CommandInfo.Kind);
                     Assert.Null(info.Exception);
+                    Assert.Equal(duration, info.Duration);
+                    foreach (var stopwatch in commandStopwatches)
+                        stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     executed.Add((info.ExecutionId, info.GetParameterExpandedCommandText(), info.RecordsAffected));
                 },
                 CommandException = _ => Assert.Fail("Unexpected exception notification"),
-                DataReaderClosed = info => readerInfo = info,
+                DataReaderClosed = info =>
+                {
+                    Assert.Equal(readerDuration, info.Duration);
+                    readerStopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(readerDuration, info.Duration);
+                    readerInfo = info;
+                },
             };
-            using var inner = new TestBatch { NonQueryResult = 5, ScalarResult = "result" };
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var inner = new TestBatch
+            {
+                NonQueryResult = 5,
+                ScalarResult = "result",
+                ExecuteAction = () =>
+                {
+                    foreach (var stopwatch in commandStopwatches)
+                        stopwatch.Advance(duration);
+                },
+            };
+            using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
             AddCommands(batch);
             var token = TestContext.Current.CancellationToken;
 
@@ -118,6 +144,7 @@ namespace DataAccessTracing.Tests
             {
                 var reader = Assert.IsType<TracingDataReader>(result);
                 Assert.Equal(CommandBehavior.SingleResult, inner.ReaderBehavior);
+                readerStopwatch.Advance(readerDuration);
                 reader.Close();
                 Assert.NotNull(readerInfo);
                 Assert.Equal(executing[0].ExecutionId, readerInfo.ExecutionId);
@@ -137,19 +164,39 @@ namespace DataAccessTracing.Tests
             var error = new InvalidOperationException("batch failure");
             var executing = new List<CommandExecutionInfo>();
             var exceptions = new List<(Guid Id, Exception? Error, string Expanded)>();
+            var duration = TimeSpan.FromMilliseconds(500);
+            var commandStopwatches = new[] { new TestStopwatch(), new TestStopwatch() };
+            var stopwatches = new Queue<IStopwatch>(commandStopwatches);
             var handler = new TestTraceHandler
             {
-                CommandExecuting = info => executing.Add(info),
+                CommandExecuting = info =>
+                {
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
+                    commandStopwatches[executing.Count].Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
+                    executing.Add(info);
+                },
                 CommandExecuted = _ => Assert.Fail("Unexpected success notification"),
                 CommandException = info =>
                 {
                     Assert.True(info.IsInBatch);
                     Assert.Equal(DbObjectKind.Batch, info.CommandInfo.Kind);
+                    Assert.Equal(duration, info.Duration);
+                    commandStopwatches[exceptions.Count].Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     exceptions.Add((info.ExecutionId, info.Exception, info.GetParameterExpandedCommandText()));
                 },
             };
-            using var inner = new TestBatch { Exception = error };
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var inner = new TestBatch
+            {
+                Exception = error,
+                ExecuteAction = () =>
+                {
+                    foreach (var stopwatch in commandStopwatches)
+                        stopwatch.Advance(duration);
+                },
+            };
+            using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
             AddCommands(batch);
 
             var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(batch, method, TestContext.Current.CancellationToken));
