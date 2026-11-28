@@ -94,6 +94,7 @@ namespace DataAccessTracing
         public override async ValueTask DisposeAsync()
         {
             await _innerTransaction.DisposeAsync().ConfigureAwait(false);
+            _info.End();
             // base.DisposeAsync() を呼ぶと base.Dispose() -> this.Dispose(true) が呼ばれるため、 base.Dispose(true) だけ呼んでおく。
             base.Dispose(true);
             // dispose check
