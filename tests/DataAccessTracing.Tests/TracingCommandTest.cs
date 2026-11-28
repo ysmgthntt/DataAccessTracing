@@ -4,6 +4,7 @@ using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
 
 #pragma warning disable IDE0017
+#pragma warning disable IDE0039
 
 namespace DataAccessTracing.Tests
 {
@@ -470,6 +471,7 @@ namespace DataAccessTracing.Tests
             Exception? exception = null;
             string? executionMethodName = null;
             CommandExecutionInfo? executionInfo = null;
+            bool isAsync = false;
             void CheckCommandExecutionInfoIsDisposed()
             {
                 Assert.Null(executionInfo!.Exception);
@@ -497,8 +499,17 @@ namespace DataAccessTracing.Tests
 
                     Assert.Equal(nameof(TracingCommandTest), info.CommandInfo.CreationMethod?.DeclaringType?.Name);
                     Assert.Equal(nameof(CreateCommandForTest), info.CommandInfo.CreationMethod?.Name);
-                    Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
-                    Assert.Equal(nameof(ExecuteForExceptionTest), info.CallerMethod?.Name);
+                    if (!isAsync)
+                    {
+                        Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
+                        Assert.Equal(nameof(ExecuteForExceptionTest), info.CallerMethod?.Name);
+                    }
+                    else
+                    {
+                        var fullName = info.CallerMethod?.DeclaringType?.FullName;
+                        Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
+                        Assert.True(fullName?.Contains(nameof(ExecuteForExceptionTest)) ?? false);
+                    }
                     Assert.Equal(executionMethodName, info.ExecutionMethodName);
 
                     CheckCommandExecutionInfo(info);
@@ -548,6 +559,7 @@ namespace DataAccessTracing.Tests
             CheckCommandExecutionInfoIsDisposed();
 
 #if !NET35
+            isAsync = true;
             executionMethodName = "ExecuteNonQueryAsync";
             cmd.ThrowException = exception = new Exception(executionMethodName);
             await Assert.ThrowsAsync<Exception>(async () => await ExecuteForExceptionTest(tracingCommand.ExecuteNonQueryAsync));
@@ -649,7 +661,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void Unused()
         {
-            static TracingConnection CreateOpenConnection(DataAccessTraceHandler traceHandler)
+            Func<DataAccessTraceHandler, TracingConnection> CreateOpenConnection = (traceHandler) =>
             {
 #pragma warning disable CA2000
                 var innerConnection = new TestConnection();
@@ -658,7 +670,7 @@ namespace DataAccessTracing.Tests
                 tracingConnection.ConnectionString = "test";
                 tracingConnection.Open();
                 return tracingConnection;
-            }
+            };
 
             DbObjectKind kind = DbObjectKind.CommandBuilder;
             int unusedCount = 0;

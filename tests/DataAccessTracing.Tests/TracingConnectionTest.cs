@@ -4,6 +4,7 @@ using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
 
 #pragma warning disable IDE0017
+#pragma warning disable IDE0039
 
 namespace DataAccessTracing.Tests
 {
@@ -17,13 +18,13 @@ namespace DataAccessTracing.Tests
         const int DelayLowMargin = 20;
         const int DelayHighMargin = 50;
 
-        // for CallerMethod
-        private static TracingConnection CreateTracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, TracingProviderFactory? factory)
-            => new(innerConnection, traceHandler, factory, false);
-
         [Fact]
         public void Constructor()
         {
+            // for CallerMethod
+            Func<DbConnection, DataAccessTraceHandler, TracingProviderFactory?, TracingConnection> CreateTracingConnection = (innerConnection, traceHandler, factory)
+               => new(innerConnection, traceHandler, factory, false);
+
             int openCount = 0;
             var traceHandler = new TestTraceHandler
             {

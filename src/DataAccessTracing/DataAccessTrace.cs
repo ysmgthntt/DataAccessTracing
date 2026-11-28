@@ -184,10 +184,9 @@ namespace DataAccessTracing
                 var declaringType = method.DeclaringType;
                 if (declaringType.Assembly == thisAssembly)
                     continue;
-                //if (method.IsDefined(typeof(CompilerGeneratedAttribute), false) || declaringType.IsDefined(typeof(CompilerGeneratedAttribute), false))
-                //    continue;
                 var typeName = declaringType.FullName;
-                if (typeName is null || typeName.Contains('<'))
+                // lambda method, anonymous type method, etc. are skipped.
+                if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
                     continue;
                 if (!_excludePrefixesChanged)
                 {

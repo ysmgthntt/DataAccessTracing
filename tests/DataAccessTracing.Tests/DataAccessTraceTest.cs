@@ -119,6 +119,46 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void GetCallerMethodTest()
+        {
+            Assert.Equal(nameof(GetCallerMethodTest), DataAccessTrace.GetCallerMethod(0)?.Name);
+#pragma warning disable IDE0039
+            Func<string?> getCallerMethodNameFunc = () => DataAccessTrace.GetCallerMethod(0)?.Name;
+#pragma warning restore IDE0039
+            Assert.Equal(nameof(GetCallerMethodTest), getCallerMethodNameFunc());
+            static string? GetCallerMethodName()
+                => DataAccessTrace.GetCallerMethod(0)?.Name;
+            Assert.True(GetCallerMethodName()?.Contains(nameof(GetCallerMethodTest)) ?? false);
+            var programMainMethod = Program.GetCallerMethod();
+            Assert.Equal("Program", programMainMethod?.DeclaringType?.Name);
+            Assert.True(programMainMethod?.Name?.Contains('<') ?? false);
+        }
+
+        private static class Program
+        {
+            public static MethodBase? GetCallerMethod()
+            {
+                static MethodBase? GetCallerMethodCore()
+                    => DataAccessTrace.GetCallerMethod(0);
+
+                return GetCallerMethodCore();
+            }
+        }
+
+        [Fact]
+        public async Task GetCallerMethodAsyncTest()
+        {
+            static async Task<MethodBase?> GetCallerMethodAsync()
+                => DataAccessTrace.GetCallerMethod(0);
+            var method = await GetCallerMethodAsync();
+            var declaringType = method?.DeclaringType;
+            var fullName = declaringType?.FullName;
+            Assert.True(fullName?.StartsWith("DataAccessTracing.Tests.DataAccessTraceTest") ?? false);
+            Assert.True(fullName?.Contains(nameof(GetCallerMethodAsyncTest)) ?? false);
+            Assert.True(fullName?.Contains('<') ?? false);
+        }
+
+        [Fact]
         public void StackTraceExcludedNamespacePrefixes()
         {
             MethodBase? callerMethod;
