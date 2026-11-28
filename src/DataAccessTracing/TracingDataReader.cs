@@ -1,4 +1,6 @@
-﻿using System.Collections;
+﻿//#define NPGSQL_ERROR_TEST
+
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.Data;
 using System.Data.Common;
@@ -131,12 +133,16 @@ namespace DataAccessTracing
             // this.Close は _innerReadler.Close を呼び出す。
             // _innerReader.Dispose → _innerReader.Close の順に呼び出されると、 Npgsql の動作がおかしくなる。
             // _innerReader.Dispose で Close 処理はされているため、 base.Dispose は呼び出さないようにする。
-            //base.Dispose(disposing);
+#if NPGSQL_ERROR_TEST
+            base.Dispose(disposing);
+#endif
 
             if (disposing)
             {
                 // base.Dispose を呼ばないことで Close が呼ばれないので、ここで CloseDataReader を呼ぶ。
+#if !NPGSQL_ERROR_TEST
                 CloseDataReader();
+#endif
                 // dispose check
                 GC.SuppressFinalize(this);
                 if (_behavior == CommandBehavior.CloseConnection && _connection is not null)
@@ -195,9 +201,12 @@ namespace DataAccessTracing
             await _innerReader.DisposeAsync().ConfigureAwait(false);
             // Npgsql 対応。
             // base.Dispose を呼ぶと同期版の Close が呼ばれるので、ここでは呼ばない。
-            // base.Dispose(true);
+#if NPGSQL_ERROR_TEST
+            base.Dispose(true);
+#else
             // base.Dispose を呼ばないことで Close が呼ばれないので、ここで CloseDataReader を呼ぶ。
             CloseDataReader();
+#endif
             // dispose check
             GC.SuppressFinalize(this);
             if (_behavior == CommandBehavior.CloseConnection && _connection is not null)
