@@ -173,7 +173,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(nameof(DataAccessTraceTest), callerMethod?.DeclaringType?.Name);
             Assert.Equal(nameof(StackTraceExcludedNamespacePrefixes), callerMethod?.Name);
 
-            Thread.Sleep(1000);
+            Thread.Sleep(500);
             if (!CallerMethodFixture.Finished.WaitOne(5000))
                 Assert.Fail();
 

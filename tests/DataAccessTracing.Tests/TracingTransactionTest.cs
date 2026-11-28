@@ -6,9 +6,6 @@ namespace DataAccessTracing.Tests
 {
     public class TracingTransactionTest
     {
-        const int DelayLowMargin = 10;
-        const int DelayHighMargin = 50;
-
         [Fact]
 #if NETFRAMEWORK
         public void Constructor()
@@ -28,12 +25,11 @@ namespace DataAccessTracing.Tests
 #endif
 
         [Fact]
-#if NET35
-        public void CommitNet35() => Commit().GetAwaiter().GetResult();
-#endif
-        public async Task Commit()
+        public void Commit()
         {
-            int delay = 500;
+            var stopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
+            var duration = TimeSpan.FromMilliseconds(500);
             int beginTransCount = 0, commitCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -44,6 +40,8 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     beginTransCount++;
                 },
@@ -51,14 +49,14 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     commitCount++;
                 },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler, null, false, stopwatches.Dequeue);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             Assert.Equal(0, beginTransCount);
@@ -67,7 +65,8 @@ namespace DataAccessTracing.Tests
             using var trans = tracingConnection.BeginTransaction();
             Assert.Equal(1, beginTransCount);
             Assert.Equal(0, commitCount);
-            await Task.Delay(delay, TestContext.Current.CancellationToken);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
             trans.Commit();
             Assert.Equal(1, beginTransCount);
             Assert.Equal(1, commitCount);
@@ -77,7 +76,9 @@ namespace DataAccessTracing.Tests
 #if NET
         public async Task CommitAsync()
         {
-            int delay = 600;
+            var stopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
+            var duration = TimeSpan.FromMilliseconds(600);
             int beginTransCount = 0, commitCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -88,6 +89,8 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     beginTransCount++;
                 },
@@ -95,14 +98,14 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     commitCount++;
                 },
             };
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false, stopwatches.Dequeue);
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
             Assert.Equal(0, beginTransCount);
@@ -111,7 +114,8 @@ namespace DataAccessTracing.Tests
             await using var trans = await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken);
             Assert.Equal(1, beginTransCount);
             Assert.Equal(0, commitCount);
-            await Task.Delay(delay, TestContext.Current.CancellationToken);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
             await trans.CommitAsync(TestContext.Current.CancellationToken);
             Assert.Equal(1, beginTransCount);
             Assert.Equal(1, commitCount);
@@ -121,12 +125,11 @@ namespace DataAccessTracing.Tests
 #endif
 
         [Fact]
-#if NET35
-        public void RollbackNet35() => Rollback().GetAwaiter().GetResult();
-#endif
-        public async Task Rollback()
+        public void Rollback()
         {
-            int delay = 700;
+            var stopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
+            var duration = TimeSpan.FromMilliseconds(700);
             int beginTransCount = 0, rollbackCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -137,6 +140,8 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     beginTransCount++;
                 },
@@ -144,14 +149,14 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     rollbackCount++;
                 },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler, null, false, stopwatches.Dequeue);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             Assert.Equal(0, beginTransCount);
@@ -160,7 +165,8 @@ namespace DataAccessTracing.Tests
             using var trans = tracingConnection.BeginTransaction();
             Assert.Equal(1, beginTransCount);
             Assert.Equal(0, rollbackCount);
-            await Task.Delay(delay, TestContext.Current.CancellationToken);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
             trans.Rollback();
             Assert.Equal(1, beginTransCount);
             Assert.Equal(1, rollbackCount);
@@ -170,7 +176,9 @@ namespace DataAccessTracing.Tests
 #if NET
         public async Task RollbackAsync()
         {
-            int delay = 800;
+            var stopwatch = new TestStopwatch();
+            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
+            var duration = TimeSpan.FromMilliseconds(800);
             int beginTransCount = 0, rollbackCount = 0;
             Guid id = default, connectionId = default;
             var traceHandler = new TestTraceHandler
@@ -181,6 +189,8 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(TimeSpan.Zero, info.Duration);
                     id = info.Id;
                     beginTransCount++;
                 },
@@ -188,14 +198,14 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(id, info.Id);
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
-                    Thread.Sleep(DelayLowMargin + DelayHighMargin);
-                    Assert.InRange(info.Duration.TotalMilliseconds, delay - DelayLowMargin, delay + DelayHighMargin);
+                    Assert.Equal(duration, info.Duration);
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(duration, info.Duration);
                     rollbackCount++;
                 },
             };
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false, stopwatches.Dequeue);
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
             Assert.Equal(0, beginTransCount);
@@ -204,7 +214,8 @@ namespace DataAccessTracing.Tests
             await using var trans = await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken);
             Assert.Equal(1, beginTransCount);
             Assert.Equal(0, rollbackCount);
-            await Task.Delay(delay, TestContext.Current.CancellationToken);
+            stopwatch.Advance(duration);
+            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
             await trans.RollbackAsync(TestContext.Current.CancellationToken);
             Assert.Equal(1, beginTransCount);
             Assert.Equal(1, rollbackCount);
