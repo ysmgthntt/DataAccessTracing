@@ -13,6 +13,9 @@ indent_style = space
 indent_size = 4
 trim_trailing_whitespace = true
 
+##
+end_of_line = crlf
+
 # Specify UTF-8 without byte-order mark
 #[*.{csproj,locproj,nativeproj,proj,resx,slnx,vbproj}]
 #charset = utf-8
@@ -212,3 +215,6 @@ dotnet_diagnostic.CA2000.severity = error
 
 # CA1816: Dispose メソッドは、SuppressFinalize を呼び出す必要があります
 dotnet_diagnostic.CA1816.severity = silent
+
+# IDE0032: 自動プロパティを使用する
+dotnet_diagnostic.IDE0032.severity = silent
