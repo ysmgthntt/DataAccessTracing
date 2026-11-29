@@ -564,8 +564,9 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(DbObjectKind.DataReader, info.Kind);
                     Assert.Equal(id, info.Id);
-                    //Assert.Equal(nameof(TracingDataReaderTest), info.CreationMethod?.DeclaringType?.Name);
-                    //Assert.Equal(nameof(UnusedAsync), info.CreationMethod?.Name);
+                    var fullName = info.CreationMethod?.DeclaringType?.FullName;
+                    Assert.True(fullName?.Contains(nameof(TracingDataReaderTest)) ?? false);
+                    Assert.True(fullName?.Contains(nameof(UnusedAsync)) ?? false);
                     unusedCount++;
                 },
             };

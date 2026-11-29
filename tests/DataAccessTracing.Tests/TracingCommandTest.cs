@@ -240,8 +240,9 @@ namespace DataAccessTracing.Tests
                 {
                     stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteNonQueryAsync");
-                    //Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
-                    //Assert.Equal(nameof(ExecuteNonQueryAsyncTest), info.CallerMethod?.Name);
+                    var fullName = info.CallerMethod?.DeclaringType?.FullName;
+                    Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
+                    Assert.True(fullName?.Contains(nameof(ExecuteNonQueryAsyncTest)) ?? false);
 
                     executionId = info.ExecutionId;
                     executingCount++;
@@ -348,8 +349,9 @@ namespace DataAccessTracing.Tests
                 {
                     stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteScalarAsync");
-                    //Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
-                    //Assert.Equal(nameof(ExecuteScalarAsyncTest), info.CallerMethod?.Name);
+                    var fullName = info.CallerMethod?.DeclaringType?.FullName;
+                    Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
+                    Assert.True(fullName?.Contains(nameof(ExecuteScalarAsyncTest)) ?? false);
 
                     executionId = info.ExecutionId;
                     executingCount++;
@@ -456,8 +458,9 @@ namespace DataAccessTracing.Tests
                 {
                     stopwatches.CaptureExecution(info);
                     CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteDbDataReaderAsync");
-                    //Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
-                    //Assert.Equal(nameof(ExecuteReaderAsyncTest), info.CallerMethod?.Name);
+                    var fullName = info.CallerMethod?.DeclaringType?.FullName;
+                    Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
+                    Assert.True(fullName?.Contains(nameof(ExecuteReaderAsyncTest)) ?? false);
 
                     executionId = info.ExecutionId;
                     executingCount++;
@@ -798,8 +801,17 @@ namespace DataAccessTracing.Tests
                 UnusedObjectDetected = (info) =>
                 {
                     Assert.Equal(kind, info.Kind);
-                    //Assert.Equal(nameof(TracingCommandTest), info.CreationMethod?.DeclaringType?.Name);
-                    //Assert.Equal(nameof(Unused), info.CreationMethod?.Name);
+                    var fullName = info.CreationMethod?.DeclaringType?.FullName;
+                    if (kind != DbObjectKind.Transaction)
+                    {
+                        Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false, fullName ?? "(null)");
+                        Assert.True(fullName?.Contains(nameof(UnusedAsync)) ?? false, fullName ?? "(null)");
+                    }
+                    else
+                    {
+                        Assert.True(fullName?.Contains(nameof(TestConnection)) ?? false, fullName ?? "(null)");
+                        Assert.True(fullName?.Contains("BeginDbTransactionAsync") ?? false, fullName ?? "(null)");
+                    }
                     unusedCount++;
                 },
             };

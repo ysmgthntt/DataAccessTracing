@@ -217,8 +217,9 @@ namespace DataAccessTracing.Tests
                 BeginTransaction = (info) =>
                 {
                     Assert.Equal(DbObjectKind.Transaction, info.Kind);
-                    //Assert.Equal(nameof(TracingConnectionTest), info.CreationMethod?.DeclaringType?.Name);
-                    //Assert.Equal(nameof(BeginTransactionAsync), info.CreationMethod?.Name);
+                    var fullName = info.CreationMethod?.DeclaringType?.FullName;
+                    Assert.True(fullName?.Contains(nameof(TestConnection)) ?? false, fullName ?? "(null)");
+                    Assert.True(fullName?.Contains("BeginDbTransactionAsync") ?? false, fullName ?? "(null)");
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
                     beginTransCount++;
