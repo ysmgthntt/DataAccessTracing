@@ -47,7 +47,7 @@ namespace DataAccessTracing
                 }
                 else
                 {
-                    Trace.WriteLine($"{nameof(DataAccessTracing)}: Provider table not found.");
+                    DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Provider table not found.");
                     return;
                 }
             }
@@ -61,7 +61,7 @@ namespace DataAccessTracing
                     string factoryTypeName = (string)row[colTypeName];
                     if (factoryTypeName.StartsWith("DataAccessTracing.TracingProviderFactory", StringComparison.Ordinal))
                     {
-                        Trace.WriteLine($"{nameof(DataAccessTracing)}: Already replaced - {row["Name"]}");
+                        DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Already replaced - {row["Name"]}");
                         continue;
                     }
 
@@ -72,7 +72,7 @@ namespace DataAccessTracing
                     }
                     catch (Exception ex)
                     {
-                        Trace.WriteLine($"{nameof(DataAccessTracing)}: Failed to get type for - {row["Name"]} {ex.Message}");
+                        DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Failed to get type for - {row["Name"]} {ex.Message}");
                         continue;
                     }
 
@@ -94,7 +94,7 @@ namespace DataAccessTracing
 
                 if (factory is TracingProviderFactory)
                 {
-                    Trace.WriteLine($"{nameof(DataAccessTracing)}: Already replaced - {providerName}");
+                    DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Already replaced - {providerName}");
                     continue;
                 }
 

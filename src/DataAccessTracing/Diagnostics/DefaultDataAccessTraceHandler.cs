@@ -93,5 +93,11 @@ namespace DataAccessTracing.Diagnostics
             Trace.WriteLine($"Invalid parameter detected: {details.Reason}");
             throw new InvalidParameterException(details);
         }
+
+        /// <inheritdoc />
+        protected internal override void OnDiagnosticMessage(string message)
+        {
+            Trace.WriteLine(message);
+        }
     }
 }
