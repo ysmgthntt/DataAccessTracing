@@ -67,8 +67,21 @@ namespace DataAccessTracing
             get => _transaction;
             set
             {
-                _transaction = value as TracingTransaction;
-                _innerBatch.Transaction = _transaction?.InnerTransaction;
+                if (value is TracingTransaction tracingTransaction)
+                {
+                    _transaction = tracingTransaction;
+                    _innerBatch.Transaction = tracingTransaction.InnerTransaction;
+                }
+                else if (value is not null)
+                {
+                    _transaction = TracingTransaction.Wrap(value, _traceHandler, _connection, _isParameterValidationEnabled, _stopwatchFactory);
+                    _innerBatch.Transaction = value;
+                }
+                else
+                {
+                    _transaction = null;
+                    _innerBatch.Transaction = null;
+                }
             }
         }
 

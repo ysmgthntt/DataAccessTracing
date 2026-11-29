@@ -8,16 +8,16 @@ namespace DataAccessTracing
     {
         private readonly DbTransaction _innerTransaction;
         private readonly DataAccessTraceHandler _traceHandler;
-        private readonly TracingConnection _connection;
+        private readonly TracingConnection? _connection;
         private readonly TransactionInfo _info;
 
         internal TransactionInfo Info => _info;
 
-        internal TracingTransaction(DbTransaction innerTransaction, DataAccessTraceHandler traceHandler, TracingConnection connnection, IStopwatch stopwatch)
+        internal TracingTransaction(DbTransaction innerTransaction, DataAccessTraceHandler traceHandler, TracingConnection? connection, IStopwatch stopwatch, bool beginTrans = true)
         {
             _innerTransaction = innerTransaction;
             _traceHandler = traceHandler;
-            _connection = connnection;
+            _connection = connection;
 
 #if !NETFRAMEWORK
             var isolationLevel = _innerTransaction.IsolationLevel;
@@ -28,19 +28,30 @@ namespace DataAccessTracing
                 : _innerTransaction.IsolationLevel;
 #endif
 
-            _info = new TransactionInfo(connnection.Info, isolationLevel, stopwatch);
+            _info = new TransactionInfo(connection?.Info ?? new ConnectionInfo(stopwatch), isolationLevel, stopwatch);
 
-            _traceHandler.OnBeginTransaction(_info);
+            if (beginTrans)
+                _traceHandler.OnBeginTransaction(_info);
             _info.Begin();
         }
 
         internal DbTransaction InnerTransaction => _innerTransaction;
 
+        internal static TracingTransaction Wrap(DbTransaction innerTransaction, DataAccessTraceHandler traceHandler,
+            TracingConnection? assignedConnection, bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
+        {
+            var innerConnection = innerTransaction.Connection;
+            var tracingConnection = innerConnection is null ? null
+                : assignedConnection?.InnerConnection == innerConnection ? assignedConnection
+                : new TracingConnection(innerConnection, traceHandler, null, isParameterValidationEnabled, stopwatchFactory);
+            return new TracingTransaction(innerTransaction, traceHandler, tracingConnection, stopwatchFactory(), beginTrans: false);
+        }
+
         //
 
         public override IsolationLevel IsolationLevel => _innerTransaction.IsolationLevel;
 
-        protected override DbConnection DbConnection => _connection;
+        protected override DbConnection? DbConnection => _connection;
 
         public override void Commit()
         {

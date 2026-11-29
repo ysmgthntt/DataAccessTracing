@@ -25,6 +25,33 @@ namespace DataAccessTracing.Tests
 #endif
 
         [Fact]
+        public void WrapPreservesTransactionConnection()
+        {
+            int beginCount = 0;
+            var handler = new TestTraceHandler { BeginTransaction = _ => beginCount++ };
+            using var connection = new TestConnection();
+            using var otherConnection = new TestConnection();
+            using var existing = new TracingConnection(connection, handler, null, false);
+            using var matchingTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var matching = TracingTransaction.Wrap(matchingTransaction, handler, existing, false, SystemStopwatch.Factory);
+            Assert.Same(existing, matching.Connection);
+            Assert.Same(existing.Info, matching.Info.ConnectionInfo);
+
+            using var otherTransaction = new TestTransaction(otherConnection, IsolationLevel.ReadCommitted);
+            using var other = TracingTransaction.Wrap(otherTransaction, handler, existing, false, SystemStopwatch.Factory);
+            using var otherTracingConnection = Assert.IsType<TracingConnection>(other.Connection);
+            Assert.NotSame(existing, otherTracingConnection);
+            Assert.Same(otherConnection, otherTracingConnection.InnerConnection);
+            Assert.Same(otherTracingConnection.Info, other.Info.ConnectionInfo);
+
+            using var detached = new DetachedTestTransaction(connection);
+            using var wrappedDetached = TracingTransaction.Wrap(detached, handler, null, false, SystemStopwatch.Factory);
+            Assert.Null(wrappedDetached.Connection);
+            //Assert.Null(wrappedDetached.Info.ConnectionInfo);
+            Assert.Equal(0, beginCount);
+        }
+
+        [Fact]
         public void Commit()
         {
             var stopwatch = new TestStopwatch();

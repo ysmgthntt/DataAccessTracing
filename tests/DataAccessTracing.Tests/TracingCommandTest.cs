@@ -74,12 +74,62 @@ namespace DataAccessTracing.Tests
             using var tracingTrans = new TracingTransaction(trans, traceHandler, tracingConnection, SystemStopwatch.Factory());
             Assert.Null(tracingCommand.Transaction);
             Assert.Null(cmd.Transaction);
-            tracingCommand.Transaction = trans;
-            Assert.Null(tracingCommand.Transaction);
-            Assert.Null(cmd.Transaction);
             tracingCommand.Transaction = tracingTrans;
             Assert.Equal(tracingTrans, tracingCommand.Transaction);
             Assert.Equal(trans, cmd.Transaction);
+        }
+
+        [Fact]
+        public void SetUnwrappedTransaction()
+        {
+            int beginCount = 0;
+            var traceHandler = new TestTraceHandler
+            {
+                BeginTransaction = _ => beginCount++,
+            };
+            using var cmd = new TestCommand();
+            using var cnn = new TestConnection();
+            using var tracingConnection = new TracingConnection(cnn, traceHandler, null, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            tracingCommand.Connection = tracingConnection;
+            Assert.Same(cnn, cmd.Connection);
+            Assert.Null(tracingCommand.Transaction);
+            Assert.Null(cmd.Transaction);
+
+            var transaction = new TestTransaction(cnn, IsolationLevel.Chaos);
+            tracingCommand.Transaction = transaction;
+            var tracingTransaction = Assert.IsType<TracingTransaction>(tracingCommand.Transaction);
+            Assert.Same(transaction, tracingTransaction.InnerTransaction);
+            Assert.Same(transaction, cmd.Transaction);
+            Assert.Equal(0, beginCount);
+
+            tracingCommand.Transaction = null;
+            Assert.Null(tracingCommand.Transaction);
+            Assert.Null(cmd.Transaction);
+            tracingTransaction.Dispose();
+        }
+
+        [Fact]
+        public void SetTransactionWithoutConnection()
+        {
+            TransactionInfo? begun = null;
+            var traceHandler = new TestTraceHandler { BeginTransaction = info => begun = info };
+            using var connection = new TestConnection();
+            using var tracingConnection = new TracingConnection(connection, traceHandler, null, false);
+            using var cmd = new TestCommand();
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            tracingCommand.Connection = tracingConnection;
+            using var transaction = new DetachedTestTransaction(connection);
+
+            tracingCommand.Transaction = transaction;
+            using var wrapped = Assert.IsType<TracingTransaction>(tracingCommand.Transaction);
+            Assert.Same(transaction, wrapped.InnerTransaction);
+            Assert.Same(transaction, cmd.Transaction);
+            Assert.Null(wrapped.Connection);
+            //Assert.Null(wrapped.Info.ConnectionInfo);
+            Assert.Null(begun);
+            Assert.Same(tracingConnection, tracingCommand.Connection);
+            Assert.Same(connection, cmd.Connection);
         }
 
         private const string TestCommandText = "SELECT @P1, @P2 ";

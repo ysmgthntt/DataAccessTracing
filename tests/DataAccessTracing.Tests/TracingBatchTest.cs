@@ -665,6 +665,52 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void SetUnwrappedTransaction()
+        {
+            int beginCount = 0;
+            var handler = new TestTraceHandler { BeginTransaction = _ => beginCount++ };
+            using var connection = new TestConnection();
+            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, tracingConnection, false);
+            var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+
+            batch.Transaction = transaction;
+            var tracingTransaction = Assert.IsType<TracingTransaction>(batch.Transaction);
+            Assert.Same(transaction, tracingTransaction.InnerTransaction);
+            Assert.Same(transaction, inner.Transaction);
+            Assert.Equal(0, beginCount);
+
+            batch.Transaction = null;
+            Assert.Null(batch.Transaction);
+            Assert.Null(inner.Transaction);
+            tracingTransaction.Dispose();
+        }
+
+        [Fact]
+        public void SetTransactionWithoutConnection()
+        {
+            TransactionInfo? begun = null;
+            var handler = new TestTraceHandler { BeginTransaction = info => begun = info };
+            using var connection = new TestConnection();
+            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, tracingConnection, false);
+            batch.Connection = tracingConnection;
+            using var transaction = new DetachedTestTransaction(connection);
+
+            batch.Transaction = transaction;
+            using var wrapped = Assert.IsType<TracingTransaction>(batch.Transaction);
+            Assert.Same(transaction, wrapped.InnerTransaction);
+            Assert.Same(transaction, inner.Transaction);
+            Assert.Null(wrapped.Connection);
+            //Assert.Null(wrapped.Info.ConnectionInfo);
+            Assert.Null(begun);
+            Assert.Same(tracingConnection, batch.Connection);
+            Assert.Same(connection, inner.Connection);
+        }
+
+        [Fact]
         public void ExecutionMarksAssociatedObjectsUsed()
         {
             var handler = new TestTraceHandler
@@ -707,8 +753,9 @@ namespace DataAccessTracing.Tests
             Assert.Same(connection, wrapped.InnerConnection);
             Assert.Same(connection, inner.Connection);
             batch.Transaction = transaction;
-            Assert.Null(batch.Transaction);
-            Assert.Null(inner.Transaction);
+            using var wrappedTransaction = Assert.IsType<TracingTransaction>(batch.Transaction);
+            Assert.Same(transaction, wrappedTransaction.InnerTransaction);
+            Assert.Same(transaction, inner.Transaction);
         }
 
         [Theory]
