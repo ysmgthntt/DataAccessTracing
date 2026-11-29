@@ -664,6 +664,73 @@ namespace DataAccessTracing.Tests
             Assert.Equal(TestContext.Current.CancellationToken, inner.CancellationToken);
         }
 
+        [Fact]
+        public void RejectedConnectionAndTransactionPreservePreviousValues()
+        {
+            var handler = new TestTraceHandler { BeginTransaction = _ => { } };
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, null, false);
+            using var connection = new TestConnection();
+            using var otherConnection = new TestConnection();
+            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var otherTracingConnection = new TracingConnection(otherConnection, handler, null, false);
+            using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
+            using var otherTracingTransaction = new TracingTransaction(otherTransaction, handler, tracingConnection, SystemStopwatch.Factory());
+            batch.Connection = tracingConnection;
+            batch.Transaction = tracingTransaction;
+
+            var error = new InvalidOperationException("rejected");
+            inner.SettingConnection = _ => throw error;
+            foreach (var candidate in new System.Data.Common.DbConnection?[] { otherTracingConnection, otherConnection, null })
+            {
+                Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.Connection = candidate));
+                Assert.Same(tracingConnection, batch.Connection);
+                Assert.Same(connection, inner.Connection);
+            }
+            inner.SettingConnection = null;
+
+            inner.SettingTransaction = _ => throw error;
+            foreach (var candidate in new System.Data.Common.DbTransaction?[] { otherTracingTransaction, otherTransaction, null })
+            {
+                Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.Transaction = candidate));
+                Assert.Same(tracingTransaction, batch.Transaction);
+                Assert.Same(transaction, inner.Transaction);
+            }
+            inner.SettingTransaction = null;
+        }
+
+        [Fact]
+        public void WrapperPreparationFailurePreservesPreviousValues()
+        {
+            var error = new InvalidOperationException("preparation failure");
+            var handler = new TestTraceHandler { BeginTransaction = _ => { }, ConnectionOpened = _ => throw error };
+            using var inner = new TestBatch();
+            int stopwatchCalls = 0;
+            using var batch = new TracingBatch(inner, handler, null, false, () =>
+            {
+                if (stopwatchCalls++ == 0)
+                    return SystemStopwatch.Factory();
+                throw error;
+            });
+            using var connection = new TestConnection();
+            using var otherConnection = new TestConnection(true);
+            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
+            batch.Connection = tracingConnection;
+            batch.Transaction = tracingTransaction;
+
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.Connection = otherConnection));
+            Assert.Same(tracingConnection, batch.Connection);
+            Assert.Same(connection, inner.Connection);
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.Transaction = otherTransaction));
+            Assert.Same(tracingTransaction, batch.Transaction);
+            Assert.Same(transaction, inner.Transaction);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

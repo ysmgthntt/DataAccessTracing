@@ -9,8 +9,26 @@ namespace DataAccessTracing.Tests.Mocks
     {
         private readonly TestBatchCommandCollection _commands = new();
         public override int Timeout { get; set; }
-        protected override DbConnection? DbConnection { get; set; }
-        protected override DbTransaction? DbTransaction { get; set; }
+        public Action<DbConnection?>? SettingConnection { get; set; }
+        protected override DbConnection? DbConnection
+        {
+            get;
+            set
+            {
+                SettingConnection?.Invoke(value);
+                field = value;
+            }
+        }
+        public Action<DbTransaction?>? SettingTransaction { get; set; }
+        protected override DbTransaction? DbTransaction
+        {
+            get;
+            set
+            {
+                SettingTransaction?.Invoke(value);
+                field = value;
+            }
+        }
         protected override DbBatchCommandCollection DbBatchCommands => _commands;
         protected override DbBatchCommand CreateDbBatchCommand() => new TestBatchCommand();
 

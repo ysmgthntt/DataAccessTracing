@@ -14,11 +14,29 @@ namespace DataAccessTracing.Tests.Mocks
         public override CommandType CommandType { get; set; }
         public override bool DesignTimeVisible { get; set; }
         public override UpdateRowSource UpdatedRowSource { get; set; }
-        protected override DbConnection? DbConnection { get; set; }
+        public Action<DbConnection?>? SettingConnection;
+        protected override DbConnection? DbConnection
+        {
+            get;
+            set
+            {
+                SettingConnection?.Invoke(value);
+                field = value;
+            }
+        }
 
         protected override DbParameterCollection DbParameterCollection { get; } = new TestParameterCollection();
 
-        protected override DbTransaction? DbTransaction { get; set; }
+        public Action<DbTransaction?>? SettingTransaction;
+        protected override DbTransaction? DbTransaction
+        {
+            get;
+            set
+            {
+                SettingTransaction?.Invoke(value);
+                field = value;
+            }
+        }
 
         public override void Cancel()
         { }
