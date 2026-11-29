@@ -23,6 +23,13 @@ namespace DataAccessTracing.Tests
 
         private sealed class EmptyTraceHandler : DataAccessTraceHandler { }
 
+        private sealed class DiagnosticTraceHandler : DataAccessTraceHandler
+        {
+            public readonly List<string> Messages = new();
+
+            protected internal override void OnDiagnosticMessage(string message) => Messages.Add(message);
+        }
+
         [Fact]
         public void ReplaceDbProviderFactoriesWithTracingProviders_ShouldReplaceFactory()
         {
@@ -69,7 +76,7 @@ namespace DataAccessTracing.Tests
             _ = TracingProviderFactory<TestProviderFactory>.Instance;
 
             // 2 回目の設定
-            var customHandler2 = new EmptyTraceHandler();
+            var customHandler2 = new DiagnosticTraceHandler();
             DataAccessTrace.SetDefaultTraceHandler(customHandler2);
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
 
@@ -141,6 +148,12 @@ namespace DataAccessTracing.Tests
 
                 DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders();
                 Assert.Equal(1, s_privateProviderFactoryCreateCount);
+#if NET
+                Assert.Contains("DataAccessTracing: Already replaced - PrivateProviderFactory", customHandler2.Messages);
+#else
+                if (before.Rows.Count > 0)
+                    Assert.Contains($"DataAccessTracing: Already replaced - {before.Rows[0]["Name"]}", customHandler2.Messages);
+#endif
             }
         }
 

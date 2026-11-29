@@ -164,6 +164,17 @@ namespace DataAccessTracing.Diagnostics
         {
         }
 
+        /// <summary>
+        /// Called when the library reports a diagnostic message.
+        /// </summary>
+        /// <param name="message">The diagnostic message.</param>
+        /// <remarks>
+        /// The base implementation does nothing. Override this method to handle diagnostic messages.
+        /// </remarks>
+        protected internal virtual void OnDiagnosticMessage(string message)
+        {
+        }
+
         //
 
         /// <summary>
