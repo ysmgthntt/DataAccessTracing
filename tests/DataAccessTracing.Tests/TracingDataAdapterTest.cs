@@ -8,7 +8,7 @@ namespace DataAccessTracing.Tests
     public class TracingDataAdapterTest
     {
         [Fact]
-        public void FillAndFillScheme()
+        public void FillAndFillSchema()
         {
             var duration = TimeSpan.FromMilliseconds(200);
             var stopwatch = new TestStopwatch();
@@ -27,7 +27,7 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Equal(connectionId, info.ConnectionInfo?.ConnectionId);
                     Assert.Equal(nameof(TracingDataAdapterTest), info.CallerMethod?.DeclaringType?.Name);
-                    Assert.Equal(nameof(FillAndFillScheme), info.CallerMethod?.Name);
+                    Assert.Equal(nameof(FillAndFillSchema), info.CallerMethod?.Name);
                     Assert.Equal(executionMethodName, info.ExecutionMethodName);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
                     stopwatch.Advance(TimeSpan.FromMilliseconds(100));
@@ -121,7 +121,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FillAndFillSchemeUsingInnerCommand()
+        public void FillAndFillSchemaUsingInnerCommand()
         {
             int executingCount = 0, executedCount = 0, unusedCount = 0;
             var traceHandler = new TestTraceHandler
@@ -201,7 +201,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FillAndFillSchemeException()
+        public void FillAndFillSchemaException()
         {
             var duration = TimeSpan.FromMilliseconds(400);
             var stopwatch = new TestStopwatch();
@@ -304,7 +304,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FillAndFillSchemeCopyTableMappings()
+        public void FillAndFillSchemaCopyTableMappings()
         {
             int unusedCount = 0;
             var traceHandler = new TestTraceHandler
@@ -378,7 +378,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FillSchemeByBase()
+        public void FillSchemaByBase()
         {
             int unusedCount = 0;
             var traceHandler = new TestTraceHandler

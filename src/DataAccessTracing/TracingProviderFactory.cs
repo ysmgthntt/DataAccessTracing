@@ -165,7 +165,7 @@ namespace DataAccessTracing
                 return new TracingDataSource(innerDataSource, TraceHandler, this);
             }
             // DefaultDataSource は CreateDataSource を呼び出されたインスタンスの DbProviderFactory を使って動作する。
-            // _innerFactory.CreateDataSouce だと _innerFactory を使用した DefaultDataSource が作成されるため、
+            // _innerFactory.CreateDataSource だと _innerFactory を使用した DefaultDataSource が作成されるため、
             // base を呼び出すことで TracingProviderFactory を使用した DefaultDataSource を作成することができる。
             return base.CreateDataSource(connectionString);
         }

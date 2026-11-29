@@ -8,7 +8,7 @@ namespace DataAccessTracing.Tests
     public class TracingProviderFactoryTest
     {
         [Fact]
-        public void Construtor_ShouldThrowArgumentNullException()
+        public void Constructor_ShouldThrowArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!));
             Assert.Throws<ArgumentNullException>("traceHandler", () => new TracingProviderFactory(TestProviderFactory.Instance, null!));

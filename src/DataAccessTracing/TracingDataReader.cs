@@ -130,7 +130,7 @@ namespace DataAccessTracing
 
             // Npgsql 対応。
             // DbDataReader.Dispose(true) は Close を呼び出す。
-            // this.Close は _innerReadler.Close を呼び出す。
+            // this.Close は _innerReader.Close を呼び出す。
             // _innerReader.Dispose → _innerReader.Close の順に呼び出されると、 Npgsql の動作がおかしくなる。
             // _innerReader.Dispose で Close 処理はされているため、 base.Dispose は呼び出さないようにする。
 #if NPGSQL_ERROR_TEST
