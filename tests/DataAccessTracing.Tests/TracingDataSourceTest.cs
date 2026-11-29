@@ -26,6 +26,7 @@ namespace DataAccessTracing.Tests
             Assert.True(typeof(TracingDataSource).IsPublic);
             using var inner = new TestDataSource();
             var handler = new TestTraceHandler();
+            Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!));
             Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!, handler));
             Assert.Throws<ArgumentNullException>("traceHandler", () => new TracingDataSource(inner, null!));
             using var source = new TracingDataSource(inner, handler);

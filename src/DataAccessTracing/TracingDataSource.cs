@@ -37,6 +37,17 @@ namespace DataAccessTracing
         }
 
         /// <summary>
+        /// Initializes a new instance with the default trace handler.
+        /// </summary>
+        /// <param name="innerDataSource">The data source to wrap. It is disposed with this instance.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="innerDataSource"/> is <see langword="null"/>.
+        /// </exception>
+        public TracingDataSource(DbDataSource innerDataSource) : this(innerDataSource, DataAccessTrace.DefaultTraceHandler)
+        {
+        }
+
+        /// <summary>
         /// Initializes a new instance with the data source and trace handler to use.
         /// </summary>
         /// <param name="innerDataSource">The data source to wrap. It is disposed with this instance.</param>
