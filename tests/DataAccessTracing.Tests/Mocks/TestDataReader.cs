@@ -50,7 +50,7 @@ namespace DataAccessTracing.Tests.Mocks
         public override void Close()
         {
             dataReader?.Close();
-            if (commandBehavior == CommandBehavior.CloseConnection)
+            if ((commandBehavior & CommandBehavior.CloseConnection) != 0)
                 connection?.Close();
         }
 

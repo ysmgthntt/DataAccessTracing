@@ -71,7 +71,9 @@ namespace DataAccessTracing
 
         public override double GetDouble(int ordinal) => _innerReader.GetDouble(ordinal);
 
-        public override IEnumerator GetEnumerator() => _innerReader.GetEnumerator();
+        public override IEnumerator GetEnumerator()
+            // Read を呼ばせるためにここで DbEnumerator を作成する。
+            => new DbEnumerator(this, IsCommandBehavior(CommandBehavior.CloseConnection));
 
         public override Type GetFieldType(int ordinal) => _innerReader.GetFieldType(ordinal);
 
