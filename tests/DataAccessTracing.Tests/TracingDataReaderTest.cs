@@ -407,6 +407,18 @@ namespace DataAccessTracing.Tests
             GC.Collect(2);
             GC.WaitForPendingFinalizers();
             Assert.Equal(1, leakCount);
+
+            leakCount = 0;
+            Test(CommandBehavior.CloseConnection | CommandBehavior.SingleResult);
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(0, leakCount);
+
+            leakCount = 0;
+            Test(CommandBehavior.SingleResult | CommandBehavior.SingleRow);
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(1, leakCount);
         }
 
         [Fact]
@@ -445,6 +457,18 @@ namespace DataAccessTracing.Tests
             Assert.Equal(0, leakCount);
 
             await Test(CommandBehavior.Default);
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(1, leakCount);
+
+            leakCount = 0;
+            await Test(CommandBehavior.CloseConnection | CommandBehavior.SingleResult);
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(0, leakCount);
+
+            leakCount = 0;
+            await Test(CommandBehavior.SingleResult | CommandBehavior.SingleRow);
             GC.Collect(2);
             GC.WaitForPendingFinalizers();
             Assert.Equal(1, leakCount);
