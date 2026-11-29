@@ -42,6 +42,15 @@ namespace DataAccessTracing
 
         internal DbConnection InnerConnection => _innerConnection;
 
+        internal static TracingConnection Wrap(DbConnection innerConnection, DataAccessTraceHandler traceHandler,
+            bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
+        {
+            var connection = new TracingConnection(innerConnection, traceHandler, null, isParameterValidationEnabled, stopwatchFactory);
+            // The caller owns the original connection and may dispose it without disposing this wrapper.
+            GC.SuppressFinalize(connection);
+            return connection;
+        }
+
         //
 
         public override event StateChangeEventHandler? StateChange

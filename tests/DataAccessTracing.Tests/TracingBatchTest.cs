@@ -664,6 +664,57 @@ namespace DataAccessTracing.Tests
             Assert.Equal(TestContext.Current.CancellationToken, inner.CancellationToken);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DisposingRawConnectionDoesNotReportWrappedConnectionLeak(bool throughTransaction)
+        {
+            int connectionLeaks = 0;
+            var handler = new TestTraceHandler
+            {
+                DisposeLeakDetected = info =>
+                {
+                    if (info.Kind == DbObjectKind.Connection)
+                        Interlocked.Increment(ref connectionLeaks);
+                },
+            };
+            var wrapper = CreateReleasedConnectionWrapper(handler, throughTransaction);
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.False(wrapper.IsAlive);
+            Assert.Equal(0, connectionLeaks);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference CreateReleasedConnectionWrapper(TestTraceHandler handler, bool throughTransaction)
+        {
+            using var connection = new TestConnection();
+            using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var innerBatch = new TestBatch();
+            using var batch = new TracingBatch(innerBatch, handler, null, false);
+            TracingConnection wrapper;
+            if (throughTransaction)
+            {
+                batch.Transaction = transaction;
+                var tracingTransaction = Assert.IsType<TracingTransaction>(batch.Transaction);
+                wrapper = Assert.IsType<TracingConnection>(tracingTransaction.Connection);
+                batch.Transaction = null;
+            }
+            else
+            {
+                batch.Connection = connection;
+                wrapper = Assert.IsType<TracingConnection>(batch.Connection);
+                batch.Connection = null;
+            }
+            Assert.Same(connection, wrapper.InnerConnection);
+            connection.Dispose();
+            Assert.True(connection.IsDisposed);
+            return new WeakReference(wrapper);
+        }
+
         [Fact]
         public void SetUnwrappedTransaction()
         {
@@ -685,6 +736,44 @@ namespace DataAccessTracing.Tests
             Assert.Null(batch.Transaction);
             Assert.Null(inner.Transaction);
             tracingTransaction.Dispose();
+        }
+
+        [Fact]
+        public void DisposingRawTransactionDoesNotReportWrappedTransactionLeak()
+        {
+            int transactionLeaks = 0;
+            var handler = new TestTraceHandler
+            {
+                DisposeLeakDetected = info =>
+                {
+                    if (info.Kind == DbObjectKind.Transaction)
+                        Interlocked.Increment(ref transactionLeaks);
+                },
+            };
+            var wrapper = CreateReleasedTransactionWrapper(handler);
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.False(wrapper.IsAlive);
+            Assert.Equal(0, transactionLeaks);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference CreateReleasedTransactionWrapper(TestTraceHandler handler)
+        {
+            using var connection = new TestConnection();
+            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var innerBatch = new TestBatch();
+            using var batch = new TracingBatch(innerBatch, handler, tracingConnection, false);
+            using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            batch.Connection = tracingConnection;
+            batch.Transaction = transaction;
+            var wrapper = Assert.IsType<TracingTransaction>(batch.Transaction);
+            Assert.Same(transaction, innerBatch.Transaction);
+            batch.Transaction = null;
+            return new WeakReference(wrapper);
         }
 
         [Fact]

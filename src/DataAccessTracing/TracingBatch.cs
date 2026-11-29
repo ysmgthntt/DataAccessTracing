@@ -51,7 +51,7 @@ namespace DataAccessTracing
                 }
                 else if (value is not null)
                 {
-                    _connection = new TracingConnection(value, _traceHandler, null, _isParameterValidationEnabled, _stopwatchFactory);
+                    _connection = TracingConnection.Wrap(value, _traceHandler, _isParameterValidationEnabled, _stopwatchFactory);
                     _innerBatch.Connection = value;
                 }
                 else
