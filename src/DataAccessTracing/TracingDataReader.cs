@@ -145,7 +145,7 @@ namespace DataAccessTracing
 #endif
                 // dispose check
                 GC.SuppressFinalize(this);
-                if (_behavior == CommandBehavior.CloseConnection && _connection is not null)
+                if (_connection is not null && IsCommandBehavior(CommandBehavior.CloseConnection))
                     GC.SuppressFinalize(_connection);
             }
             if (!_info.IsUsed)
@@ -209,7 +209,7 @@ namespace DataAccessTracing
 #endif
             // dispose check
             GC.SuppressFinalize(this);
-            if (_behavior == CommandBehavior.CloseConnection && _connection is not null)
+            if (_connection is not null && IsCommandBehavior(CommandBehavior.CloseConnection))
                 GC.SuppressFinalize(_connection);
             if (!_info.IsUsed)
                 _traceHandler.OnUnusedObjectDetected(_info);
@@ -241,6 +241,9 @@ namespace DataAccessTracing
             _traceHandler.OnDataReaderClosed(_info);
             _closed = true;
         }
+
+        private bool IsCommandBehavior(CommandBehavior condition)
+            => (condition == (condition & _behavior));
 
         // dispose check
         ~TracingDataReader()
