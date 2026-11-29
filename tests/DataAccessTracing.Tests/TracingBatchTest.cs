@@ -371,6 +371,9 @@ namespace DataAccessTracing.Tests
                     Assert.Same(attached ? transaction.Info : null, seen.TransactionInfo);
                     Assert.Equal(methodName, seen.ExecutionMethodName);
                     Assert.Equal(empty ? 0 : 2, seen.CommandExecutions.Count);
+                    var fullName = seen.CallerMethod?.DeclaringType?.FullName;
+                    Assert.True(fullName?.Contains(nameof(TracingBatchTest)) ?? false, fullName ?? "(null)");
+                    Assert.True(fullName?.Contains(nameof(Execute)) ?? false, fullName ?? "(null)");
                     Assert.All(seen.CommandExecutions, executionInfo =>
                     {
                         Assert.Same(seen.ConnectionInfo, executionInfo.ConnectionInfo);
