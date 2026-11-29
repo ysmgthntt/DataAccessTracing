@@ -43,8 +43,12 @@ namespace DataAccessTracing
             var innerConnection = innerTransaction.Connection;
             var tracingConnection = innerConnection is null ? null
                 : assignedConnection?.InnerConnection == innerConnection ? assignedConnection
-                : new TracingConnection(innerConnection, traceHandler, null, isParameterValidationEnabled, stopwatchFactory);
-            return new TracingTransaction(innerTransaction, traceHandler, tracingConnection, stopwatchFactory(), beginTrans: false);
+                : TracingConnection.Wrap(innerConnection, traceHandler, isParameterValidationEnabled, stopwatchFactory);
+            var tracingTransaction = new TracingTransaction(innerTransaction, traceHandler, tracingConnection, stopwatchFactory(), beginTrans: false);
+            //  自動生成した TracingTransaction は、元の Transaction を利用者が Dispose しても、その TracingTransaction 自体は Dispose されない。
+            // そのため、実際には元の Transaction を適切に破棄していても、 Dispose 漏れと検出してしまう。
+            GC.SuppressFinalize(tracingTransaction);
+            return tracingTransaction;
         }
 
         //
