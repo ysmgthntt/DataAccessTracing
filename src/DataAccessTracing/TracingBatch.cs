@@ -44,21 +44,14 @@ namespace DataAccessTracing
             get => _connection;
             set
             {
-                if (value is TracingConnection tracingConnection)
+                var tracingConnection = value switch
                 {
-                    _connection = tracingConnection;
-                    _innerBatch.Connection = tracingConnection.InnerConnection;
-                }
-                else if (value is not null)
-                {
-                    _connection = TracingConnection.Wrap(value, _traceHandler, _isParameterValidationEnabled, _stopwatchFactory);
-                    _innerBatch.Connection = value;
-                }
-                else
-                {
-                    _connection = null;
-                    _innerBatch.Connection = null;
-                }
+                    TracingConnection connection => connection,
+                    DbConnection connection => TracingConnection.Wrap(connection, _traceHandler, _isParameterValidationEnabled, _stopwatchFactory),
+                    null => null,
+                };
+                _innerBatch.Connection = tracingConnection?.InnerConnection;
+                _connection = tracingConnection;
             }
         }
 
@@ -67,21 +60,14 @@ namespace DataAccessTracing
             get => _transaction;
             set
             {
-                if (value is TracingTransaction tracingTransaction)
+                var tracingTransaction = value switch
                 {
-                    _transaction = tracingTransaction;
-                    _innerBatch.Transaction = tracingTransaction.InnerTransaction;
-                }
-                else if (value is not null)
-                {
-                    _transaction = TracingTransaction.Wrap(value, _traceHandler, _connection, _isParameterValidationEnabled, _stopwatchFactory);
-                    _innerBatch.Transaction = value;
-                }
-                else
-                {
-                    _transaction = null;
-                    _innerBatch.Transaction = null;
-                }
+                    TracingTransaction transaction => transaction,
+                    DbTransaction transaction => TracingTransaction.Wrap(transaction, _traceHandler, _connection, _isParameterValidationEnabled, _stopwatchFactory),
+                    null => null,
+                };
+                _innerBatch.Transaction = tracingTransaction?.InnerTransaction;
+                _transaction = tracingTransaction;
             }
         }
 
