@@ -182,6 +182,116 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ForeachReportsRowsRead()
+        {
+            using var table = new DataTable();
+            table.Columns.Add("value", typeof(int));
+            table.Rows.Add(10);
+            table.Rows.Add(20);
+            table.Rows.Add(30);
+            var values = new List<int>();
+            var closed = new List<DataReaderInfo>();
+            var handler = new TestTraceHandler { DataReaderClosed = info => closed.Add(info) };
+            var executionId = Guid.NewGuid();
+
+            using (var reader = new TracingDataReader(table.CreateDataReader(), handler, executionId, null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+            {
+                foreach (IDataRecord row in reader)
+                    values.Add(row.GetInt32(0));
+            }
+
+            Assert.Equal(new[] { 10, 20, 30 }, values);
+            var info = Assert.Single(closed);
+            Assert.Equal(executionId, info.ExecutionId);
+            Assert.Equal(3, info.RowCount);
+        }
+
+        [Fact]
+        public void ForeachMarksReaderAsUsed()
+        {
+            var unusedCounts = new List<int>();
+            foreach (bool hasRows in new[] { false, true })
+            {
+                using var table = new DataTable();
+                table.Columns.Add("value", typeof(int));
+                if (hasRows)
+                    table.Rows.Add(10);
+                var unused = new List<DbObjectInfo>();
+                var handler = new TestTraceHandler
+                {
+                    DataReaderClosed = _ => { },
+                    UnusedObjectDetected = info => unused.Add(info),
+                };
+                int rowsRead = 0;
+
+                using (var reader = new TracingDataReader(table.CreateDataReader(), handler, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+                {
+                    foreach (IDataRecord row in reader)
+                        rowsRead++;
+                }
+
+                Assert.Equal(hasRows ? 1 : 0, rowsRead);
+                unusedCounts.Add(unused.Count);
+            }
+            Assert.Equal(new[] { 0, 0 }, unusedCounts);
+        }
+
+        [Fact]
+        public void ForeachCloseConnectionAndEarlyExit()
+        {
+            foreach (var behavior in new[]
+            {
+                CommandBehavior.Default,
+                CommandBehavior.SingleResult,
+                CommandBehavior.CloseConnection,
+                CommandBehavior.CloseConnection | CommandBehavior.SingleResult,
+            })
+            {
+                foreach (bool earlyExit in new[] { false, true })
+                {
+                    using var table = new DataTable();
+                    table.Columns.Add("value", typeof(int));
+                    table.Rows.Add(10);
+                    table.Rows.Add(20);
+                    using var connection = new TestConnection(true);
+                    var closed = new List<DataReaderInfo>();
+                    var unused = new List<DbObjectInfo>();
+                    var handler = new TestTraceHandler
+                    {
+                        DataReaderClosed = info => closed.Add(info),
+                        UnusedObjectDetected = info => unused.Add(info),
+                    };
+                    using var innerReader = new TestDataReader(table.CreateDataReader(), connection, behavior);
+                    bool closesOnCompletion = (behavior & CommandBehavior.CloseConnection) != 0 && !earlyExit;
+                    int rowsRead = 0;
+
+                    using (var reader = new TracingDataReader(innerReader, handler, Guid.NewGuid(), null, SystemStopwatch.Factory(), behavior, null))
+                    {
+                        foreach (IDataRecord row in reader)
+                        {
+                            Assert.Equal(rowsRead == 0 ? 10 : 20, row.GetInt32(0));
+                            rowsRead++;
+                            if (earlyExit)
+                                break;
+                        }
+
+                        Assert.Equal(closesOnCompletion, reader.IsClosed);
+                        Assert.Equal(closesOnCompletion ? ConnectionState.Closed : ConnectionState.Open, connection.State);
+                        Assert.Equal(closesOnCompletion ? 1 : 0, closed.Count);
+                        Assert.False(innerReader.IsDisposed);
+                    }
+
+                    Assert.Equal(earlyExit ? 1 : 2, rowsRead);
+                    Assert.True(innerReader.IsDisposed);
+                    var info = Assert.Single(closed);
+                    Assert.Equal(rowsRead, info.RowCount);
+                    Assert.Empty(unused);
+                    Assert.Equal((behavior & CommandBehavior.CloseConnection) != 0 ? ConnectionState.Closed : ConnectionState.Open, connection.State);
+                }
+            }
+        }
+
+        [Fact]
 #if !NET35
         public async Task RowCountAsync()
         {
