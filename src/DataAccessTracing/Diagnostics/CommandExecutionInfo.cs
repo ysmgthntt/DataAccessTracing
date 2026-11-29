@@ -147,8 +147,10 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the command text with parameter placeholders replaced by their values.
         /// </summary>
         /// <remarks>
-        /// Parameter placeholders are replaced with their corresponding values
-        /// without parsing the command text.
+        /// For text commands, parameter names in the original command text are replaced with their corresponding values
+        /// without parsing the command text. Longer matching parameter names take precedence.
+        /// Positional <c>?</c> placeholders, such as those used by ODBC and OleDb, are not expanded by position.
+        /// Text within parameter values is not replaced. Parameters with null or empty names are not expanded.
         /// This method is intended for logging and diagnostic purposes.
         /// The result may contain sensitive or personal information;
         /// handle it with care, especially when logging it.
@@ -223,44 +225,75 @@ namespace DataAccessTracing.Diagnostics
             if (parameters.Count == 0)
                 return CommandText;
 
-            var sb = new StringBuilder(CommandText);
+            var sortedParameters = parameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToArray();
 
-            // 短いパラメータ名が長いパラメータ名を置き換えてしまうため、長いものから処理する。
-            foreach (var parameter in parameters.OrderByDescending(p => p.ParameterName.Length))
+            var found = new bool[sortedParameters.Length];
+            var values = new string?[sortedParameters.Length];
+            var sb = new StringBuilder(CommandText.Length);
+            for (int position = 0; position < CommandText.Length;)
             {
-                if (_isParameterValidationEnabled && IndexOf(sb, parameter.ParameterName) < 0)
+                int match = -1;
+                for (int i = 0; i < sortedParameters.Length; i++)
                 {
-                    (_missingParametersInCommandText ??= new()).Add(parameter);
+                    string name = sortedParameters[i].ParameterName;
+                    if (!string.IsNullOrEmpty(name) && name.Length <= CommandText.Length - position &&
+                        string.CompareOrdinal(CommandText, position, name, 0, name.Length) == 0)
+                    {
+                        match = i;
+                        break;
+                    }
+                }
+
+                if (match < 0)
+                {
+                    sb.Append(CommandText[position++]);
                     continue;
                 }
 
-                if (parameter.Direction is not (ParameterDirection.Input or ParameterDirection.InputOutput))
-                    continue;
-
-                var paramValue = parameter switch
+                var parameter = sortedParameters[match];
+                if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
                 {
-                    { Value: null or DBNull } => "NULL",
+                    if (!found[match])
                     {
-                        DbType:
-                            DbType.String or
-                            DbType.StringFixedLength or
-                            DbType.AnsiString or
-                            DbType.AnsiStringFixedLength or
-                            DbType.Date or
-                            DbType.Time or
-                            DbType.DateTime or
-                            DbType.DateTime2 or
-                            DbType.DateTimeOffset
-                    } p => $"'{p.Value}'",
-                    { Value: Enum v } => $"{Convert.ToInt32(v, null)}/*{v}*/",
-                    var p => p.Value.ToString(),
-                };
-
-                sb.Replace(parameter.ParameterName, paramValue);
+                        values[match] = parameter switch
+                        {
+                            { Value: null or DBNull } => "NULL",
+                            {
+                                DbType:
+                                    DbType.String or
+                                    DbType.StringFixedLength or
+                                    DbType.AnsiString or
+                                    DbType.AnsiStringFixedLength or
+                                    DbType.Date or
+                                    DbType.Time or
+                                    DbType.DateTime or
+                                    DbType.DateTime2 or
+                                    DbType.DateTimeOffset
+                            } p => $"'{p.Value}'",
+                            { Value: Enum v } => $"{Convert.ToInt32(v, null)}/*{v}*/",
+                            var p => p.Value.ToString(),
+                        };
+                    }
+                    sb.Append(values[match]);
+                }
+                else
+                {
+                    sb.Append(CommandText, position, parameter.ParameterName.Length);
+                }
+                found[match] = true;
+                position += parameter.ParameterName.Length;
             }
 
-            var sql = sb.ToString();
-            return sql;
+            if (_isParameterValidationEnabled)
+            {
+                for (int i = 0; i < sortedParameters.Length; i++)
+                {
+                    if (!found[i])
+                        (_missingParametersInCommandText ??= new()).Add(sortedParameters[i]);
+                }
+            }
+
+            return sb.ToString();
         }
 
         [SuppressMessage("Style", "IDE0028"), SuppressMessage("Style", "IDE0306")]
@@ -280,29 +313,6 @@ namespace DataAccessTracing.Diagnostics
 
             var text = sb.ToString();
             return text;
-        }
-
-        // https://stackoverflow.com/questions/1359948/why-doesnt-stringbuilder-have-indexof-method
-        private static int IndexOf(StringBuilder sb, string value, int startIndex = 0)
-        {
-            int index;
-            int length = value.Length;
-            int maxSearchLength = (sb.Length - length) + 1;
-
-            for (int i = startIndex; i < maxSearchLength; ++i)
-            {
-                if (sb[i] == value[0])
-                {
-                    index = 1;
-                    while ((index < length) && (sb[i + index] == value[index]))
-                        ++index;
-
-                    if (index == length)
-                        return i;
-                }
-            }
-
-            return -1;
         }
 
         internal void Dispose()

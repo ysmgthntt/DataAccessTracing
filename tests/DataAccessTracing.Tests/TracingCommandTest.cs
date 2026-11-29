@@ -16,6 +16,24 @@ namespace DataAccessTracing.Tests
 #endif
     {
         [Fact]
+        public void EmptyParameterNameDoesNotPreventExecutionWhenValidationIsDisabled()
+        {
+            string? expandedText = null;
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => expandedText = info.GetParameterExpandedCommandText(),
+                CommandExecuted = _ => { },
+            };
+            using var connection = new TestConnection(true);
+            using var inner = new TestCommand { Connection = connection, CommandText = "SELECT ?", CommandType = CommandType.Text, ExecuteNonQueryResult = 7 };
+            inner.Parameters.Add(new TestParameter { ParameterName = "", Value = 42 });
+            using var command = new TracingCommand(inner, handler, null, false);
+
+            Assert.Equal(7, command.ExecuteNonQuery());
+            Assert.Equal("SELECT ?", expandedText);
+        }
+
+        [Fact]
         public void SetTracingConnection()
         {
             var traceHandler = new TestTraceHandler();

@@ -36,6 +36,157 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ExpandedValuesAreNotReplaced()
+        {
+            foreach (bool validationEnabled in new[] { false, true })
+            {
+                TestParameterCollection parameters =
+                [
+                    new TestParameter { ParameterName = "@long", Value = "@p @long", DbType = DbType.String },
+                    new TestParameter { ParameterName = "@p", Value = "@long", DbType = DbType.String },
+                ];
+                var info = CreateCommandExecutionInfo("SELECT @long, @p, @long", CommandType.Text, parameters,
+                    nameof(ExpandedValuesAreNotReplaced), new DefaultDataAccessTraceHandler(), validationEnabled);
+
+                Assert.Equal("SELECT '@p @long', '@long', '@p @long'", info.GetParameterExpandedCommandText());
+                info.Begin();
+            }
+        }
+
+        [Fact]
+        public void ParameterValidationIgnoresExpandedValues()
+        {
+            foreach (bool expandBeforeValidation in new[] { false, true })
+            {
+                TestParameterCollection parameters =
+                [
+                    new TestParameter { ParameterName = "@long", Value = "@p", DbType = DbType.String },
+                    new TestParameter { ParameterName = "@p", Value = "other", DbType = DbType.String },
+                ];
+                var info = CreateCommandExecutionInfo("SELECT @long", CommandType.Text, parameters,
+                    nameof(ParameterValidationIgnoresExpandedValues), new DefaultDataAccessTraceHandler(), true);
+
+                if (expandBeforeValidation)
+                    Assert.Equal("SELECT '@p'", info.GetParameterExpandedCommandText());
+
+                var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+                Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+                Assert.Single(ex.InvalidParameters);
+                Assert.Equal("@p", ex.InvalidParameters[0].ParameterName);
+                Assert.Equal("SELECT '@p'", info.GetParameterExpandedCommandText());
+            }
+        }
+
+        [Fact]
+        public void ParameterValidationMatchesOutputNamesWithoutExpandingThem()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@long", Value = "unused", Direction = ParameterDirection.Output },
+                new TestParameter { ParameterName = "@p", Value = "value", DbType = DbType.String, Direction = ParameterDirection.InputOutput },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @long, @p", CommandType.Text, parameters,
+                nameof(ParameterValidationMatchesOutputNamesWithoutExpandingThem), new DefaultDataAccessTraceHandler(), true);
+            info.Begin();
+            Assert.Equal("SELECT @long, 'value'", info.GetParameterExpandedCommandText());
+
+            var missing = CreateCommandExecutionInfo("SELECT @p", CommandType.Text, parameters,
+                nameof(ParameterValidationMatchesOutputNamesWithoutExpandingThem), new DefaultDataAccessTraceHandler(), true);
+            var ex = Assert.Throws<InvalidParameterException>(() => missing.Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            Assert.Single(ex.InvalidParameters);
+            Assert.Equal("@long", ex.InvalidParameters[0].ParameterName);
+        }
+
+        [Fact]
+        public void LongerOutputNameTakesPrecedenceOverShorterInputName()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@P", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@PPP", Direction = ParameterDirection.Output },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @PPP, @P", CommandType.Text, parameters,
+                nameof(LongerOutputNameTakesPrecedenceOverShorterInputName), new DefaultDataAccessTraceHandler(), true);
+            info.Begin();
+            Assert.Equal("SELECT @PPP, 1", info.GetParameterExpandedCommandText());
+
+            var missing = CreateCommandExecutionInfo("SELECT @PPP", CommandType.Text, parameters,
+                nameof(LongerOutputNameTakesPrecedenceOverShorterInputName), new DefaultDataAccessTraceHandler(), true);
+            var ex = Assert.Throws<InvalidParameterException>(() => missing.Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            Assert.Single(ex.InvalidParameters);
+            Assert.Equal("@P", ex.InvalidParameters[0].ParameterName);
+        }
+
+        [Fact]
+        public void EmptyParameterNameDoesNotPreventExpansion()
+        {
+            foreach (bool validationEnabled in new[] { false, true })
+            {
+                foreach (string? name in new string?[] { null, "" })
+                {
+                    TestParameterCollection parameters =
+                    [
+                        new TestParameter { ParameterName = name, Value = 1 },
+                        new TestParameter { ParameterName = "@P", Value = 42, DbType = DbType.Int32 },
+                    ];
+                    var info = CreateCommandExecutionInfo("SELECT ?, @P", CommandType.Text, parameters,
+                        nameof(EmptyParameterNameDoesNotPreventExpansion), s_traceHandler, validationEnabled);
+                    Assert.Equal("SELECT ?, 42", info.GetParameterExpandedCommandText());
+                    Assert.Equal("SELECT ?, 42", info.GetParameterExpandedCommandText());
+                }
+            }
+        }
+
+        [Fact]
+        public void EmptyParameterNameIsReportedDuringValidation()
+        {
+            foreach (bool expandFirst in new[] { false, true })
+            {
+                foreach (string? name in new string?[] { null, "" })
+                {
+                    TestParameterCollection parameters =
+                    [
+                        new TestParameter { ParameterName = name, Value = 1 },
+                        new TestParameter { ParameterName = "@P", Value = 42, DbType = DbType.Int32 },
+                    ];
+                    var info = CreateCommandExecutionInfo("SELECT ?, @P", CommandType.Text, parameters,
+                        nameof(EmptyParameterNameIsReportedDuringValidation), new DefaultDataAccessTraceHandler(), true);
+
+                    if (expandFirst)
+                        Assert.Equal("SELECT ?, 42", info.GetParameterExpandedCommandText());
+
+                    var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+                    Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+                    Assert.Same(info, ex.ExecutionInfo);
+                    Assert.Single(ex.InvalidParameters);
+                    Assert.Equal(name, ex.InvalidParameters[0].ParameterName);
+                    Assert.Equal("SELECT ?, 42", info.GetParameterExpandedCommandText());
+                }
+            }
+        }
+
+        [Fact]
+        public void EmptyParameterNameNotifiesCustomValidationHandler()
+        {
+            TestParameterCollection parameters = [new TestParameter { ParameterName = "", Value = 1 }];
+            var notifications = new List<InvalidParameterDetails>();
+            var handler = new TestTraceHandler { InvalidParameterDetected = details => notifications.Add(details) };
+            var info = CreateCommandExecutionInfo("", CommandType.Text, parameters,
+                nameof(EmptyParameterNameNotifiesCustomValidationHandler), handler, true);
+
+            info.Begin();
+
+            Assert.Equal("", info.GetParameterExpandedCommandText());
+            Assert.Single(notifications);
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, notifications[0].Reason);
+            Assert.Same(info, notifications[0].ExecutionInfo);
+            Assert.Single(notifications[0].InvalidParameters);
+            Assert.Equal("", notifications[0].InvalidParameters[0].ParameterName);
+        }
+
+        [Fact]
         public void ParameterValidationMissingInCommandText()
         {
             var defaultTraceHandler = new DefaultDataAccessTraceHandler();
