@@ -12,7 +12,7 @@ namespace DataAccessTracing
     /// </summary>
     public static class DataAccessTrace
     {
-        private static bool _replaced;
+        private static bool s_replaced;
 
         /// <summary>
         /// Replaces all database provider factories registered in <see cref="System.Data.Common.DbProviderFactories"/>
@@ -105,7 +105,7 @@ namespace DataAccessTracing
             }
 #endif
 
-            _replaced = true;
+            s_replaced = true;
         }
 
         internal static DataAccessTraceHandler DefaultTraceHandler
@@ -128,7 +128,7 @@ namespace DataAccessTracing
         public static void SetDefaultTraceHandler(DataAccessTraceHandler traceHandler)
         {
             ArgumentNullException.ThrowIfNull(traceHandler);
-            if (_replaced)
+            if (s_replaced)
                 throw new InvalidOperationException($"{nameof(SetDefaultTraceHandler)} must be called before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
             DefaultTraceHandler = traceHandler;
         }
@@ -146,13 +146,13 @@ namespace DataAccessTracing
             get;
             set
             {
-                if (_replaced)
+                if (s_replaced)
                     throw new InvalidOperationException($"{nameof(IsParameterValidationEnabledDefault)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
                 field = value;
             }
         }
 
-        private static bool _excludePrefixesChanged;
+        private static bool s_excludePrefixesChanged;
 
         /// <summary>
         /// Gets or sets the namespace prefixes to exclude when determining the caller's method from a stack trace.
@@ -168,7 +168,7 @@ namespace DataAccessTracing
             set
             {
                 field = value;
-                _excludePrefixesChanged = true;
+                s_excludePrefixesChanged = true;
             }
         } = new List<string>() { "System.", "Microsoft." }.AsReadOnly();
 
@@ -188,7 +188,7 @@ namespace DataAccessTracing
                 // lambda method, anonymous type method, etc. are skipped.
                 if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
                     continue;
-                if (!_excludePrefixesChanged)
+                if (!s_excludePrefixesChanged)
                 {
                     if (!typeName.StartsWith("System.", StringComparison.Ordinal) &&
                         !typeName.StartsWith("Microsoft.", StringComparison.Ordinal))

@@ -43,6 +43,7 @@ internal static class ANE
 }
 
 #pragma warning disable IDE0130
+#pragma warning disable IDE0290
 
 namespace System.Runtime.CompilerServices
 {

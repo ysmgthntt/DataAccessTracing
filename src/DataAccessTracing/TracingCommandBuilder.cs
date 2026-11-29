@@ -205,12 +205,14 @@ namespace DataAccessTracing
         where TDbProviderFactory : DbProviderFactory
     {
         // public for Activator
+#pragma warning disable IDE0290
         public TracingCommandBuilder(DbCommandBuilder innerBuilder, DataAccessTraceHandler traceHandler) : base(innerBuilder, traceHandler)
         {
         }
+#pragma warning restore IDE0290
 
-        private static bool _noDeriveParametersMethod;
-        private static Action<DbCommand>? _deriveParametersMethodProxy;
+        private static bool s_noDeriveParametersMethod;
+        private static Action<DbCommand>? s_deriveParametersMethodProxy;
 
         private static Action<DbCommand>? CreateDeriveParametersMethodProxy()
         {
@@ -218,20 +220,20 @@ namespace DataAccessTracing
             using var cb = innerFactory.CreateCommandBuilder();
             if (cb is null)
             {
-                _noDeriveParametersMethod = true;
+                s_noDeriveParametersMethod = true;
                 return null;
             }
             var mi = cb.GetType().GetMethod(nameof(DeriveParameters), BindingFlags.Public | BindingFlags.Static);
             if (mi is null)
             {
-                _noDeriveParametersMethod = true;
+                s_noDeriveParametersMethod = true;
                 return null;
             }
 
             var parameters = mi.GetParameters();
             if (parameters.Length != 1)
             {
-                _noDeriveParametersMethod = true;
+                s_noDeriveParametersMethod = true;
                 return null;
             }
 
@@ -251,13 +253,13 @@ namespace DataAccessTracing
 
             var innerCommand = command.GetInnerCommand();
 
-            if (_deriveParametersMethodProxy is null)
+            if (s_deriveParametersMethodProxy is null)
             {
-                if (_noDeriveParametersMethod || (_deriveParametersMethodProxy = CreateDeriveParametersMethodProxy()) is null)
+                if (s_noDeriveParametersMethod || (s_deriveParametersMethodProxy = CreateDeriveParametersMethodProxy()) is null)
                     throw new NotSupportedException($"{typeof(TDbProviderFactory).Name} does not support parameter discovery.");
             }
 
-            _deriveParametersMethodProxy(innerCommand);
+            s_deriveParametersMethodProxy(innerCommand);
         }
     }
 }
