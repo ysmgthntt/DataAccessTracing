@@ -46,6 +46,11 @@ namespace DataAccessTracing.Tests.Mocks
             base.Dispose(disposing);
         }
     }
+
+    internal sealed class DetachedTestTransaction(TestConnection connection) : TestTransaction(connection, IsolationLevel.Unspecified)
+    {
+        protected override DbConnection? DbConnection => null;
+    }
 }
 #if NETFRAMEWORK
 #pragma warning disable IDE0130

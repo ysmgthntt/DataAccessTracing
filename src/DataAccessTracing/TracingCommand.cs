@@ -103,12 +103,21 @@ namespace DataAccessTracing
             get => _transaction;
             set
             {
-                _transaction = value as TracingTransaction;
-                _innerCommand.Transaction = _transaction?.InnerTransaction;
-
-                // MEMO:
-                // Glimpse ではここで TracingTransaction 以外の場合、 value をそのまま _innerCommand.Transaction に入れている。
-                // TracingTransaction 以外がわたってくることはあるのか？
+                if (value is TracingTransaction tracingTransaction)
+                {
+                    _transaction = tracingTransaction;
+                    _innerCommand.Transaction = tracingTransaction.InnerTransaction;
+                }
+                else if (value is not null)
+                {
+                    _transaction = TracingTransaction.Wrap(value, _traceHandler, _connection, _isParameterValidationEnabled, _stopwatchFactory);
+                    _innerCommand.Transaction = value;
+                }
+                else
+                {
+                    _transaction = null;
+                    _innerCommand.Transaction = null;
+                }
             }
         }
 
