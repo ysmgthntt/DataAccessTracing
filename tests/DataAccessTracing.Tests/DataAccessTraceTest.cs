@@ -26,39 +26,71 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ReplaceDbProviderFactoriesWithTracingProviders_ShouldReplaceFactory()
         {
+            // 設定前
             var tracingFactory = new TracingProviderFactory(new TestProviderFactory());
             Assert.False(tracingFactory.IsParameterValidationEnabled);
+            var piTraceHandler = tracingFactory.GetType().GetProperty("TraceHandler", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Assert.IsType<DefaultDataAccessTraceHandler>(piTraceHandler.GetValue(tracingFactory, null));
 #if NET
 #pragma warning disable CA2000
-            var tracingDataSource = new TracingDataSource(new TestDataSource(), new EmptyTraceHandler());
+            var tracingDataSource = new TracingDataSource(new TestDataSource());
             Assert.False(tracingDataSource.IsParameterValidationEnabled);
+            Assert.IsType<DefaultDataAccessTraceHandler>(tracingDataSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
 #endif
 
-            DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler());
+            // 1 回目の設定
+            var customHandler1 = new EmptyTraceHandler();
+            DataAccessTrace.SetDefaultTraceHandler(customHandler1);
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
 
             Assert.False(tracingFactory.IsParameterValidationEnabled);
+            Assert.IsType<DefaultDataAccessTraceHandler>(piTraceHandler.GetValue(tracingFactory, null));
             tracingFactory = new TracingProviderFactory(new TestProviderFactory());
             Assert.True(tracingFactory.IsParameterValidationEnabled);
+            Assert.Same(customHandler1, piTraceHandler.GetValue(tracingFactory, null));
 #if NET
             Assert.False(tracingDataSource.IsParameterValidationEnabled);
-            tracingDataSource = new TracingDataSource(new TestDataSource(), new EmptyTraceHandler());
+            Assert.IsType<DefaultDataAccessTraceHandler>(tracingDataSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+            tracingDataSource = new TracingDataSource(new TestDataSource());
             Assert.True(tracingDataSource.IsParameterValidationEnabled);
+            Assert.Same(customHandler1, tracingDataSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+            Assert.True(tracingDataSource.IsParameterValidationEnabled);
+            using (var connection = tracingDataSource.CreateConnection())
+            using (var command = tracingDataSource.CreateCommand("SELECT 1"))
+            using (var batch = tracingDataSource.CreateBatch())
+            {
+                Assert.Same(customHandler1, connection.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+                Assert.Same(customHandler1, command.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+                Assert.Same(customHandler1, batch.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+            }
 #endif
 
             _ = new TracingProviderFactory(new TestProviderFactory());
             _ = TracingProviderFactory<TestProviderFactory>.Instance;
 
-            DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler());
+            // 2 回目の設定
+            var customHandler2 = new EmptyTraceHandler();
+            DataAccessTrace.SetDefaultTraceHandler(customHandler2);
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
 
+            Assert.Same(customHandler1, piTraceHandler.GetValue(tracingFactory, null));
             tracingFactory = new TracingProviderFactory(new TestProviderFactory());
             Assert.True(tracingFactory.IsParameterValidationEnabled);
+            Assert.Same(customHandler2, piTraceHandler.GetValue(tracingFactory, null));
+            var customHandler3 = new EmptyTraceHandler();
+            tracingFactory = new TracingProviderFactory(new TestProviderFactory(), customHandler3);
+            Assert.Same(customHandler3, piTraceHandler.GetValue(tracingFactory, null));
 #if NET
-            tracingDataSource = new TracingDataSource(new TestDataSource(), new EmptyTraceHandler());
+            Assert.Same(customHandler1, tracingDataSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+            tracingDataSource = new TracingDataSource(new TestDataSource());
             Assert.True(tracingDataSource.IsParameterValidationEnabled);
+            Assert.Same(customHandler2, tracingDataSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+            tracingDataSource = new TracingDataSource(new TestDataSource(), customHandler3);
+            Assert.Same(customHandler3, tracingDataSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
 #pragma warning restore CA2000
 #endif
+
+            // ReplaceDbProviderFactoriesWithTracingProviders の確認
 
 #if NET
             DbProviderFactories.RegisterFactory("PrivateProviderFactory", typeof(PrivateProviderFactory).AssemblyQualifiedName!);
