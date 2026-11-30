@@ -3,7 +3,7 @@ namespace DataAccessTracing
     /// <summary>
     /// Specifies how parameters are matched to placeholders for tracing and validation.
     /// </summary>
-    internal enum ParameterBindingMode
+    public enum ParameterBindingMode
     {
         /// <summary>
         /// Matches parameter names in the command text.

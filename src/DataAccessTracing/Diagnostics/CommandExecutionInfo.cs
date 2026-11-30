@@ -145,10 +145,10 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the command text with parameter placeholders replaced by their values.
         /// </summary>
         /// <remarks>
-        /// For text commands, parameter names in the original command text are replaced with their corresponding values
-        /// without parsing the command text. Longer matching parameter names take precedence.
-        /// Positional <c>?</c> placeholders, such as those used by ODBC and OleDb, are not expanded by position.
-        /// Text within parameter values is not replaced. Parameters with null or empty names are not expanded.
+        /// For text commands, the configured binding mode matches parameter names or positional <c>?</c> placeholders
+        /// in the original command text without parsing SQL. Longer matching names take precedence in named mode.
+        /// In positional mode, parameters are matched in collection order, including output parameters.
+        /// Text within parameter values is not replaced. Null or empty names are not expanded in named mode.
         /// This method is intended for logging and diagnostic purposes.
         /// The result may contain sensitive or personal information;
         /// handle it with care, especially when logging it.
@@ -199,7 +199,7 @@ namespace DataAccessTracing.Diagnostics
                 .GroupBy(p => p.ParameterName)
                 .Where(g => g.Count() > 1)
                 ;
-            if (duplicates.Any())
+            if ((CommandType == CommandType.StoredProcedure || _context.ParameterBindingMode == ParameterBindingMode.Named) && duplicates.Any())
             {
                 var duplicatedParams = duplicates.SelectMany(g => g);
                 var details = new InvalidParameterDetails(this, duplicatedParams.ToArray(), InvalidParameterReason.DuplicateParameterName);
@@ -222,6 +222,9 @@ namespace DataAccessTracing.Diagnostics
             var parameters = _parameters ??= new(EnumerateParameters());
             if (parameters.Count == 0)
                 return CommandText;
+
+            if (_context.ParameterBindingMode == ParameterBindingMode.PositionalQuestionMark)
+                return ExpandPositionalCommandText(parameters);
 
             var sortedParameters = parameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToArray();
 

@@ -32,6 +32,20 @@ namespace DataAccessTracing
         }
 
         /// <summary>
+        /// Gets or sets the parameter binding mode used for tracing and validation.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see cref="ParameterBindingMode.Named"/>. The mode is captured when a connection,
+        /// command, or batch is created and does not change the provider's binding behavior.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is not a supported binding mode.</exception>
+        public ParameterBindingMode ParameterBindingMode
+        {
+            get => ContextStore.ParameterBindingMode;
+            set => ContextStore.ParameterBindingMode = value;
+        }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="TracingProviderFactory"/> class.
         /// </summary>
         /// <param name="innerFactory">The provider factory to wrap.</param>

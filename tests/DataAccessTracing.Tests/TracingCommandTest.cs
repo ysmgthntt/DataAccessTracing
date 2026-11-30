@@ -34,6 +34,46 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void BindingModeFlowsThroughRawConnectionAndTransaction()
+        {
+            foreach (bool throughTransaction in new[] { false, true })
+            {
+                var texts = new List<string>();
+                var handler = new TestTraceHandler
+                {
+                    ConnectionOpened = _ => { },
+                    ConnectionClosed = _ => { },
+                    CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()),
+                    CommandExecuted = _ => { },
+                };
+                using var raw = new TestConnection(true);
+                using var rawTransaction = new TestTransaction(raw, IsolationLevel.ReadCommitted);
+                using var inner = new TestCommand();
+                using var command = new TracingCommand(inner, new TracingContext(handler, true, ParameterBindingMode.PositionalQuestionMark), null, SystemStopwatch.Factory);
+                TracingConnection wrapper;
+                if (throughTransaction)
+                {
+                    command.Transaction = rawTransaction;
+                    wrapper = Assert.IsType<TracingConnection>(command.Transaction!.Connection);
+                }
+                else
+                {
+                    command.Connection = raw;
+                    wrapper = Assert.IsType<TracingConnection>(command.Connection);
+                }
+                using (wrapper)
+                using (var child = wrapper.CreateCommand())
+                {
+                    child.CommandType = CommandType.Text;
+                    child.CommandText = "SELECT ?";
+                    child.Parameters.Add(new TestParameter { ParameterName = "", Value = 42, DbType = DbType.Int32 });
+                    child.ExecuteNonQuery();
+                }
+                Assert.Equal(new[] { "SELECT 42" }, texts);
+            }
+        }
+
+        [Fact]
         public void SetTracingConnection()
         {
             var traceHandler = new TestTraceHandler();
