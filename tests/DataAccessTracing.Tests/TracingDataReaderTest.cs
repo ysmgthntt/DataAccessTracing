@@ -80,9 +80,9 @@ namespace DataAccessTracing.Tests
                 }
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false, stopwatches.Dequeue);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, stopwatches.Dequeue);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;
@@ -161,9 +161,9 @@ namespace DataAccessTracing.Tests
             };
 
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;
@@ -326,9 +326,9 @@ namespace DataAccessTracing.Tests
             };
 
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;
@@ -367,9 +367,9 @@ namespace DataAccessTracing.Tests
             };
 
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;
@@ -408,9 +408,9 @@ namespace DataAccessTracing.Tests
             };
 
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            await using var tracingConnection = new TracingConnection(c, traceHandler);
             await using var cmd = new TestCommand();
-            await using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            await using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;
@@ -441,7 +441,7 @@ namespace DataAccessTracing.Tests
                 DataReaderClosed = (_) => { },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var tracingCommand = tracingConnection.CreateCommand();
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
@@ -465,7 +465,7 @@ namespace DataAccessTracing.Tests
                 DataReaderClosed = (_) => { },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var tracingCommand = tracingConnection.CreateCommand();
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
@@ -500,7 +500,7 @@ namespace DataAccessTracing.Tests
                 };
 #pragma warning disable CA2000
                 var c = new TestConnection();
-                var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+                var tracingConnection = new TracingConnection(c, traceHandler);
 #pragma warning restore CA2000
                 using var tracingCommand = tracingConnection.CreateCommand();
                 tracingConnection.ConnectionString = "test";
@@ -553,7 +553,7 @@ namespace DataAccessTracing.Tests
                 };
 #pragma warning disable CA2000
                 var c = new TestConnection();
-                var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+                var tracingConnection = new TracingConnection(c, traceHandler);
 #pragma warning restore CA2000
                 await using var tracingCommand = tracingConnection.CreateCommand();
                 tracingConnection.ConnectionString = "test";
@@ -611,7 +611,7 @@ namespace DataAccessTracing.Tests
                     },
                 };
                 using var innerConnection = new TestConnection();
-                using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+                using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
                 using var tracingCommand = tracingConnection.CreateCommand();
                 tracingConnection.ConnectionString = "test";
                 tracingConnection.Open();
@@ -649,9 +649,9 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;
@@ -705,9 +705,9 @@ namespace DataAccessTracing.Tests
                 },
             };
             await using var innerConnection = new TestConnection();
-            await using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+            await using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
             await using var cmd = new TestCommand();
-            await using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false);
+            await using var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             tracingCommand.Connection = tracingConnection;

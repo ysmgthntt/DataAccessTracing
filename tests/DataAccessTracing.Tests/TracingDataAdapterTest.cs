@@ -59,9 +59,9 @@ namespace DataAccessTracing.Tests
             {
                 stopwatch = new TestStopwatch();
                 using (var c = new TestConnection())
-                using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
+                using (var tracingConnection = new TracingConnection(c, traceHandler))
                 using (var cmd = new TestCommand())
-                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false, () => stopwatch))
+                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, () => stopwatch))
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
                 {
@@ -146,7 +146,7 @@ namespace DataAccessTracing.Tests
             for (int i = 0; i < 2; i++)
             {
                 using (var c = new TestConnection())
-                using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
+                using (var tracingConnection = new TracingConnection(c, traceHandler))
                 using (var cmd = new TestCommand())
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
@@ -262,9 +262,9 @@ namespace DataAccessTracing.Tests
             {
                 stopwatch = new TestStopwatch();
                 using (var c = new TestConnection())
-                using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
+                using (var tracingConnection = new TracingConnection(c, traceHandler))
                 using (var cmd = new TestCommand())
-                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false, () => stopwatch))
+                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, () => stopwatch))
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
                 {
@@ -323,9 +323,9 @@ namespace DataAccessTracing.Tests
             for (int i = 0; i < 2; i++)
             {
                 using (var c = new TestConnection())
-                using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
+                using (var tracingConnection = new TracingConnection(c, traceHandler))
                 using (var cmd = new TestCommand())
-                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false))
+                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection))
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
                 {
@@ -397,9 +397,9 @@ namespace DataAccessTracing.Tests
             for (int i = 0; i < 2; i++)
             {
                 using (var c = new TestConnection())
-                using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
+                using (var tracingConnection = new TracingConnection(c, traceHandler))
                 using (var cmd = new TestCommand())
-                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, false))
+                using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection))
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
                 {
@@ -463,13 +463,13 @@ namespace DataAccessTracing.Tests
             for (int i = 0; i < 2; i++)
             {
                 using (var c = new TestConnection())
-                using (var tracingConnection = new TracingConnection(c, traceHandler, null, false))
+                using (var tracingConnection = new TracingConnection(c, traceHandler))
                 using (var insertCmd = new TestCommand())
                 using (var updateCmd = new TestCommand())
                 using (var deleteCmd = new TestCommand())
-                using (var insertCommand = new TracingCommand(insertCmd, traceHandler, tracingConnection, false))
-                using (var updateCommand = new TracingCommand(updateCmd, traceHandler, tracingConnection, false))
-                using (var deleteCommand = new TracingCommand(deleteCmd, traceHandler, tracingConnection, false))
+                using (var insertCommand = new TracingCommand(insertCmd, traceHandler, tracingConnection))
+                using (var updateCommand = new TracingCommand(updateCmd, traceHandler, tracingConnection))
+                using (var deleteCommand = new TracingCommand(deleteCmd, traceHandler, tracingConnection))
                 using (var da = new TestDataAdapter())
                 using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
                 {
@@ -611,7 +611,7 @@ namespace DataAccessTracing.Tests
             int rowUpdatingCount = 0;
             var traceHandler = new TestTraceHandler();
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, null, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler);
             using var da = new TestDataAdapter();
             using var tracingDataAdapter = new TracingDataAdapter(da, traceHandler);
             using var dt = new DataTable();
@@ -642,7 +642,7 @@ namespace DataAccessTracing.Tests
             int rowUpdatedCount = 0;
             var traceHandler = new TestTraceHandler();
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, null, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler);
             using var da = new TestDataAdapter();
             using var tracingDataAdapter = new TracingDataAdapter(da, traceHandler);
             using var dt = new DataTable();

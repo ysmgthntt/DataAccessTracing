@@ -18,7 +18,7 @@ namespace DataAccessTracing.Tests
         {
             var handler = new TestTraceHandler();
             using var innerBatch = new TestBatch();
-            using var batch = new TracingBatch(innerBatch, handler, null, false);
+            using var batch = new TracingBatch(innerBatch, handler);
             var command = Assert.IsType<TestBatchCommand>(batch.CreateBatchCommand());
             command.CommandText = "SELECT 1";
 
@@ -87,7 +87,7 @@ namespace DataAccessTracing.Tests
                 ReaderClosed = info => readers.Add(info),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             if (!empty)
                 AddCommands(batch);
 
@@ -140,7 +140,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             AddCommands(batch);
 
             batch.ExecuteNonQuery();
@@ -187,7 +187,7 @@ namespace DataAccessTracing.Tests
                 Exception = _ => Assert.Fail("Unexpected exception notification"),
             };
             using var inner = new TestBatch { NonQueryResult = 5, ExecuteAction = () => stopwatch.Advance(duration) };
-            using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
+            using var batch = new TracingBatch(inner, handler, stopwatchFactory: stopwatches.Dequeue);
             AddCommands(batch);
 
             var result = await Execute(batch, method, TestContext.Current.CancellationToken);
@@ -242,7 +242,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var inner = new TestBatch { Exception = error, ExecuteAction = () => stopwatch.Advance(duration) };
-            using var batch = new TracingBatch(inner, handler, null, false, () => { stopwatchCount++; return stopwatch; });
+            using var batch = new TracingBatch(inner, handler, stopwatchFactory: () => { stopwatchCount++; return stopwatch; });
             if (!empty)
                 AddCommands(batch);
 
@@ -273,7 +273,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var inner = new TestBatch { Exception = executionError };
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             if (!empty)
                 AddCommands(batch);
 
@@ -317,7 +317,7 @@ namespace DataAccessTracing.Tests
                 Executed = info => completedIds.Add(info.BatchExecutionId),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             if (!empty)
                 AddCommands(batch);
 
@@ -355,11 +355,11 @@ namespace DataAccessTracing.Tests
                     BatchExecutionInfo? seen = null;
                     var handler = new BatchTraceHandler { Executing = info => seen = info };
                     using var innerConnection = new TestConnection();
-                    using var connection = new TracingConnection(innerConnection, handler, null, false);
+                    using var connection = new TracingConnection(innerConnection, handler);
                     using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
                     using var transaction = new TracingTransaction(innerTransaction, handler, connection, SystemStopwatch.Factory());
                     using var inner = new TestBatch();
-                    using var batch = new TracingBatch(inner, handler, attached ? connection : null, false);
+                    using var batch = new TracingBatch(inner, handler, attached ? connection : null);
                     if (attached)
                         batch.Transaction = transaction;
                     if (!empty)
@@ -395,7 +395,7 @@ namespace DataAccessTracing.Tests
             BatchExecutionInfo? seen = null;
             var handler = new BatchTraceHandler { Executing = info => seen = info };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             if (!empty)
                 AddCommands(batch);
 
@@ -467,7 +467,7 @@ namespace DataAccessTracing.Tests
                 ScalarResult = "result",
                 ExecuteAction = () => batchStopwatch.Advance(duration),
             };
-            using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
+            using var batch = new TracingBatch(inner, handler, stopwatchFactory: stopwatches.Dequeue);
             AddCommands(batch);
             var token = TestContext.Current.CancellationToken;
 
@@ -539,7 +539,7 @@ namespace DataAccessTracing.Tests
                 Exception = error,
                 ExecuteAction = () => batchStopwatch.Advance(duration),
             };
-            using var batch = new TracingBatch(inner, handler, null, false, stopwatches.Dequeue);
+            using var batch = new TracingBatch(inner, handler, stopwatchFactory: stopwatches.Dequeue);
             AddCommands(batch);
 
             var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(batch, method, TestContext.Current.CancellationToken));
@@ -573,7 +573,7 @@ namespace DataAccessTracing.Tests
                 CommandException = info => errors.Add(info.Exception),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             AddCommands(batch);
             var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Execute(batch, method, cancellation.Token));
             Assert.Equal(cancellation.Token, inner.CancellationToken);
@@ -596,7 +596,7 @@ namespace DataAccessTracing.Tests
                 CommandException = _ => Assert.Fail("Unexpected exception notification"),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             AddCommands(batch);
             Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.ExecuteNonQuery()));
             Assert.Equal(0, inner.ExecutionCount);
@@ -617,7 +617,7 @@ namespace DataAccessTracing.Tests
                 InvalidParameterDetected = details => invalid.Add(details),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, enabled);
+            using var batch = new TracingBatch(inner, new TracingContext(handler, enabled), null);
             AddCommands(batch);
             batch.BatchCommands[1].Parameters.Add(new TestParameter { ParameterName = "@missing", Value = 1 });
             batch.ExecuteNonQuery();
@@ -637,9 +637,9 @@ namespace DataAccessTracing.Tests
         {
             var handler = new TestTraceHandler { BeginTransaction = _ => { } };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             using var connection = new TestConnection();
-            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
             batch.Timeout = 42;
@@ -669,11 +669,11 @@ namespace DataAccessTracing.Tests
         {
             var handler = new TestTraceHandler { BeginTransaction = _ => { } };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             using var connection = new TestConnection();
             using var otherConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(connection, handler, null, false);
-            using var otherTracingConnection = new TracingConnection(otherConnection, handler, null, false);
+            using var tracingConnection = new TracingConnection(connection, handler);
+            using var otherTracingConnection = new TracingConnection(otherConnection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
@@ -708,7 +708,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler { BeginTransaction = _ => { }, ConnectionOpened = _ => throw error };
             using var inner = new TestBatch();
             int stopwatchCalls = 0;
-            using var batch = new TracingBatch(inner, handler, null, false, () =>
+            using var batch = new TracingBatch(inner, handler, stopwatchFactory: () =>
             {
                 if (stopwatchCalls++ == 0)
                     return SystemStopwatch.Factory();
@@ -716,7 +716,7 @@ namespace DataAccessTracing.Tests
             });
             using var connection = new TestConnection();
             using var otherConnection = new TestConnection(true);
-            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
@@ -761,7 +761,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var innerBatch = new TestBatch();
-            using var batch = new TracingBatch(innerBatch, handler, null, false);
+            using var batch = new TracingBatch(innerBatch, handler);
             TracingConnection wrapper;
             if (throughTransaction)
             {
@@ -788,9 +788,9 @@ namespace DataAccessTracing.Tests
             int beginCount = 0;
             var handler = new TestTraceHandler { BeginTransaction = _ => beginCount++ };
             using var connection = new TestConnection();
-            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var tracingConnection = new TracingConnection(connection, handler);
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, tracingConnection, false);
+            using var batch = new TracingBatch(inner, handler, tracingConnection);
             var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
 
             batch.Transaction = transaction;
@@ -831,9 +831,9 @@ namespace DataAccessTracing.Tests
         private static WeakReference CreateReleasedTransactionWrapper(TestTraceHandler handler)
         {
             using var connection = new TestConnection();
-            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var tracingConnection = new TracingConnection(connection, handler);
             using var innerBatch = new TestBatch();
-            using var batch = new TracingBatch(innerBatch, handler, tracingConnection, false);
+            using var batch = new TracingBatch(innerBatch, handler, tracingConnection);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             batch.Connection = tracingConnection;
             batch.Transaction = transaction;
@@ -849,9 +849,9 @@ namespace DataAccessTracing.Tests
             TransactionInfo? begun = null;
             var handler = new TestTraceHandler { BeginTransaction = info => begun = info };
             using var connection = new TestConnection();
-            using var tracingConnection = new TracingConnection(connection, handler, null, false);
+            using var tracingConnection = new TracingConnection(connection, handler);
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, tracingConnection, false);
+            using var batch = new TracingBatch(inner, handler, tracingConnection);
             batch.Connection = tracingConnection;
             using var transaction = new DetachedTestTransaction(connection);
 
@@ -876,11 +876,11 @@ namespace DataAccessTracing.Tests
                 CommandExecuted = _ => { },
             };
             using var innerConnection = new TestConnection();
-            using var connection = new TracingConnection(innerConnection, handler, null, false);
+            using var connection = new TracingConnection(innerConnection, handler);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
             using var transaction = new TracingTransaction(innerTransaction, handler, connection, SystemStopwatch.Factory());
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, connection, false);
+            using var batch = new TracingBatch(inner, handler, connection);
             batch.Transaction = transaction;
             CommandExecutionInfo? seen = null;
             handler.CommandExecuting = info => seen = info;
@@ -901,7 +901,7 @@ namespace DataAccessTracing.Tests
         {
             var handler = new TestTraceHandler();
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             using var connection = new TestConnection();
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             batch.Connection = connection;
@@ -928,7 +928,7 @@ namespace DataAccessTracing.Tests
                 DataReaderClosed = info => readerInfo = info,
             };
             using var inner = new TestBatch { NonQueryResult = 7 };
-            using var batch = new TracingBatch(inner, handler, null, false);
+            using var batch = new TracingBatch(inner, handler);
             if (readerExecution)
             {
                 using var reader = await batch.ExecuteReaderAsync(TestContext.Current.CancellationToken);
@@ -954,7 +954,7 @@ namespace DataAccessTracing.Tests
                 CommandException = _ => Assert.Fail("Unexpected execution exception notification"),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, handler, null, true);
+            using var batch = new TracingBatch(inner, new TracingContext(handler, true), null);
             AddCommands(batch);
             batch.BatchCommands[1].Parameters.Add(new TestParameter { ParameterName = "@missing", Value = 1 });
             Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.ExecuteNonQuery()));
@@ -973,7 +973,7 @@ namespace DataAccessTracing.Tests
             var unused = new List<CommandInfo>();
             var handler = new TestTraceHandler { UnusedObjectDetected = info => unused.Add(Assert.IsType<CommandInfo>(info)) };
             using var inner = new TestBatch();
-            var batch = new TracingBatch(inner, handler, null, false);
+            var batch = new TracingBatch(inner, handler);
             var command = new TestBatchCommand { CommandText = "SELECT @p" };
             if (hasParameter)
                 command.Parameters.Add(new TestParameter { ParameterName = "@p", Value = 1 });

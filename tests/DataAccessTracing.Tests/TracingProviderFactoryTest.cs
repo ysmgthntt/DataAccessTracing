@@ -11,7 +11,7 @@ namespace DataAccessTracing.Tests
         public void Constructor_ShouldThrowArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!));
-            Assert.Throws<ArgumentNullException>("traceHandler", () => new TracingProviderFactory(TestProviderFactory.Instance, null!));
+            Assert.Throws<ArgumentNullException>("traceHandler", () => new TracingProviderFactory(TestProviderFactory.Instance, (DataAccessTraceHandler)null!));
         }
 
         [Fact]
@@ -26,7 +26,7 @@ namespace DataAccessTracing.Tests
                 var connection = factory.CreateConnection();
                 var tracingConnection = Assert.IsType<TracingConnection>(connection);
                 Assert.IsType<TestConnection>(tracingConnection.InnerConnection);
-                Assert.Equal(validationEnabled, tracingConnection.GetPrivateFieldValue<bool>("_isParameterValidationEnabled"));
+                Assert.Equal(validationEnabled, tracingConnection.GetPrivateFieldValue<TracingContext>("_context")!.IsParameterValidationEnabled);
                 var info = tracingConnection.Info;
                 Assert.Equal(nameof(TracingProviderFactoryTest), info?.CreationMethod?.DeclaringType?.Name);
                 Assert.Equal(nameof(CreateConnection), info?.CreationMethod?.Name);
@@ -45,7 +45,7 @@ namespace DataAccessTracing.Tests
                 var command = factory.CreateCommand();
                 var tracingCommand = Assert.IsType<TracingCommand>(command);
                 Assert.IsType<TestCommand>(tracingCommand.GetInnerCommand());
-                Assert.Equal(validationEnabled, tracingCommand.GetPrivateFieldValue<bool>("_isParameterValidationEnabled"));
+                Assert.Equal(validationEnabled, tracingCommand.GetPrivateFieldValue<TracingContext>("_context")!.IsParameterValidationEnabled);
                 var info = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info");
                 Assert.Equal(nameof(TracingProviderFactoryTest), info?.CreationMethod?.DeclaringType?.Name);
                 Assert.Equal(nameof(CreateCommand), info?.CreationMethod?.Name);
@@ -194,7 +194,7 @@ namespace DataAccessTracing.Tests
         {
             var traceHandler = new TestTraceHandler();
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, null, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler);
             tracingCommand.CommandText = "test";
             lock (s_genericFactoryLock)
             {

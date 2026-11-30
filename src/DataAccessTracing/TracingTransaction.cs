@@ -37,14 +37,14 @@ namespace DataAccessTracing
 
         internal DbTransaction InnerTransaction => _innerTransaction;
 
-        internal static TracingTransaction Wrap(DbTransaction innerTransaction, DataAccessTraceHandler traceHandler,
-            TracingConnection? assignedConnection, bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
+        internal static TracingTransaction Wrap(DbTransaction innerTransaction, TracingContext context,
+            TracingConnection? assignedConnection, Func<IStopwatch> stopwatchFactory)
         {
             var innerConnection = innerTransaction.Connection;
             var tracingConnection = innerConnection is null ? null
                 : assignedConnection?.InnerConnection == innerConnection ? assignedConnection
-                : TracingConnection.Wrap(innerConnection, traceHandler, isParameterValidationEnabled, stopwatchFactory);
-            var tracingTransaction = new TracingTransaction(innerTransaction, traceHandler, tracingConnection, stopwatchFactory(), beginTrans: false);
+                : TracingConnection.Wrap(innerConnection, context, stopwatchFactory);
+            var tracingTransaction = new TracingTransaction(innerTransaction, context.TraceHandler, tracingConnection, stopwatchFactory(), beginTrans: false);
             //  自動生成した TracingTransaction は、元の Transaction を利用者が Dispose しても、その TracingTransaction 自体は Dispose されない。
             // そのため、実際には元の Transaction を適切に破棄していても、 Dispose 漏れと検出してしまう。
             GC.SuppressFinalize(tracingTransaction);
