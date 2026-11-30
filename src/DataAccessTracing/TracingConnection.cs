@@ -14,23 +14,23 @@ namespace DataAccessTracing
         private readonly DbConnection _innerConnection;
         private readonly DataAccessTraceHandler _traceHandler;
         private TracingProviderFactory? _factory;
-        private readonly bool _isParameterValidationEnabled;
+        private readonly TracingContext _context;
         private readonly Func<IStopwatch> _stopwatchFactory;
 
         private readonly ConnectionInfo _info;
 
         internal ConnectionInfo Info => _info;
 
-        internal TracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, TracingProviderFactory? factory, bool isParameterValidationEnabled)
-            : this(innerConnection, traceHandler, factory, isParameterValidationEnabled, SystemStopwatch.Factory)
+        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory)
+            : this(innerConnection, context, factory, SystemStopwatch.Factory)
         { }
 
-        internal TracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, TracingProviderFactory? factory, bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
+        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory, Func<IStopwatch> stopwatchFactory)
         {
             _innerConnection = innerConnection;
-            _traceHandler = traceHandler;
+            _traceHandler = context.TraceHandler;
             _factory = factory;
-            _isParameterValidationEnabled = isParameterValidationEnabled;
+            _context = context;
             _stopwatchFactory = stopwatchFactory;
             _info = new(_stopwatchFactory());
 
@@ -40,12 +40,16 @@ namespace DataAccessTracing
             innerConnection.StateChange += InnerConnection_StateChange;
         }
 
+        // for Test
+        internal TracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, Func<IStopwatch>? stopwatchFactory = null)
+            : this(innerConnection, new TracingContext(traceHandler, false), null, stopwatchFactory ?? SystemStopwatch.Factory)
+        { }
+
         internal DbConnection InnerConnection => _innerConnection;
 
-        internal static TracingConnection Wrap(DbConnection innerConnection, DataAccessTraceHandler traceHandler,
-            bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
+        internal static TracingConnection Wrap(DbConnection innerConnection, TracingContext context, Func<IStopwatch> stopwatchFactory)
         {
-            var connection = new TracingConnection(innerConnection, traceHandler, null, isParameterValidationEnabled, stopwatchFactory);
+            var connection = new TracingConnection(innerConnection, context, null, stopwatchFactory);
             // The caller owns the original connection and may dispose it without disposing this wrapper.
             GC.SuppressFinalize(connection);
             return connection;
@@ -96,7 +100,7 @@ namespace DataAccessTracing
 #endif
             if (innerFactory is null)
                 return null;
-            return new TracingProviderFactory(innerFactory, _traceHandler) { IsParameterValidationEnabled = _isParameterValidationEnabled };
+            return new TracingProviderFactory(innerFactory, _context);
         }
 
         public override void ChangeDatabase(string databaseName) => _innerConnection.ChangeDatabase(databaseName);
@@ -126,7 +130,7 @@ namespace DataAccessTracing
         protected override DbCommand CreateDbCommand()
         {
             var innerCommand = _innerConnection.CreateCommand();
-            return new TracingCommand(innerCommand, _traceHandler, this, _isParameterValidationEnabled, _stopwatchFactory);
+            return new TracingCommand(innerCommand, _context, this, _stopwatchFactory);
         }
 
         protected override object? GetService(Type service) => ((IServiceProvider)_innerConnection).GetService(service);
@@ -184,7 +188,7 @@ namespace DataAccessTracing
         protected override DbBatch CreateDbBatch()
         {
             var innerBatch = CreateInnerBatch(_innerConnection);
-            return new TracingBatch(innerBatch, _traceHandler, this, _isParameterValidationEnabled, _stopwatchFactory);
+            return new TracingBatch(innerBatch, _context, this, _stopwatchFactory);
         }
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(CreateDbBatch))]

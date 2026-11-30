@@ -20,7 +20,7 @@ namespace DataAccessTracing.Tests
         {
             // for CallerMethod
             Func<DbConnection, DataAccessTraceHandler, TracingProviderFactory?, TracingConnection> CreateTracingConnection = (innerConnection, traceHandler, factory)
-               => new(innerConnection, traceHandler, factory, false);
+               => new(innerConnection, new TracingContext(traceHandler, false), factory);
 
             int openCount = 0;
             var traceHandler = new TestTraceHandler
@@ -80,7 +80,7 @@ namespace DataAccessTracing.Tests
             };
 
             using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -137,7 +137,7 @@ namespace DataAccessTracing.Tests
             };
 
             using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -185,7 +185,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
             Assert.Equal(0, beginTransCount);
@@ -226,7 +226,7 @@ namespace DataAccessTracing.Tests
                 },
             };
             await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            await using var tracingConnection = new TracingConnection(c, traceHandler);
             tracingConnection.ConnectionString = "test";
             await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
             Assert.Equal(0, beginTransCount);
@@ -255,7 +255,7 @@ namespace DataAccessTracing.Tests
         {
             var traceHandler = new TestTraceHandler();
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var command = tracingConnection.CreateCommand();
             var tracingCommand = Assert.IsType<TracingCommand>(command);
             var innerCommand = tracingCommand.GetInnerCommand();
@@ -281,7 +281,7 @@ namespace DataAccessTracing.Tests
                 InvalidParameterDetected = details => invalid.Add(details),
             };
             using var innerConnection = new TestConnection();
-            using var connection = new TracingConnection(innerConnection, handler, null, validationEnabled);
+            using var connection = new TracingConnection(innerConnection, new TracingContext(handler, validationEnabled), null);
 
             Assert.True(connection.CanCreateBatch);
             using var batch = Assert.IsType<TracingBatch>(connection.CreateBatch());
@@ -311,7 +311,7 @@ namespace DataAccessTracing.Tests
         public void NpgsqlConnectionCreatesBatch()
         {
             using var inner = new Npgsql.NpgsqlConnection("Host=localhost;Database=test");
-            using var connection = new TracingConnection(inner, new TestTraceHandler(), null, false);
+            using var connection = new TracingConnection(inner, new TestTraceHandler());
             Assert.True(connection.CanCreateBatch);
             using var batch = Assert.IsType<TracingBatch>(connection.CreateBatch());
             Assert.Same(connection, batch.Connection);
@@ -351,7 +351,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var innerConnection = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
+            var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -403,7 +403,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var innerConnection = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false, () => stopwatch);
+            var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
             tracingConnection.ConnectionString = "test";
             Assert.Equal(0, openCount);
             Assert.Equal(0, closeCount);
@@ -447,7 +447,7 @@ namespace DataAccessTracing.Tests
                 };
 #pragma warning disable CA2000
                 var innerConnection = new TestConnection();
-                var tracingConnection = new TracingConnection(innerConnection, traceHandler, null, false);
+                var tracingConnection = new TracingConnection(innerConnection, traceHandler);
 #pragma warning restore CA2000
                 id = tracingConnection.Info.Id;
                 tracingConnection.ConnectionString = "test";

@@ -115,14 +115,13 @@ namespace DataAccessTracing.Diagnostics
 
         private IDataParameterCollection? _parameterCollection;
 
-        private readonly DataAccessTraceHandler _traceHandler;
-        private readonly bool _isParameterValidationEnabled;
+        private readonly TracingContext _context;
 
         private readonly IStopwatch _sw;
 
         internal CommandExecutionInfo(CommandInfo info, ConnectionInfo? connectionInfo, TransactionInfo? transactionInfo,
             string commandText, CommandType commandType, IDataParameterCollection parameterCollection, string executionMethodName, MethodBase? callerMethod,
-            DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, IStopwatch stopwatch, Guid? batchExecutionId = null)
+            TracingContext context, IStopwatch stopwatch, Guid? batchExecutionId = null)
         {
             ExecutionId = Guid.NewGuid();
             BatchExecutionId = batchExecutionId;
@@ -136,8 +135,7 @@ namespace DataAccessTracing.Diagnostics
             CommandType = commandType;
             _parameterCollection = parameterCollection;
 
-            _traceHandler = traceHandler;
-            _isParameterValidationEnabled = isParameterValidationEnabled;
+            _context = context;
             _sw = stopwatch;
         }
 
@@ -184,7 +182,7 @@ namespace DataAccessTracing.Diagnostics
 
         internal void Begin()
         {
-            if (_isParameterValidationEnabled)
+            if (_context.IsParameterValidationEnabled)
                 ValidateParameters();
 
             _sw.Start();
@@ -205,12 +203,12 @@ namespace DataAccessTracing.Diagnostics
             {
                 var duplicatedParams = duplicates.SelectMany(g => g);
                 var details = new InvalidParameterDetails(this, duplicatedParams.ToArray(), InvalidParameterReason.DuplicateParameterName);
-                _traceHandler.OnInvalidParameterDetected(details);
+                _context.TraceHandler.OnInvalidParameterDetected(details);
             }
             else if (_missingParametersInCommandText is not null)
             {
                 var details = new InvalidParameterDetails(this, _missingParametersInCommandText.ToArray(), InvalidParameterReason.MissingInCommandText);
-                _traceHandler.OnInvalidParameterDetected(details);
+                _context.TraceHandler.OnInvalidParameterDetected(details);
             }
         }
 
@@ -255,24 +253,7 @@ namespace DataAccessTracing.Diagnostics
                 {
                     if (!found[match])
                     {
-                        values[match] = parameter switch
-                        {
-                            { Value: null or DBNull } => "NULL",
-                            {
-                                DbType:
-                                    DbType.String or
-                                    DbType.StringFixedLength or
-                                    DbType.AnsiString or
-                                    DbType.AnsiStringFixedLength or
-                                    DbType.Date or
-                                    DbType.Time or
-                                    DbType.DateTime or
-                                    DbType.DateTime2 or
-                                    DbType.DateTimeOffset
-                            } p => $"'{p.Value}'",
-                            { Value: Enum v } => $"{Convert.ToInt32(v, null)}/*{v}*/",
-                            var p => p.Value.ToString(),
-                        };
+                        values[match] = FormatParameterValue(parameter);
                     }
                     sb.Append(values[match]);
                 }
@@ -284,7 +265,7 @@ namespace DataAccessTracing.Diagnostics
                 position += parameter.ParameterName.Length;
             }
 
-            if (_isParameterValidationEnabled)
+            if (_context.IsParameterValidationEnabled)
             {
                 for (int i = 0; i < sortedParameters.Length; i++)
                 {
@@ -293,8 +274,54 @@ namespace DataAccessTracing.Diagnostics
                 }
             }
 
-            return sb.ToString();
+            var sql = sb.ToString();
+            return sql;
         }
+
+        private string ExpandPositionalCommandText(List<ParameterInfo> parameters)
+        {
+            var sb = new StringBuilder(CommandText.Length);
+            int parameterIndex = 0;
+            foreach (char character in CommandText)
+            {
+                if (character != '?' || parameterIndex >= parameters.Count)
+                {
+                    sb.Append(character);
+                    continue;
+                }
+
+                var parameter = parameters[parameterIndex++];
+                if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
+                    sb.Append(FormatParameterValue(parameter));
+                else
+                    sb.Append(character);
+            }
+
+            if (_context.IsParameterValidationEnabled && parameterIndex < parameters.Count)
+                _missingParametersInCommandText = parameters.GetRange(parameterIndex, parameters.Count - parameterIndex);
+
+            var sql = sb.ToString();
+            return sql;
+        }
+
+        private static string? FormatParameterValue(ParameterInfo parameter) => parameter switch
+        {
+            { Value: null or DBNull } => "NULL",
+            {
+                DbType:
+                    DbType.String or
+                    DbType.StringFixedLength or
+                    DbType.AnsiString or
+                    DbType.AnsiStringFixedLength or
+                    DbType.Date or
+                    DbType.Time or
+                    DbType.DateTime or
+                    DbType.DateTime2 or
+                    DbType.DateTimeOffset
+            } p => $"'{p.Value}'",
+            { Value: Enum v } => $"{Convert.ToInt32(v, null)}/*{v}*/",
+            var p => p.Value.ToString(),
+        };
 
         [SuppressMessage("Style", "IDE0028"), SuppressMessage("Style", "IDE0306")]
         private string GetStoredProcCommandText()

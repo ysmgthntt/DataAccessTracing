@@ -17,9 +17,9 @@ namespace DataAccessTracing.Tests
                 CommandExecuted = (_) => { },
             };
             using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, null, false);
+            using var tracingConnection = new TracingConnection(c, traceHandler);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, traceHandler, null, false);
+            using var tracingCommand = new TracingCommand(cmd, traceHandler);
             using var da = new TestDataAdapter();
             using var tracingDataAdapter = new TracingDataAdapter(da, traceHandler);
             using var cb = new TestCommandBuilder();

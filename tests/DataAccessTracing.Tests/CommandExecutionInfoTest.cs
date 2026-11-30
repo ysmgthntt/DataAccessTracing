@@ -10,9 +10,9 @@ namespace DataAccessTracing.Tests
         private sealed class EmptyTraceHandler : DataAccessTraceHandler { }
 
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
-            string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled)
+            string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named)
             => new(new CommandInfo(), null, null, commandText, commandType, parameters, executionMethodName, null,
-                traceHandler, isParameterValidationEnabled, SystemStopwatch.Factory());
+                new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode), SystemStopwatch.Factory());
 
         [Fact]
         public void GetParameterExpandedCommandText()
@@ -71,8 +71,8 @@ namespace DataAccessTracing.Tests
 
                 var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
                 Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
-                Assert.Single(ex.InvalidParameters);
-                Assert.Equal("@p", ex.InvalidParameters[0].ParameterName);
+                var invalidParameter = Assert.Single(ex.InvalidParameters);
+                Assert.Equal("@p", invalidParameter.ParameterName);
                 Assert.Equal("SELECT '@p'", info.GetParameterExpandedCommandText());
             }
         }
@@ -94,8 +94,8 @@ namespace DataAccessTracing.Tests
                 nameof(ParameterValidationMatchesOutputNamesWithoutExpandingThem), new DefaultDataAccessTraceHandler(), true);
             var ex = Assert.Throws<InvalidParameterException>(() => missing.Begin());
             Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
-            Assert.Single(ex.InvalidParameters);
-            Assert.Equal("@long", ex.InvalidParameters[0].ParameterName);
+            var invalidParameter = Assert.Single(ex.InvalidParameters);
+            Assert.Equal("@long", invalidParameter.ParameterName);
         }
 
         [Fact]
@@ -115,8 +115,8 @@ namespace DataAccessTracing.Tests
                 nameof(LongerOutputNameTakesPrecedenceOverShorterInputName), new DefaultDataAccessTraceHandler(), true);
             var ex = Assert.Throws<InvalidParameterException>(() => missing.Begin());
             Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
-            Assert.Single(ex.InvalidParameters);
-            Assert.Equal("@P", ex.InvalidParameters[0].ParameterName);
+            var invalidParameter = Assert.Single(ex.InvalidParameters);
+            Assert.Equal("@P", invalidParameter.ParameterName);
         }
 
         [Fact]
@@ -160,8 +160,8 @@ namespace DataAccessTracing.Tests
                     var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
                     Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
                     Assert.Same(info, ex.ExecutionInfo);
-                    Assert.Single(ex.InvalidParameters);
-                    Assert.Equal(name, ex.InvalidParameters[0].ParameterName);
+                    var invalidParameter = Assert.Single(ex.InvalidParameters);
+                    Assert.Equal(name, invalidParameter.ParameterName);
                     Assert.Equal("SELECT ?, 42", info.GetParameterExpandedCommandText());
                 }
             }
@@ -179,11 +179,11 @@ namespace DataAccessTracing.Tests
             info.Begin();
 
             Assert.Equal("", info.GetParameterExpandedCommandText());
-            Assert.Single(notifications);
-            Assert.Equal(InvalidParameterReason.MissingInCommandText, notifications[0].Reason);
-            Assert.Same(info, notifications[0].ExecutionInfo);
-            Assert.Single(notifications[0].InvalidParameters);
-            Assert.Equal("", notifications[0].InvalidParameters[0].ParameterName);
+            var notification = Assert.Single(notifications);
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, notification.Reason);
+            Assert.Same(info, notification.ExecutionInfo);
+            var invalidParameter = Assert.Single(notification.InvalidParameters);
+            Assert.Equal("", invalidParameter.ParameterName);
         }
 
         [Fact]

@@ -15,14 +15,21 @@ namespace DataAccessTracing
 
         private protected DataAccessTraceHandler TraceHandler { get; }
 
+        internal TracingContextStore ContextStore { get; }
+
         /// <summary>
         /// Gets or sets a value indicating whether parameter validation is enabled.
         /// </summary>
         /// <remarks>
         /// The initial value is determined by
         /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/>.
+        /// The value is captured when a connection, command, or batch is created.
         /// </remarks>
-        public bool IsParameterValidationEnabled { get; set; } = DataAccessTrace.IsParameterValidationEnabledDefault;
+        public bool IsParameterValidationEnabled
+        {
+            get => ContextStore.IsParameterValidationEnabled;
+            set => ContextStore.IsParameterValidationEnabled = value;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TracingProviderFactory"/> class.
@@ -52,6 +59,7 @@ namespace DataAccessTracing
                 throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
             _innerFactory = innerFactory;
             TraceHandler = traceHandler;
+            ContextStore = new TracingContextStore(traceHandler);
         }
 
         private protected TracingProviderFactory()
@@ -60,6 +68,14 @@ namespace DataAccessTracing
             var fi = t.GetField("Instance", BindingFlags.Public | BindingFlags.Static)!;
             _innerFactory = (DbProviderFactory)fi.GetValue(null)!;
             TraceHandler = DataAccessTrace.DefaultTraceHandler;
+            ContextStore = new TracingContextStore(TraceHandler);
+        }
+
+        internal TracingProviderFactory(DbProviderFactory innerFactory, TracingContext context)
+        {
+            _innerFactory = innerFactory;
+            TraceHandler = context.TraceHandler;
+            ContextStore = new TracingContextStore(context);
         }
 
         private protected virtual Type GetInnerFactoryType() => throw new NotImplementedException();
@@ -76,7 +92,7 @@ namespace DataAccessTracing
         public override DbCommand? CreateCommand()
         {
             var innerCommand = _innerFactory.CreateCommand();
-            return innerCommand is null ? null : new TracingCommand(innerCommand, TraceHandler, null, IsParameterValidationEnabled);
+            return innerCommand is null ? null : new TracingCommand(innerCommand, ContextStore.Current, null);
         }
 
         private bool? _noDeriveParametersMethod;
@@ -103,7 +119,7 @@ namespace DataAccessTracing
         public override DbConnection? CreateConnection()
         {
             var innerConnection = _innerFactory.CreateConnection();
-            return innerConnection is null ? null : new TracingConnection(innerConnection, TraceHandler, this, IsParameterValidationEnabled);
+            return innerConnection is null ? null : new TracingConnection(innerConnection, ContextStore.Current, this);
         }
 
         /// <inheritdoc />
@@ -137,7 +153,7 @@ namespace DataAccessTracing
         public override DbBatch CreateBatch()
         {
             var innerBatch = _innerFactory.CreateBatch();
-            return new TracingBatch(innerBatch, TraceHandler, null, IsParameterValidationEnabled);
+            return new TracingBatch(innerBatch, ContextStore.Current, null);
         }
 
         /// <inheritdoc />

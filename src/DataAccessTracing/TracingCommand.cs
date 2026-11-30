@@ -14,23 +14,28 @@ namespace DataAccessTracing
         private readonly DataAccessTraceHandler _traceHandler;
         private TracingConnection? _connection;
         private TracingTransaction? _transaction;
-        private readonly bool _isParameterValidationEnabled;
+        private readonly TracingContext _context;
         private readonly Func<IStopwatch> _stopwatchFactory;
         private readonly CommandInfo _info;
 
-        internal TracingCommand(DbCommand innerCommand, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled)
-            : this(innerCommand, traceHandler, connection, isParameterValidationEnabled, SystemStopwatch.Factory)
+        internal TracingCommand(DbCommand innerCommand, TracingContext context, TracingConnection? connection)
+            : this(innerCommand, context, connection, SystemStopwatch.Factory)
         { }
 
-        internal TracingCommand(DbCommand innerCommand, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
+        internal TracingCommand(DbCommand innerCommand, TracingContext context, TracingConnection? connection, Func<IStopwatch> stopwatchFactory)
         {
             _innerCommand = innerCommand;
-            _traceHandler = traceHandler;
+            _traceHandler = context.TraceHandler;
             _connection = connection;
-            _isParameterValidationEnabled = isParameterValidationEnabled;
+            _context = context;
             _stopwatchFactory = stopwatchFactory;
             _info = new();
         }
+
+        // for Test
+        internal TracingCommand(DbCommand innerCommand, DataAccessTraceHandler traceHandler, TracingConnection? connection = null, Func<IStopwatch>? stopwatchFactory = null)
+            : this(innerCommand, new TracingContext(traceHandler, false), connection, stopwatchFactory ?? SystemStopwatch.Factory)
+        { }
 
         //
 
@@ -81,7 +86,7 @@ namespace DataAccessTracing
                 var tracingConnection = value switch
                 {
                     TracingConnection connection => connection,
-                    DbConnection connection => TracingConnection.Wrap(connection, _traceHandler, _isParameterValidationEnabled, _stopwatchFactory),
+                    DbConnection connection => TracingConnection.Wrap(connection, _context, _stopwatchFactory),
                     null => null,
                 };
                 _innerCommand.Connection = tracingConnection?.InnerConnection;
@@ -99,7 +104,7 @@ namespace DataAccessTracing
                 var tracingTransaction = value switch
                 {
                     TracingTransaction transaction => transaction,
-                    DbTransaction transaction => TracingTransaction.Wrap(transaction, _traceHandler, _connection, _isParameterValidationEnabled, _stopwatchFactory),
+                    DbTransaction transaction => TracingTransaction.Wrap(transaction, _context, _connection, _stopwatchFactory),
                     null => null,
                 };
                 _innerCommand.Transaction = tracingTransaction?.InnerTransaction;
@@ -299,7 +304,7 @@ namespace DataAccessTracing
             Used();
             var callerMethod = DataAccessTrace.GetCallerMethod(3);
             info = new CommandExecutionInfo(_info, _connection?.Info, _transaction?.Info, _innerCommand.CommandText, _innerCommand.CommandType, _innerCommand.Parameters
-                , methodName, callerMethod, _traceHandler, _isParameterValidationEnabled, _stopwatchFactory());
+                , methodName, callerMethod, _context, _stopwatchFactory());
             var disposer = info.GetDisposer();
             try
             {

@@ -16,6 +16,7 @@ namespace DataAccessTracing
         private readonly DbDataSource _innerDataSource;
         private readonly DataAccessTraceHandler _traceHandler;
         private readonly TracingProviderFactory? _factory;
+        private readonly TracingContextStore _contextStore;
         private readonly DataSourceInfo _info = new();
 
         /// <summary>
@@ -24,15 +25,17 @@ namespace DataAccessTracing
         /// <remarks>
         /// The initial value is determined by
         /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/>.
+        /// The value is captured when a connection, command, or batch is created.
+        /// A data source created by a tracing factory uses the factory's setting.
         /// </remarks>
         public bool IsParameterValidationEnabled
         {
-            get => _factory?.IsParameterValidationEnabled ?? field;
+            get => _contextStore.IsParameterValidationEnabled;
             set
             {
                 if (_factory is not null)
                     throw new InvalidOperationException("Cannot set IsParameterValidationEnabled when using a TracingProviderFactory.");
-                field = value;
+                _contextStore.IsParameterValidationEnabled = value;
             }
         }
 
@@ -61,7 +64,7 @@ namespace DataAccessTracing
             ArgumentNullException.ThrowIfNull(traceHandler);
             _innerDataSource = innerDataSource;
             _traceHandler = traceHandler;
-            IsParameterValidationEnabled = DataAccessTrace.IsParameterValidationEnabledDefault;
+            _contextStore = new TracingContextStore(traceHandler);
         }
 
         internal TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler traceHandler, TracingProviderFactory factory)
@@ -69,6 +72,7 @@ namespace DataAccessTracing
             _innerDataSource = innerDataSource;
             _traceHandler = traceHandler;
             _factory = factory;
+            _contextStore = factory.ContextStore;
         }
 
         /// <inheritdoc />
@@ -78,35 +82,35 @@ namespace DataAccessTracing
         protected override DbConnection CreateDbConnection()
         {
             var innerConnection = CreateInnerConnection(_innerDataSource);
-            return new TracingConnection(innerConnection, _traceHandler, _factory, IsParameterValidationEnabled);
+            return new TracingConnection(innerConnection, _contextStore.Current, _factory);
         }
 
         /// <inheritdoc />
         protected override DbConnection OpenDbConnection()
         {
             var innerConnection = OpenInnerConnection(_innerDataSource);
-            return new TracingConnection(innerConnection, _traceHandler, _factory, IsParameterValidationEnabled);
+            return new TracingConnection(innerConnection, _contextStore.Current, _factory);
         }
 
         /// <inheritdoc />
         protected override async ValueTask<DbConnection> OpenDbConnectionAsync(CancellationToken cancellationToken)
         {
             var innerConnection = await OpenInnerConnectionAsync(_innerDataSource, cancellationToken).ConfigureAwait(false);
-            return new TracingConnection(innerConnection, _traceHandler, _factory, IsParameterValidationEnabled);
+            return new TracingConnection(innerConnection, _contextStore.Current, _factory);
         }
 
         /// <inheritdoc />
         protected override DbCommand CreateDbCommand(string? commandText)
         {
             var innerCommand = CreateInnerCommand(_innerDataSource, commandText);
-            return new TracingCommand(innerCommand, _traceHandler, null, IsParameterValidationEnabled);
+            return new TracingCommand(innerCommand, _contextStore.Current, null);
         }
 
         /// <inheritdoc />
         protected override DbBatch CreateDbBatch()
         {
             var innerBatch = CreateInnerBatch(_innerDataSource);
-            return new TracingBatch(innerBatch, _traceHandler, null, IsParameterValidationEnabled);
+            return new TracingBatch(innerBatch, _contextStore.Current, null);
         }
 
         /// <inheritdoc />

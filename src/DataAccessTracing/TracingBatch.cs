@@ -13,23 +13,28 @@ namespace DataAccessTracing
         private readonly DataAccessTraceHandler _traceHandler;
         private TracingConnection? _connection;
         private TracingTransaction? _transaction;
-        private readonly bool _isParameterValidationEnabled;
+        private readonly TracingContext _context;
         private readonly Func<IStopwatch> _stopwatchFactory;
         private readonly CommandInfo _info;
 
-        internal TracingBatch(DbBatch innerBatch, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled)
-            : this(innerBatch, traceHandler, connection, isParameterValidationEnabled, SystemStopwatch.Factory)
+        internal TracingBatch(DbBatch innerBatch, TracingContext context, TracingConnection? connection)
+            : this(innerBatch, context, connection, SystemStopwatch.Factory)
         { }
 
-        internal TracingBatch(DbBatch innerBatch, DataAccessTraceHandler traceHandler, TracingConnection? connection, bool isParameterValidationEnabled, Func<IStopwatch> stopwatchFactory)
+        internal TracingBatch(DbBatch innerBatch, TracingContext context, TracingConnection? connection, Func<IStopwatch> stopwatchFactory)
         {
             _innerBatch = innerBatch;
-            _traceHandler = traceHandler;
+            _traceHandler = context.TraceHandler;
             _connection = connection;
-            _isParameterValidationEnabled = isParameterValidationEnabled;
+            _context = context;
             _stopwatchFactory = stopwatchFactory;
             _info = new(isBatch: true);
         }
+
+        // for Test
+        internal TracingBatch(DbBatch innerBatch, DataAccessTraceHandler traceHandler, TracingConnection? connection = null, Func<IStopwatch>? stopwatchFactory = null)
+            : this(innerBatch, new TracingContext(traceHandler, false), connection, stopwatchFactory ?? SystemStopwatch.Factory)
+        { }
 
         public override int Timeout
         {
@@ -47,7 +52,7 @@ namespace DataAccessTracing
                 var tracingConnection = value switch
                 {
                     TracingConnection connection => connection,
-                    DbConnection connection => TracingConnection.Wrap(connection, _traceHandler, _isParameterValidationEnabled, _stopwatchFactory),
+                    DbConnection connection => TracingConnection.Wrap(connection, _context, _stopwatchFactory),
                     null => null,
                 };
                 _innerBatch.Connection = tracingConnection?.InnerConnection;
@@ -63,7 +68,7 @@ namespace DataAccessTracing
                 var tracingTransaction = value switch
                 {
                     TracingTransaction transaction => transaction,
-                    DbTransaction transaction => TracingTransaction.Wrap(transaction, _traceHandler, _connection, _isParameterValidationEnabled, _stopwatchFactory),
+                    DbTransaction transaction => TracingTransaction.Wrap(transaction, _context, _connection, _stopwatchFactory),
                     null => null,
                 };
                 _innerBatch.Transaction = tracingTransaction?.InnerTransaction;
@@ -251,14 +256,14 @@ namespace DataAccessTracing
             {
                 var command = commands[i];
                 commandExecutions[i] = new CommandExecutionInfo(_info, connectionInfo, transactionInfo, command.CommandText, command.CommandType, command.Parameters,
-                    methodName, callerMethod, _traceHandler, _isParameterValidationEnabled, stopwatch, batchExecutionId);
+                    methodName, callerMethod, _context, stopwatch, batchExecutionId);
             }
             info = new BatchExecutionInfo(batchExecutionId, _info, connectionInfo, transactionInfo, methodName, callerMethod, commandExecutions, stopwatch);
             var disposer = info.GetDisposer();
             try
             {
                 _traceHandler.OnBatchExecuting(info);
-                info.Begin(_isParameterValidationEnabled);
+                info.Begin(_context.IsParameterValidationEnabled);
             }
             catch
             {
