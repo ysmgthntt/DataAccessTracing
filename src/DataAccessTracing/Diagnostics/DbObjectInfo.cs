@@ -26,11 +26,11 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public MethodBase? CreationMethod { get; }
 
-        internal DbObjectInfo(DbObjectKind kind)
+        internal DbObjectInfo(DbObjectKind kind, TracingContext context)
         {
             Id = Guid.NewGuid();
             Kind = kind;
-            CreationMethod = DataAccessTrace.GetCallerMethod(5);
+            CreationMethod = DataAccessTrace.GetCallerMethod(5, context);
         }
 
         private bool _used;

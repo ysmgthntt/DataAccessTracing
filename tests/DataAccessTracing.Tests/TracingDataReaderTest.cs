@@ -192,9 +192,10 @@ namespace DataAccessTracing.Tests
             var values = new List<int>();
             var closed = new List<DataReaderInfo>();
             var handler = new TestTraceHandler { DataReaderClosed = info => closed.Add(info) };
+            var context = new TracingContext(handler, false);
             var executionId = Guid.NewGuid();
 
-            using (var reader = new TracingDataReader(table.CreateDataReader(), handler, executionId, null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+            using (var reader = new TracingDataReader(table.CreateDataReader(), context, executionId, null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
             {
                 foreach (IDataRecord row in reader)
                     values.Add(row.GetInt32(0));
@@ -222,9 +223,10 @@ namespace DataAccessTracing.Tests
                     DataReaderClosed = _ => { },
                     UnusedObjectDetected = info => unused.Add(info),
                 };
+                var context = new TracingContext(handler, false);
                 int rowsRead = 0;
 
-                using (var reader = new TracingDataReader(table.CreateDataReader(), handler, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+                using (var reader = new TracingDataReader(table.CreateDataReader(), context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
                 {
                     foreach (IDataRecord row in reader)
                         rowsRead++;
@@ -261,11 +263,12 @@ namespace DataAccessTracing.Tests
                         DataReaderClosed = info => closed.Add(info),
                         UnusedObjectDetected = info => unused.Add(info),
                     };
+                    var context = new TracingContext(handler, false);
                     using var innerReader = new TestDataReader(table.CreateDataReader(), connection, behavior);
                     bool closesOnCompletion = (behavior & CommandBehavior.CloseConnection) != 0 && !earlyExit;
                     int rowsRead = 0;
 
-                    using (var reader = new TracingDataReader(innerReader, handler, Guid.NewGuid(), null, SystemStopwatch.Factory(), behavior, null))
+                    using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), behavior, null))
                     {
                         foreach (IDataRecord row in reader)
                         {

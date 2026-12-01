@@ -14,16 +14,21 @@ namespace DataAccessTracing
         private readonly DataAccessTraceHandler _traceHandler;
         private readonly DataAdapterInfo _info;
 
-        internal TracingDataAdapter(DbDataAdapter innerAdapter, DataAccessTraceHandler traceHandler)
+        internal TracingDataAdapter(DbDataAdapter innerAdapter, TracingContext context)
         {
             _innerAdapter = innerAdapter;
-            _traceHandler = traceHandler;
-            _info = new();
+            _traceHandler = context.TraceHandler;
+            _info = new(context);
 
             // ????
             // https://github.com/dotnet/runtime/blob/main/src/libraries/System.Data.Common/src/System/Data/Common/DataAdapter.cs#L43
             GC.ReRegisterForFinalize(this);
         }
+
+        // for Test
+        internal TracingDataAdapter(DbDataAdapter innerAdapter, DataAccessTraceHandler traceHandler)
+            : this(innerAdapter, new TracingContext(traceHandler, false))
+        { }
 
         public override bool ReturnProviderSpecificTypes
         {

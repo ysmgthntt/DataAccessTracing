@@ -11,8 +11,10 @@ namespace DataAccessTracing.Tests
 
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode)
-            => new(new CommandInfo(), null, null, commandText, commandType, parameters, executionMethodName, null,
-                new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode), SystemStopwatch.Factory());
+        {
+            var context = new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode);
+            return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, null, context, SystemStopwatch.Factory());
+        }
 
         [Fact]
         public void PositionalExpansionUsesParameterOrder()
@@ -59,7 +61,7 @@ namespace DataAccessTracing.Tests
                 second.Value = 20;
                 command.Parameters.Add(second);
                 var context = new TracingContext(new DefaultDataAccessTraceHandler(), true, ParameterBindingMode.Positional);
-                var info = new CommandExecutionInfo(new CommandInfo(), null, null, command.CommandText, command.CommandType, command.Parameters,
+                var info = new CommandExecutionInfo(new CommandInfo(context), null, null, command.CommandText, command.CommandType, command.Parameters,
                     nameof(PositionalExpansionSupportsOdbcAndOleDbParameters), null, context, SystemStopwatch.Factory());
                 info.Begin();
                 Assert.Equal("SELECT 10, 20", info.GetParameterExpandedCommandText());

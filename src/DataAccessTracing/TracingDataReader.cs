@@ -17,11 +17,11 @@ namespace DataAccessTracing
         private readonly CommandBehavior _behavior;
         private readonly TracingConnection? _connection;
 
-        internal TracingDataReader(DbDataReader innerReader, DataAccessTraceHandler traceHandler, Guid executionId, Guid? batchExecutionId, IStopwatch stopwatch, CommandBehavior behavior, TracingConnection? connection)
+        internal TracingDataReader(DbDataReader innerReader, TracingContext context, Guid executionId, Guid? batchExecutionId, IStopwatch stopwatch, CommandBehavior behavior, TracingConnection? connection)
         {
             _innerReader = innerReader;
-            _traceHandler = traceHandler;
-            _info = new DataReaderInfo(executionId, batchExecutionId, stopwatch);
+            _traceHandler = context.TraceHandler;
+            _info = new DataReaderInfo(context, executionId, batchExecutionId, stopwatch);
             // dispose check
             _behavior = behavior;
             _connection = connection;

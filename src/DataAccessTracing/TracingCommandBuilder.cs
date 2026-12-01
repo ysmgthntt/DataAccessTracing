@@ -14,12 +14,17 @@ namespace DataAccessTracing
         private readonly DataAccessTraceHandler _traceHandler;
         private readonly CommandBuilderInfo _info;
 
-        internal TracingCommandBuilder(DbCommandBuilder innerBuilder, DataAccessTraceHandler traceHandler)
+        internal TracingCommandBuilder(DbCommandBuilder innerBuilder, TracingContext context)
         {
             _innerBuilder = innerBuilder;
-            _traceHandler = traceHandler;
-            _info = new();
+            _traceHandler = context.TraceHandler;
+            _info = new(context);
         }
+
+        // for Test
+        internal TracingCommandBuilder(DbCommandBuilder innerBuilder, DataAccessTraceHandler traceHandler)
+            : this(innerBuilder, new TracingContext(traceHandler, false))
+        { }
 
         private Action<DbParameter, DataRow, StatementType, bool>? _applyParameterInfo;
 
@@ -206,7 +211,7 @@ namespace DataAccessTracing
     {
         // public for Activator
 #pragma warning disable IDE0290
-        public TracingCommandBuilder(DbCommandBuilder innerBuilder, DataAccessTraceHandler traceHandler) : base(innerBuilder, traceHandler)
+        public TracingCommandBuilder(DbCommandBuilder innerBuilder, TracingContext context) : base(innerBuilder, context)
         {
         }
 #pragma warning restore IDE0290

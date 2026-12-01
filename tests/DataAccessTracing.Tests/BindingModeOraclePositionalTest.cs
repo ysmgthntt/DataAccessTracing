@@ -10,8 +10,10 @@ namespace DataAccessTracing.Tests
     public class BindingModeOraclePositionalTest
     {
         private static CommandExecutionInfo CreateInfo(string text, TestParameterCollection parameters, bool validation = true, CommandType type = CommandType.Text)
-            => new(new CommandInfo(), null, null, text, type, parameters, nameof(BindingModeOraclePositionalTest), null,
-                new TracingContext(new DefaultDataAccessTraceHandler(), validation, ParameterBindingMode.OraclePositional), SystemStopwatch.Factory());
+        {
+            var context = new TracingContext(new DefaultDataAccessTraceHandler(), validation, ParameterBindingMode.OraclePositional);
+            return new(new CommandInfo(context), null, null, text, type, parameters, nameof(BindingModeOraclePositionalTest), null, context, SystemStopwatch.Factory());
+        }
 
         private static TestParameter Parameter(string name, object? value, ParameterDirection direction = ParameterDirection.Input)
             => new() { ParameterName = name, Value = value, DbType = DbType.Int32, Direction = direction };
@@ -141,17 +143,15 @@ namespace DataAccessTracing.Tests
         {
             var texts = new List<string>();
             var handler = new TestTraceHandler { CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()), CommandExecuted = _ => { }, ConnectionOpened = _ => { }, ConnectionClosed = _ => { } };
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
-            Assert.Equal(ParameterBindingMode.Named, factory.ParameterBindingMode);
-            Assert.Throws<ArgumentOutOfRangeException>(() => factory.ParameterBindingMode = (ParameterBindingMode)999);
-            factory.ParameterBindingMode = ParameterBindingMode.OraclePositional;
-            factory.IsParameterValidationEnabled = true;
+            var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.OraclePositional, IsParameterValidationEnabled = true };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler, options);
             using var connection = factory.CreateConnection()!;
             connection.ConnectionString = "test";
             connection.Open();
             using var direct = factory.CreateCommand()!;
             direct.Connection = connection;
-            factory.ParameterBindingMode = ParameterBindingMode.Named;
+            options.ParameterBindingMode = ParameterBindingMode.Named;
+            factory.IsParameterValidationEnabled = false;
             using var child = connection.CreateCommand();
             foreach (var command in new[] { direct, child })
             {
@@ -162,7 +162,9 @@ namespace DataAccessTracing.Tests
             }
             Assert.Equal(new[] { "SELECT 11, 22", "SELECT 11, 22" }, texts);
             using var later = factory.CreateCommand()!;
-            Assert.Equal(ParameterBindingMode.Named, later.GetPrivateFieldValue<TracingContext>("_context")!.ParameterBindingMode);
+            var laterContext = later.GetPrivateFieldValue<TracingContext>("_context")!;
+            Assert.Equal(ParameterBindingMode.OraclePositional, laterContext.ParameterBindingMode);
+            Assert.False(laterContext.IsParameterValidationEnabled);
         }
 
 #if NET
@@ -174,19 +176,15 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DataSourcesAndBatchesUseCurrentModeAtCreation()
+        public void DataSourcesAndBatchesUseConfiguredMode()
         {
             var handler = new TestTraceHandler();
-            var factory = new TracingProviderFactory(new DataSourceFactory(), handler);
+            var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.OraclePositional };
+            var factory = new TracingProviderFactory(new DataSourceFactory(), handler, options);
             using var source = Assert.IsType<TracingDataSource>(factory.CreateDataSource("test"));
             using var inner = new TestDataSource();
-            using var direct = new TracingDataSource(inner, handler);
-            Assert.Equal(ParameterBindingMode.Named, source.ParameterBindingMode);
-            Assert.Throws<InvalidOperationException>(() => source.ParameterBindingMode = ParameterBindingMode.OraclePositional);
-            Assert.Throws<ArgumentOutOfRangeException>(() => direct.ParameterBindingMode = (ParameterBindingMode)999);
-            factory.ParameterBindingMode = ParameterBindingMode.OraclePositional;
-            direct.ParameterBindingMode = ParameterBindingMode.OraclePositional;
-            Assert.Equal(ParameterBindingMode.OraclePositional, source.ParameterBindingMode);
+            using var direct = new TracingDataSource(inner, handler, options);
+            options.ParameterBindingMode = ParameterBindingMode.Named;
             using var factoryBatch = factory.CreateBatch();
             foreach (var dataSource in new[] { source, direct })
             {

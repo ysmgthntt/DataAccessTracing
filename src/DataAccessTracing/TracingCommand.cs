@@ -29,7 +29,7 @@ namespace DataAccessTracing
             _connection = connection;
             _context = context;
             _stopwatchFactory = stopwatchFactory;
-            _info = new();
+            _info = new(context);
         }
 
         // for Test
@@ -173,7 +173,7 @@ namespace DataAccessTracing
             }
             info.End();
             _traceHandler.OnCommandExecuted(info);
-            return new TracingDataReader(innerReader, _traceHandler, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
+            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
 #if !NET35
@@ -232,7 +232,7 @@ namespace DataAccessTracing
             }
             info.End();
             _traceHandler.OnCommandExecuted(info);
-            return new TracingDataReader(innerReader, _traceHandler, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
+            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
 #if !NETFRAMEWORK
@@ -302,7 +302,7 @@ namespace DataAccessTracing
         internal CommandExecutionInfo.Disposer BeginExecution(out CommandExecutionInfo info, [CallerMemberName] string methodName = "")
         {
             Used();
-            var callerMethod = DataAccessTrace.GetCallerMethod(3);
+            var callerMethod = DataAccessTrace.GetCallerMethod(3, _context);
             info = new CommandExecutionInfo(_info, _connection?.Info, _transaction?.Info, _innerCommand.CommandText, _innerCommand.CommandType, _innerCommand.Parameters
                 , methodName, callerMethod, _context, _stopwatchFactory());
             var disposer = info.GetDisposer();

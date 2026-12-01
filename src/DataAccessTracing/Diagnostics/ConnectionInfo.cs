@@ -22,7 +22,7 @@ namespace DataAccessTracing.Diagnostics
 
         private readonly IStopwatch _sw;
 
-        internal ConnectionInfo(IStopwatch stopwatch) : base(DbObjectKind.Connection)
+        internal ConnectionInfo(TracingContext context, IStopwatch stopwatch) : base(DbObjectKind.Connection, context)
         {
             _sw = stopwatch;
         }

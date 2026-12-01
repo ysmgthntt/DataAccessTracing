@@ -19,8 +19,6 @@ namespace DataAccessTracing.Tests
             Assert.Same(handler, original.TraceHandler);
 
             factory.IsParameterValidationEnabled = original.IsParameterValidationEnabled;
-            factory.ParameterBindingMode = original.ParameterBindingMode;
-            Assert.Throws<ArgumentOutOfRangeException>(() => factory.ParameterBindingMode = (ParameterBindingMode)999);
             using var unchanged = factory.CreateCommand()!;
             Assert.Same(original, unchanged.GetPrivateFieldValue<TracingContext>("_context"));
 
@@ -32,13 +30,6 @@ namespace DataAccessTracing.Tests
             Assert.Equal(original.ParameterBindingMode, validationContext.ParameterBindingMode);
             Assert.Same(handler, validationContext.TraceHandler);
 
-            factory.ParameterBindingMode = ParameterBindingMode.Positional;
-            using var modeChanged = factory.CreateCommand()!;
-            var modeContext = modeChanged.GetPrivateFieldValue<TracingContext>("_context")!;
-            Assert.NotSame(validationContext, modeContext);
-            Assert.Equal(validationContext.IsParameterValidationEnabled, modeContext.IsParameterValidationEnabled);
-            Assert.Equal(ParameterBindingMode.Positional, modeContext.ParameterBindingMode);
-            Assert.Same(handler, modeContext.TraceHandler);
             using var oldChild = connection.CreateCommand();
             Assert.Same(original, oldChild.GetPrivateFieldValue<TracingContext>("_context"));
             Assert.Same(original, command.GetPrivateFieldValue<TracingContext>("_context"));
@@ -55,12 +46,11 @@ namespace DataAccessTracing.Tests
                 CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()),
                 CommandExecuted = _ => { },
             };
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
-            Assert.Equal(ParameterBindingMode.Named, factory.ParameterBindingMode);
-            Assert.Throws<ArgumentOutOfRangeException>(() => factory.ParameterBindingMode = (ParameterBindingMode)999);
-            Assert.Equal(ParameterBindingMode.Named, factory.ParameterBindingMode);
-            factory.ParameterBindingMode = ParameterBindingMode.Positional;
-            factory.IsParameterValidationEnabled = true;
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler, new DataAccessTracingOptions
+            {
+                ParameterBindingMode = ParameterBindingMode.Positional,
+                IsParameterValidationEnabled = true,
+            });
             using var connection = factory.CreateConnection()!;
             connection.ConnectionString = "test";
             connection.Open();
@@ -73,7 +63,6 @@ namespace DataAccessTracing.Tests
             Assert.Same(handler, connectionContext.TraceHandler);
             Assert.True(connectionContext.IsParameterValidationEnabled);
             Assert.Equal(ParameterBindingMode.Positional, connectionContext.ParameterBindingMode);
-            factory.ParameterBindingMode = ParameterBindingMode.Named;
             factory.IsParameterValidationEnabled = false;
             using var newDirect = factory.CreateCommand()!;
             newDirect.Connection = connection;
@@ -81,7 +70,7 @@ namespace DataAccessTracing.Tests
             Assert.NotSame(connectionContext, newContext);
             Assert.Same(handler, newContext.TraceHandler);
             Assert.False(newContext.IsParameterValidationEnabled);
-            Assert.Equal(ParameterBindingMode.Named, newContext.ParameterBindingMode);
+            Assert.Equal(ParameterBindingMode.Positional, newContext.ParameterBindingMode);
             using var laterChild = connection.CreateCommand();
             Assert.Same(connectionContext, laterChild.GetPrivateFieldValue<TracingContext>("_context"));
             foreach (var command in new[] { direct, throughConnection, laterChild })
@@ -92,7 +81,7 @@ namespace DataAccessTracing.Tests
                 command.ExecuteNonQuery();
             }
             newDirect.CommandType = System.Data.CommandType.Text;
-            newDirect.CommandText = "SELECT @p";
+            newDirect.CommandText = "SELECT ?";
             newDirect.Parameters.Add(new TestParameter { ParameterName = "@p", Value = 13, DbType = System.Data.DbType.Int32 });
             newDirect.ExecuteNonQuery();
             Assert.Equal(new[] { "SELECT 42", "SELECT 42", "SELECT 42", "SELECT 13" }, texts);
@@ -158,12 +147,12 @@ namespace DataAccessTracing.Tests
             using var second = factory.CreateBatch();
             var original = first.GetPrivateFieldValue<TracingContext>("_context")!;
             Assert.Same(original, second.GetPrivateFieldValue<TracingContext>("_context"));
-            factory.ParameterBindingMode = ParameterBindingMode.Positional;
+            factory.IsParameterValidationEnabled = !original.IsParameterValidationEnabled;
             using var later = factory.CreateBatch();
             var updated = later.GetPrivateFieldValue<TracingContext>("_context")!;
             Assert.NotSame(original, updated);
-            Assert.Equal(ParameterBindingMode.Named, original.ParameterBindingMode);
-            Assert.Equal(ParameterBindingMode.Positional, updated.ParameterBindingMode);
+            Assert.Equal(!original.IsParameterValidationEnabled, updated.IsParameterValidationEnabled);
+            Assert.Equal(original.ParameterBindingMode, updated.ParameterBindingMode);
         }
 
         [Fact]
@@ -175,17 +164,17 @@ namespace DataAccessTracing.Tests
                 CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()),
                 CommandExecuted = _ => { },
             };
-            var factory = new TracingProviderFactory(new BatchProviderFactory(), handler)
+            var factory = new TracingProviderFactory(new BatchProviderFactory(), handler, new DataAccessTracingOptions
             {
                 ParameterBindingMode = ParameterBindingMode.Positional,
                 IsParameterValidationEnabled = true,
-            };
+            });
             using var batch = factory.CreateBatch();
             var batchCommand = batch.CreateBatchCommand();
             batchCommand.CommandText = "SELECT ?";
             batchCommand.Parameters.Add(new TestParameter { ParameterName = "", Value = 42, DbType = System.Data.DbType.Int32 });
             batch.BatchCommands.Add(batchCommand);
-            factory.ParameterBindingMode = ParameterBindingMode.Named;
+            factory.IsParameterValidationEnabled = false;
             batch.ExecuteNonQuery();
             Assert.Equal(new[] { "SELECT 42" }, texts);
         }

@@ -5,6 +5,6 @@
     /// </summary>
     public sealed class DataAdapterInfo : DbObjectInfo
     {
-        internal DataAdapterInfo() : base(DbObjectKind.DataAdapter) { }
+        internal DataAdapterInfo(TracingContext context) : base(DbObjectKind.DataAdapter, context) { }
     }
 }

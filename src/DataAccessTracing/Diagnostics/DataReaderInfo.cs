@@ -40,7 +40,7 @@ namespace DataAccessTracing.Diagnostics
 
         private readonly IStopwatch _sw;
 
-        internal DataReaderInfo(Guid executionId, Guid? batchExecutionId, IStopwatch stopwatch) : base(DbObjectKind.DataReader)
+        internal DataReaderInfo(TracingContext context, Guid executionId, Guid? batchExecutionId, IStopwatch stopwatch) : base(DbObjectKind.DataReader, context)
         {
             ExecutionId = executionId;
             BatchExecutionId = batchExecutionId;
