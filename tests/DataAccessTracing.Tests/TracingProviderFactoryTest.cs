@@ -32,12 +32,12 @@ namespace DataAccessTracing.Tests
             Assert.Equal(original.ParameterBindingMode, validationContext.ParameterBindingMode);
             Assert.Same(handler, validationContext.TraceHandler);
 
-            factory.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark;
+            factory.ParameterBindingMode = ParameterBindingMode.Positional;
             using var modeChanged = factory.CreateCommand()!;
             var modeContext = modeChanged.GetPrivateFieldValue<TracingContext>("_context")!;
             Assert.NotSame(validationContext, modeContext);
             Assert.Equal(validationContext.IsParameterValidationEnabled, modeContext.IsParameterValidationEnabled);
-            Assert.Equal(ParameterBindingMode.PositionalQuestionMark, modeContext.ParameterBindingMode);
+            Assert.Equal(ParameterBindingMode.Positional, modeContext.ParameterBindingMode);
             Assert.Same(handler, modeContext.TraceHandler);
             using var oldChild = connection.CreateCommand();
             Assert.Same(original, oldChild.GetPrivateFieldValue<TracingContext>("_context"));
@@ -59,7 +59,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(ParameterBindingMode.Named, factory.ParameterBindingMode);
             Assert.Throws<ArgumentOutOfRangeException>(() => factory.ParameterBindingMode = (ParameterBindingMode)999);
             Assert.Equal(ParameterBindingMode.Named, factory.ParameterBindingMode);
-            factory.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark;
+            factory.ParameterBindingMode = ParameterBindingMode.Positional;
             factory.IsParameterValidationEnabled = true;
             using var connection = factory.CreateConnection()!;
             connection.ConnectionString = "test";
@@ -72,7 +72,7 @@ namespace DataAccessTracing.Tests
             Assert.Same(connectionContext, childContext);
             Assert.Same(handler, connectionContext.TraceHandler);
             Assert.True(connectionContext.IsParameterValidationEnabled);
-            Assert.Equal(ParameterBindingMode.PositionalQuestionMark, connectionContext.ParameterBindingMode);
+            Assert.Equal(ParameterBindingMode.Positional, connectionContext.ParameterBindingMode);
             factory.ParameterBindingMode = ParameterBindingMode.Named;
             factory.IsParameterValidationEnabled = false;
             using var newDirect = factory.CreateCommand()!;
@@ -158,12 +158,12 @@ namespace DataAccessTracing.Tests
             using var second = factory.CreateBatch();
             var original = first.GetPrivateFieldValue<TracingContext>("_context")!;
             Assert.Same(original, second.GetPrivateFieldValue<TracingContext>("_context"));
-            factory.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark;
+            factory.ParameterBindingMode = ParameterBindingMode.Positional;
             using var later = factory.CreateBatch();
             var updated = later.GetPrivateFieldValue<TracingContext>("_context")!;
             Assert.NotSame(original, updated);
             Assert.Equal(ParameterBindingMode.Named, original.ParameterBindingMode);
-            Assert.Equal(ParameterBindingMode.PositionalQuestionMark, updated.ParameterBindingMode);
+            Assert.Equal(ParameterBindingMode.Positional, updated.ParameterBindingMode);
         }
 
         [Fact]
@@ -177,7 +177,7 @@ namespace DataAccessTracing.Tests
             };
             var factory = new TracingProviderFactory(new BatchProviderFactory(), handler)
             {
-                ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark,
+                ParameterBindingMode = ParameterBindingMode.Positional,
                 IsParameterValidationEnabled = true,
             };
             using var batch = factory.CreateBatch();

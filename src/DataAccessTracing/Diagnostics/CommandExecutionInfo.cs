@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 
@@ -145,12 +146,9 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the command text with parameter placeholders replaced by their values.
         /// </summary>
         /// <remarks>
-        /// For text commands, the configured binding mode matches parameter names or positional <c>?</c> placeholders
-        /// in the original command text without parsing SQL. Longer matching names take precedence in named mode.
-        /// In positional mode, parameters are matched in collection order, including output parameters.
-        /// Text within parameter values is not replaced. Null or empty names are not expanded in named mode.
-        /// This method is intended for logging and diagnostic purposes.
-        /// The result may contain sensitive or personal information;
+        /// Expansion follows the configured binding mode without parsing SQL, so literals and comments may be affected.
+        /// Oracle positional expansion treats each occurrence separately and may differ from PL/SQL or provider behavior.
+        /// The result is intended for diagnostics and may contain sensitive or personal information;
         /// handle it with care, especially when logging it.
         /// </remarks>
         public string GetParameterExpandedCommandText()
@@ -223,8 +221,10 @@ namespace DataAccessTracing.Diagnostics
             if (parameters.Count == 0)
                 return CommandText;
 
-            if (_context.ParameterBindingMode == ParameterBindingMode.PositionalQuestionMark)
+            if (_context.ParameterBindingMode == ParameterBindingMode.Positional)
                 return ExpandPositionalCommandText(parameters);
+            if (_context.ParameterBindingMode == ParameterBindingMode.OraclePositional)
+                return ExpandOraclePositionalCommandText(parameters);
 
             var sortedParameters = parameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToArray();
 
@@ -299,6 +299,48 @@ namespace DataAccessTracing.Diagnostics
                 else
                     sb.Append(character);
             }
+
+            if (_context.IsParameterValidationEnabled && parameterIndex < parameters.Count)
+                _missingParametersInCommandText = parameters.GetRange(parameterIndex, parameters.Count - parameterIndex);
+
+            var sql = sb.ToString();
+            return sql;
+        }
+
+        private string ExpandOraclePositionalCommandText(List<ParameterInfo> parameters)
+        {
+            static bool IsOraclePlaceholderCharacter(char character)
+               => character is '_' or '$' or '#' || char.GetUnicodeCategory(character) is
+                   UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or
+                   UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark or
+                   UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.DecimalDigitNumber;
+
+            var sb = new StringBuilder(CommandText.Length);
+            int parameterIndex = 0;
+            int position = 0;
+            int copiedPosition = 0;
+            while (parameterIndex < parameters.Count)
+            {
+                int start = CommandText.IndexOf(':', position);
+                if (start < 0)
+                    break;
+
+                int end = start + 1;
+                while (end < CommandText.Length && IsOraclePlaceholderCharacter(CommandText[end]))
+                    end++;
+                position = end;
+                if (end == start + 1)
+                    continue;
+
+                sb.Append(CommandText, copiedPosition, start - copiedPosition);
+                var parameter = parameters[parameterIndex++];
+                if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
+                    sb.Append(FormatParameterValue(parameter));
+                else
+                    sb.Append(CommandText, start, end - start);
+                copiedPosition = end;
+            }
+            sb.Append(CommandText, copiedPosition, CommandText.Length - copiedPosition);
 
             if (_context.IsParameterValidationEnabled && parameterIndex < parameters.Count)
                 _missingParametersInCommandText = parameters.GetRange(parameterIndex, parameters.Count - parameterIndex);

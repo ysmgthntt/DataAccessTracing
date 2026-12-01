@@ -30,7 +30,7 @@ namespace DataAccessTracing
             get => _current.ParameterBindingMode;
             set
             {
-                if (value is not (ParameterBindingMode.Named or ParameterBindingMode.PositionalQuestionMark))
+                if (value is not (ParameterBindingMode.Named or ParameterBindingMode.Positional or ParameterBindingMode.OraclePositional))
                     throw new ArgumentOutOfRangeException(nameof(value));
 
                 if (_current.ParameterBindingMode != value)
