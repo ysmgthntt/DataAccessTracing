@@ -143,8 +143,8 @@ namespace DataAccessTracing.Tests
         {
             var texts = new List<string>();
             var handler = new TestTraceHandler { CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()), CommandExecuted = _ => { }, ConnectionOpened = _ => { }, ConnectionClosed = _ => { } };
-            var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.OraclePositional, IsParameterValidationEnabled = true };
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler, options);
+            var options = new DataAccessTracingOptions { TraceHandler = handler, ParameterBindingMode = ParameterBindingMode.OraclePositional, IsParameterValidationEnabled = true };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
             using var connection = factory.CreateConnection()!;
             connection.ConnectionString = "test";
             connection.Open();
@@ -179,11 +179,11 @@ namespace DataAccessTracing.Tests
         public void DataSourcesAndBatchesUseConfiguredMode()
         {
             var handler = new TestTraceHandler();
-            var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.OraclePositional };
-            var factory = new TracingProviderFactory(new DataSourceFactory(), handler, options);
+            var options = new DataAccessTracingOptions { TraceHandler = handler, ParameterBindingMode = ParameterBindingMode.OraclePositional };
+            var factory = new TracingProviderFactory(new DataSourceFactory(), options);
             using var source = Assert.IsType<TracingDataSource>(factory.CreateDataSource("test"));
             using var inner = new TestDataSource();
-            using var direct = new TracingDataSource(inner, handler, options);
+            using var direct = new TracingDataSource(inner, options);
             options.ParameterBindingMode = ParameterBindingMode.Named;
             using var factoryBatch = factory.CreateBatch();
             foreach (var dataSource in new[] { source, direct })

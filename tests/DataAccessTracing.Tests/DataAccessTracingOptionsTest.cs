@@ -10,6 +10,70 @@ namespace DataAccessTracing.Tests
     public class DataAccessTracingOptionsTest
     {
         [Fact]
+        public void FactoryUsesOptionsTraceHandlerForCreatedObjects()
+        {
+            var texts = new List<string>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()),
+                CommandExecuted = _ => { },
+            };
+            var replacement = new TestTraceHandler();
+            var options = new DataAccessTracingOptions
+            {
+                TraceHandler = handler,
+                IsParameterValidationEnabled = false,
+                ParameterBindingMode = ParameterBindingMode.Positional,
+            };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.TraceHandler = replacement;
+            using var connection = factory.CreateConnection()!;
+            connection.ConnectionString = "test";
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT ?";
+            command.Parameters.Add(new TestParameter { ParameterName = "", Value = 42, DbType = DbType.Int32 });
+            command.ExecuteNonQuery();
+            Assert.Equal("SELECT 42", Assert.Single(texts));
+            Assert.Same(handler, factory.ContextStore.Current.TraceHandler);
+            Assert.Same(handler, connection.GetPrivateFieldValue<TracingContext>("_context")!.TraceHandler);
+            factory.IsParameterValidationEnabled = true;
+            Assert.Same(handler, factory.ContextStore.Current.TraceHandler);
+        }
+
+        [Fact]
+        public void FactoryOptionsConstructorValidatesAndSelectsHandler()
+        {
+            var options = new DataAccessTracingOptions();
+            var initialHandler = options.TraceHandler;
+            Assert.NotNull(initialHandler);
+            Assert.Throws<ArgumentNullException>("value", () => options.TraceHandler = null!);
+            Assert.Same(initialHandler, options.TraceHandler);
+            Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!, options));
+            Assert.Throws<ArgumentNullException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance, (DataAccessTracingOptions)null!));
+            Assert.Throws<ArgumentException>("innerFactory", () => new TracingProviderFactory(new TracingProviderFactory(TestProviderFactory.Instance), options));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
+            Assert.Throws<ArgumentException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            Assert.Same(initialHandler, factory.ContextStore.Current.TraceHandler);
+
+            var configuredHandler = new TestTraceHandler();
+            options.TraceHandler = configuredHandler;
+            Assert.Same(configuredHandler, new TracingProviderFactory(TestProviderFactory.Instance, options).ContextStore.Current.TraceHandler);
+        }
+
+        [Fact]
+        public void HandlerAndOptionsConstructorIsNotPublic()
+        {
+            Assert.Null(typeof(TracingProviderFactory).GetConstructor(new[] { typeof(DbProviderFactory), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions) }));
+#if NET
+            Assert.Null(typeof(TracingDataSource).GetConstructor(new[] { typeof(DbDataSource), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions) }));
+#endif
+        }
+
+        [Fact]
         public void BindingModeIsOnlyExposedThroughOptions()
         {
             Assert.Null(typeof(TracingProviderFactory).GetProperty(nameof(DataAccessTracingOptions.ParameterBindingMode)));
@@ -34,13 +98,15 @@ namespace DataAccessTracing.Tests
             var prefixes = new List<string> { "System.", "TracingOptionsExcluded." };
             var options = new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 IsParameterValidationEnabled = true,
                 ParameterBindingMode = ParameterBindingMode.Positional,
                 StackTraceExcludedNamespacePrefixes = prefixes,
             };
-            var excluded = new TracingProviderFactory(TestProviderFactory.Instance, handler, options);
-            var included = new TracingProviderFactory(TestProviderFactory.Instance, handler, new DataAccessTracingOptions
+            var excluded = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            var included = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 StackTraceExcludedNamespacePrefixes = ["System."],
             });
             prefixes.Clear();
@@ -85,8 +151,9 @@ namespace DataAccessTracing.Tests
                 CommandExecuted = _ => { },
                 InvalidParameterDetected = invalid.Add,
             };
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler, new DataAccessTracingOptions
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 IsParameterValidationEnabled = true,
                 ParameterBindingMode = ParameterBindingMode.Positional,
             });
@@ -105,11 +172,11 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void FactoryOptionsAreValidated()
         {
-            Assert.Throws<ArgumentNullException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance, null, null!));
-            Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!, null, new DataAccessTracingOptions()));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingProviderFactory(TestProviderFactory.Instance, null, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
-            Assert.Throws<ArgumentException>(() => new TracingProviderFactory(TestProviderFactory.Instance, null, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, null, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = null });
+            Assert.Throws<ArgumentNullException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance, (DataAccessTracingOptions)null!));
+            Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!, new DataAccessTracingOptions()));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
+            Assert.Throws<ArgumentException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = null });
             using var connection = TracingOptionsExcluded.Caller.CreateConnection(factory);
             Assert.Equal(nameof(TracingOptionsExcluded.Caller.CreateConnection), ((TracingConnection)connection).Info.CreationMethod?.Name);
         }
@@ -128,15 +195,15 @@ namespace DataAccessTracing.Tests
                 DataReaderClosed = readerInfos.Add,
                 BeginTransaction = transactions.Add,
             };
-            var options = new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = ["System.", "TracingOptionsExcluded."] };
+            var options = new DataAccessTracingOptions { TraceHandler = handler, StackTraceExcludedNamespacePrefixes = ["System.", "TracingOptionsExcluded."] };
             var inner = new TestProviderFactory();
-            var factory = new TracingProviderFactory(inner, handler, options);
+            var factory = new TracingProviderFactory(inner, options);
             using var adapter = TracingOptionsExcluded.Caller.CreateAdapter(factory);
             using var builder = TracingOptionsExcluded.Caller.CreateBuilder(factory);
             Assert.Equal(nameof(FactoryOptionsApplyToBuilderAdapterTransactionAndReader), adapter.GetPrivateFieldValue<DataAdapterInfo>("_info")!.CreationMethod?.Name);
             Assert.Equal(nameof(FactoryOptionsApplyToBuilderAdapterTransactionAndReader), builder.GetPrivateFieldValue<CommandBuilderInfo>("_info")!.CreationMethod?.Name);
             inner.WithDeriveParameters = true;
-            var genericFactory = new TracingProviderFactory(inner, handler, options);
+            var genericFactory = new TracingProviderFactory(inner, options);
             using var genericBuilder = TracingOptionsExcluded.Caller.CreateBuilder(genericFactory);
             var infoField = typeof(TracingCommandBuilder).GetField("_info", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
             var genericInfo = (CommandBuilderInfo)infoField.GetValue(genericBuilder)!;
@@ -159,19 +226,63 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void OptionsTraceHandlerFlowsThroughDirectAndFactoryDataSources()
+        {
+            var executions = new List<CommandExecutionInfo>();
+            var handler = new TestTraceHandler { CommandExecuting = executions.Add, CommandExecuted = _ => { } };
+            var options = new DataAccessTracingOptions { TraceHandler = handler, IsParameterValidationEnabled = false };
+            using var inner = new TestDataSource();
+            using var direct = new TracingDataSource(inner, options);
+            var factory = new TracingProviderFactory(new SourceFactory(), options);
+            using var fromFactory = Assert.IsType<TracingDataSource>(factory.CreateDataSource("test"));
+            options.TraceHandler = new TestTraceHandler();
+            foreach (var source in new[] { direct, fromFactory })
+            {
+                using var batch = source.CreateBatch();
+                var command = batch.CreateBatchCommand();
+                command.CommandText = "SELECT 1";
+                batch.BatchCommands.Add(command);
+                batch.ExecuteNonQuery();
+                Assert.Same(handler, batch.GetPrivateFieldValue<TracingContext>("_context")!.TraceHandler);
+            }
+            Assert.Equal(2, executions.Count);
+            Assert.All(executions, info => Assert.Equal("SELECT 1", info.CommandText));
+        }
+
+        [Fact]
+        public void DataSourceOptionsConstructorValidatesAndSelectsHandler()
+        {
+            using var inner = new TestDataSource();
+            var options = new DataAccessTracingOptions();
+            Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!, options));
+            Assert.Throws<ArgumentNullException>("options", () => new TracingDataSource(inner, (DataAccessTracingOptions)null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
+            Assert.Throws<ArgumentException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
+            using var defaultSource = new TracingDataSource(inner, options);
+            Assert.Same(options.TraceHandler, defaultSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+
+            var configuredHandler = new TestTraceHandler();
+            options.TraceHandler = configuredHandler;
+            using var configuredInner = new TestDataSource();
+            using var configuredSource = new TracingDataSource(configuredInner, options);
+            Assert.Same(configuredHandler, configuredSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+        }
+
+        [Fact]
         public void OptionsApplyToDirectAndFactoryDataSourcesAndBatches()
         {
             var executions = new List<CommandExecutionInfo>();
             var handler = new TestTraceHandler { CommandExecuting = executions.Add, CommandExecuted = _ => { } };
             var options = new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 IsParameterValidationEnabled = true,
                 ParameterBindingMode = ParameterBindingMode.Positional,
                 StackTraceExcludedNamespacePrefixes = ["System.", "TracingOptionsExcluded."],
             };
             using var inner = new TestDataSource();
-            using var direct = TracingOptionsExcluded.Caller.CreateSource(inner, handler, options);
-            var factory = new TracingProviderFactory(new SourceFactory(), handler, options);
+            using var direct = TracingOptionsExcluded.Caller.CreateSource(inner, options);
+            var factory = new TracingProviderFactory(new SourceFactory(), options);
             using var indirect = (TracingDataSource)TracingOptionsExcluded.Caller.CreateSource(factory);
             Assert.Equal(nameof(OptionsApplyToDirectAndFactoryDataSourcesAndBatches), direct.GetPrivateFieldValue<DataSourceInfo>("_info")!.CreationMethod?.Name);
             Assert.Equal(nameof(OptionsApplyToDirectAndFactoryDataSourcesAndBatches), indirect.GetPrivateFieldValue<DataSourceInfo>("_info")!.CreationMethod?.Name);
@@ -202,12 +313,14 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler { CommandExecuting = executions.Add, CommandExecuted = _ => { } };
             using var firstInner = new TestDataSource();
             using var secondInner = new TestDataSource();
-            using var first = new TracingDataSource(firstInner, handler, new DataAccessTracingOptions
+            using var first = new TracingDataSource(firstInner, new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 StackTraceExcludedNamespacePrefixes = ["System.", "TracingOptionsExcluded."],
             });
-            using var second = new TracingDataSource(secondInner, handler, new DataAccessTracingOptions
+            using var second = new TracingDataSource(secondInner, new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 StackTraceExcludedNamespacePrefixes = ["System."],
             });
             using var firstBatch = TracingOptionsExcluded.Caller.CreateBatch(first);
@@ -229,10 +342,10 @@ namespace DataAccessTracing.Tests
         public void DataSourceOptionsAreValidated()
         {
             using var inner = new TestDataSource();
-            Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!, null, new DataAccessTracingOptions()));
-            Assert.Throws<ArgumentNullException>("options", () => new TracingDataSource(inner, null, (DataAccessTracingOptions)null!));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingDataSource(inner, null, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
-            Assert.Throws<ArgumentException>(() => new TracingDataSource(inner, null, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
+            Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!, new DataAccessTracingOptions()));
+            Assert.Throws<ArgumentNullException>("options", () => new TracingDataSource(inner, (DataAccessTracingOptions)null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
+            Assert.Throws<ArgumentException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
         }
 #endif
     }
@@ -259,7 +372,7 @@ namespace TracingOptionsExcluded
         internal static DbDataReader ExecuteReader(DbCommand command) => command.ExecuteReader();
 #if NET
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static TracingDataSource CreateSource(DbDataSource inner, DataAccessTraceHandler handler, DataAccessTracingOptions options) => new(inner, handler, options);
+        internal static TracingDataSource CreateSource(DbDataSource inner, DataAccessTracingOptions options) => new(inner, options);
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static DbDataSource CreateSource(TracingProviderFactory factory) => factory.CreateDataSource("test");
         [MethodImpl(MethodImplOptions.NoInlining)]

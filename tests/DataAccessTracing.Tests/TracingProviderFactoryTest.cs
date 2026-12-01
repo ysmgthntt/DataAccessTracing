@@ -46,8 +46,9 @@ namespace DataAccessTracing.Tests
                 CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()),
                 CommandExecuted = _ => { },
             };
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler, new DataAccessTracingOptions
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 ParameterBindingMode = ParameterBindingMode.Positional,
                 IsParameterValidationEnabled = true,
             });
@@ -164,8 +165,9 @@ namespace DataAccessTracing.Tests
                 CommandExecuting = info => texts.Add(info.GetParameterExpandedCommandText()),
                 CommandExecuted = _ => { },
             };
-            var factory = new TracingProviderFactory(new BatchProviderFactory(), handler, new DataAccessTracingOptions
+            var factory = new TracingProviderFactory(new BatchProviderFactory(), new DataAccessTracingOptions
             {
+                TraceHandler = handler,
                 ParameterBindingMode = ParameterBindingMode.Positional,
                 IsParameterValidationEnabled = true,
             });

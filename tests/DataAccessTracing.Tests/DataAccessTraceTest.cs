@@ -50,6 +50,8 @@ namespace DataAccessTracing.Tests
             var customHandler1 = new EmptyTraceHandler();
             DataAccessTrace.SetDefaultTraceHandler(customHandler1);
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
+            var optionsWithFirstHandler = new DataAccessTracingOptions();
+            Assert.Same(customHandler1, optionsWithFirstHandler.TraceHandler);
 
             Assert.False(tracingFactory.IsParameterValidationEnabled);
             Assert.IsType<DefaultDataAccessTraceHandler>(piTraceHandler.GetValue(tracingFactory, null));
@@ -80,6 +82,21 @@ namespace DataAccessTracing.Tests
             var customHandler2 = new DiagnosticTraceHandler();
             DataAccessTrace.SetDefaultTraceHandler(customHandler2);
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
+            Assert.Same(customHandler1, optionsWithFirstHandler.TraceHandler);
+            var optionsWithSecondHandler = new DataAccessTracingOptions();
+            Assert.Same(customHandler2, optionsWithSecondHandler.TraceHandler);
+            var factoryWithFirstHandler = new TracingProviderFactory(new TestProviderFactory(), optionsWithFirstHandler);
+            var factoryWithSecondHandler = new TracingProviderFactory(new TestProviderFactory(), optionsWithSecondHandler);
+            Assert.Same(customHandler1, factoryWithFirstHandler.ContextStore.Current.TraceHandler);
+            Assert.Same(customHandler2, factoryWithSecondHandler.ContextStore.Current.TraceHandler);
+#if NET
+            using (var firstInner = new TestDataSource())
+            using (var firstSource = new TracingDataSource(firstInner, optionsWithFirstHandler))
+                Assert.Same(customHandler1, firstSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+            using (var secondInner = new TestDataSource())
+            using (var secondSource = new TracingDataSource(secondInner, optionsWithSecondHandler))
+                Assert.Same(customHandler2, secondSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
+#endif
 
             Assert.Same(customHandler1, piTraceHandler.GetValue(tracingFactory, null));
             tracingFactory = new TracingProviderFactory(new TestProviderFactory());
@@ -252,9 +269,9 @@ namespace DataAccessTracing.Tests
 
         private void StackTraceExcludedNamespacePrefixes2()
         {
-            var options = new DataAccessTracingOptions();
             var handler = new EmptyTraceHandler();
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler, options);
+            var options = new DataAccessTracingOptions { TraceHandler = handler };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
             var context = factory.ContextStore.Current;
             Assert.False(context.UseGlobalStackTracePrefixes);
             Assert.True(context.UseDefaultStackTracePrefixes);
@@ -265,18 +282,18 @@ namespace DataAccessTracing.Tests
             factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
             Assert.True(factory.ContextStore.Current.UseDefaultStackTracePrefixes);
 
-            var explicitOptions = new DataAccessTracingOptions();
+            var explicitOptions = new DataAccessTracingOptions { TraceHandler = handler };
             explicitOptions.StackTraceExcludedNamespacePrefixes = explicitOptions.StackTraceExcludedNamespacePrefixes;
-            var explicitFactory = new TracingProviderFactory(TestProviderFactory.Instance, handler, explicitOptions);
+            var explicitFactory = new TracingProviderFactory(TestProviderFactory.Instance, explicitOptions);
             Assert.False(explicitFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
             Assert.Equal(nameof(StackTraceExcludedNamespacePrefixes2), System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(explicitFactory.ContextStore.Current)?.Name);
-            var emptyFactory = new TracingProviderFactory(TestProviderFactory.Instance, handler, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = null });
+            var emptyFactory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { TraceHandler = handler, StackTraceExcludedNamespacePrefixes = null });
             Assert.False(emptyFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
             Assert.Equal("GetCallerMethodInSystem", System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(emptyFactory.ContextStore.Current)?.Name);
 
 #if NET
             using (var inner = new TestDataSource())
-            using (var source = new TracingDataSource(inner, handler, options))
+            using (var source = new TracingDataSource(inner, options))
             using (var command = source.CreateCommand("SELECT 1"))
                 Assert.True(command.GetPrivateFieldValue<TracingContext>("_context")!.UseDefaultStackTracePrefixes);
 #endif
@@ -285,7 +302,7 @@ namespace DataAccessTracing.Tests
             try
             {
                 DataAccessTrace.StackTraceExcludedNamespacePrefixes = [nameof(DataAccessTracing), "Tests"];
-                var laterFactory = new TracingProviderFactory(TestProviderFactory.Instance, handler, options);
+                var laterFactory = new TracingProviderFactory(TestProviderFactory.Instance, options);
                 Assert.True(laterFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
                 Assert.Null(laterFactory.ContextStore.Current.StackTraceExcludedNamespacePrefixes);
                 Assert.Equal(nameof(StackTraceExcludedNamespacePrefixes2), System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(laterFactory.ContextStore.Current)?.Name);
@@ -295,16 +312,16 @@ namespace DataAccessTracing.Tests
 
                 var customPrefixes = new List<string> { "System." };
                 DataAccessTrace.StackTraceExcludedNamespacePrefixes = customPrefixes;
-                var customOptions = new DataAccessTracingOptions();
-                var sameReferenceFactory = new TracingProviderFactory(TestProviderFactory.Instance, handler, customOptions);
+                var customOptions = new DataAccessTracingOptions { TraceHandler = handler };
+                var sameReferenceFactory = new TracingProviderFactory(TestProviderFactory.Instance, customOptions);
                 Assert.False(sameReferenceFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
                 Assert.Equal(nameof(StackTraceExcludedNamespacePrefixes2), System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(sameReferenceFactory.ContextStore.Current)?.Name);
                 Assert.Equal("GetCallerMethodInMicrosoft", Microsoft.Tests.DataAccessTraceTestInMicrosoftNamespace.GetCallerMethod(sameReferenceFactory.ContextStore.Current)?.Name);
                 DataAccessTrace.StackTraceExcludedNamespacePrefixes = null;
-                var nullDefaultFactory = new TracingProviderFactory(TestProviderFactory.Instance, handler, new DataAccessTracingOptions());
+                var nullDefaultFactory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { TraceHandler = handler });
                 Assert.False(nullDefaultFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
                 Assert.Equal("GetCallerMethodInSystem", System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(nullDefaultFactory.ContextStore.Current)?.Name);
-                var customFactory = new TracingProviderFactory(TestProviderFactory.Instance, handler, customOptions);
+                var customFactory = new TracingProviderFactory(TestProviderFactory.Instance, customOptions);
                 var customContext = customFactory.ContextStore.Current;
                 Assert.False(customContext.UseDefaultStackTracePrefixes);
                 customPrefixes.Clear();

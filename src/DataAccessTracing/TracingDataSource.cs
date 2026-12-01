@@ -69,19 +69,18 @@ namespace DataAccessTracing
         }
 
         /// <summary>
-        /// Initializes a new instance with a trace handler and tracing options.
+        /// Initializes a new instance with tracing options.
         /// </summary>
         /// <param name="innerDataSource">The data source to wrap. It is disposed with this instance.</param>
-        /// <param name="traceHandler">The trace handler, or null to use the default handler.</param>
         /// <param name="options">The tracing settings to copy.</param>
         /// <exception cref="ArgumentNullException">The data source or options is null.</exception>
         /// <exception cref="ArgumentException">The options are invalid.</exception>
-        public TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler? traceHandler, DataAccessTracingOptions options)
+        public TracingDataSource(DbDataSource innerDataSource, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(innerDataSource);
             ArgumentNullException.ThrowIfNull(options);
             _innerDataSource = innerDataSource;
-            _traceHandler = traceHandler ?? DataAccessTrace.DefaultTraceHandler;
+            _traceHandler = options.TraceHandler;
             _contextStore = new TracingContextStore(_traceHandler, options);
             _info = new(_contextStore.Current);
         }

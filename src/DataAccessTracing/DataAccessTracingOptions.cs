@@ -1,3 +1,5 @@
+using DataAccessTracing.Diagnostics;
+
 namespace DataAccessTracing
 {
     /// <summary>
@@ -9,6 +11,24 @@ namespace DataAccessTracing
     /// </remarks>
     public sealed class DataAccessTracingOptions
     {
+        /// <summary>
+        /// Gets or sets the trace handler used by the tracing object.
+        /// </summary>
+        /// <remarks>
+        /// The initial value is the default handler when these options are created.
+        /// The default can be set using <see cref="DataAccessTrace.SetDefaultTraceHandler"/>.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+        public DataAccessTraceHandler TraceHandler
+        {
+            get;
+            set
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                field = value;
+            }
+        } = DataAccessTrace.DefaultTraceHandler;
+
         /// <summary>
         /// Gets or sets whether parameter validation is enabled.
         /// </summary>

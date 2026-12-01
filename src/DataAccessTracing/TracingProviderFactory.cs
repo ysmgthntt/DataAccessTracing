@@ -63,21 +63,20 @@ namespace DataAccessTracing
         }
 
         /// <summary>
-        /// Initializes a new instance with a trace handler and tracing options.
+        /// Initializes a new instance with tracing options.
         /// </summary>
         /// <param name="innerFactory">The provider factory to wrap.</param>
-        /// <param name="traceHandler">The trace handler, or null to use the default handler.</param>
         /// <param name="options">The tracing settings to copy.</param>
         /// <exception cref="ArgumentNullException">The factory or options is null.</exception>
         /// <exception cref="ArgumentException">The factory or options is invalid.</exception>
-        public TracingProviderFactory(DbProviderFactory innerFactory, DataAccessTraceHandler? traceHandler, DataAccessTracingOptions options)
+        public TracingProviderFactory(DbProviderFactory innerFactory, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(innerFactory);
             ArgumentNullException.ThrowIfNull(options);
             if (innerFactory is TracingProviderFactory)
                 throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
             _innerFactory = innerFactory;
-            TraceHandler = traceHandler ?? DataAccessTrace.DefaultTraceHandler;
+            TraceHandler = options.TraceHandler;
             ContextStore = new TracingContextStore(TraceHandler, options);
         }
 
