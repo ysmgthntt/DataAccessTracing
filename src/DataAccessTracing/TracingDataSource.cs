@@ -17,14 +17,14 @@ namespace DataAccessTracing
         private readonly DataAccessTraceHandler _traceHandler;
         private readonly TracingProviderFactory? _factory;
         private readonly TracingContextStore _contextStore;
-        private readonly DataSourceInfo _info = new();
+        private readonly DataSourceInfo _info;
 
         /// <summary>
         /// Gets or sets a value indicating whether parameter validation is enabled.
         /// </summary>
         /// <remarks>
-        /// The initial value is determined by
-        /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/>.
+        /// The initial value comes from the options, or from
+        /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/> when no options are supplied.
         /// The value is captured when a connection, command, or batch is created.
         /// A data source created by a tracing factory uses the factory's setting.
         /// </remarks>
@@ -36,27 +36,6 @@ namespace DataAccessTracing
                 if (_factory is not null)
                     throw new InvalidOperationException("Cannot set IsParameterValidationEnabled when using a TracingProviderFactory.");
                 _contextStore.IsParameterValidationEnabled = value;
-            }
-        }
-
-        /// <summary>
-        /// Gets or sets the parameter binding mode used for tracing and validation.
-        /// </summary>
-        /// <remarks>
-        /// The default is <see cref="ParameterBindingMode.Named"/>. The mode is captured when a connection,
-        /// command, or batch is created and does not change the provider's binding behavior.
-        /// A data source created by a tracing factory uses the factory's setting.
-        /// </remarks>
-        /// <exception cref="ArgumentOutOfRangeException">The value is not a supported binding mode.</exception>
-        /// <exception cref="InvalidOperationException">The data source uses a tracing factory's setting.</exception>
-        public ParameterBindingMode ParameterBindingMode
-        {
-            get => _contextStore.ParameterBindingMode;
-            set
-            {
-                if (_factory is not null)
-                    throw new InvalidOperationException("Cannot set ParameterBindingMode when using a TracingProviderFactory.");
-                _contextStore.ParameterBindingMode = value;
             }
         }
 
@@ -86,6 +65,25 @@ namespace DataAccessTracing
             _innerDataSource = innerDataSource;
             _traceHandler = traceHandler;
             _contextStore = new TracingContextStore(traceHandler);
+            _info = new(_contextStore.Current);
+        }
+
+        /// <summary>
+        /// Initializes a new instance with a trace handler and tracing options.
+        /// </summary>
+        /// <param name="innerDataSource">The data source to wrap. It is disposed with this instance.</param>
+        /// <param name="traceHandler">The trace handler, or null to use the default handler.</param>
+        /// <param name="options">The tracing settings to copy.</param>
+        /// <exception cref="ArgumentNullException">The data source or options is null.</exception>
+        /// <exception cref="ArgumentException">The options are invalid.</exception>
+        public TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler? traceHandler, DataAccessTracingOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(innerDataSource);
+            ArgumentNullException.ThrowIfNull(options);
+            _innerDataSource = innerDataSource;
+            _traceHandler = traceHandler ?? DataAccessTrace.DefaultTraceHandler;
+            _contextStore = new TracingContextStore(_traceHandler, options);
+            _info = new(_contextStore.Current);
         }
 
         internal TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler traceHandler, TracingProviderFactory factory)
@@ -94,6 +92,7 @@ namespace DataAccessTracing
             _traceHandler = traceHandler;
             _factory = factory;
             _contextStore = factory.ContextStore;
+            _info = new(_contextStore.Current);
         }
 
         /// <inheritdoc />

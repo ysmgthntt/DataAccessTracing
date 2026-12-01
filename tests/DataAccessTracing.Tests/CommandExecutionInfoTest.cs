@@ -11,8 +11,10 @@ namespace DataAccessTracing.Tests
 
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named)
-            => new(new CommandInfo(), null, null, commandText, commandType, parameters, executionMethodName, null,
-                new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode), SystemStopwatch.Factory());
+        {
+            var context = new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode);
+            return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, null, context, SystemStopwatch.Factory());
+        }
 
         [Fact]
         public void GetParameterExpandedCommandText()

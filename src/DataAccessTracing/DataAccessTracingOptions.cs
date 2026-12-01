@@ -1,0 +1,45 @@
+namespace DataAccessTracing
+{
+    /// <summary>
+    /// Specifies tracing settings for a provider factory or data source.
+    /// </summary>
+    /// <remarks>
+    /// Settings are copied when passed to a tracing object.
+    /// The initial defaults are taken from <see cref="DataAccessTrace"/>.
+    /// </remarks>
+    public sealed class DataAccessTracingOptions
+    {
+        /// <summary>
+        /// Gets or sets whether parameter validation is enabled.
+        /// </summary>
+        public bool IsParameterValidationEnabled { get; set; } = DataAccessTrace.IsParameterValidationEnabledDefault;
+
+        /// <summary>
+        /// Gets or sets the parameter binding mode used for tracing and validation.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see cref="ParameterBindingMode.Named"/>. The mode is copied at construction
+        /// and does not change the provider's binding behavior.
+        /// </remarks>
+        public ParameterBindingMode ParameterBindingMode { get; set; } = ParameterBindingMode.Named;
+
+        internal bool StackTraceExcludedNamespacePrefixesSpecified { get; private set; } = DataAccessTrace.ExcludedPrefixesChanged;
+
+        /// <summary>
+        /// Gets or sets the namespace prefixes excluded from caller stack traces.
+        /// </summary>
+        /// <remarks>
+        /// The initial value comes from <see cref="DataAccessTrace.StackTraceExcludedNamespacePrefixes"/>.
+        /// Matching is ordinal and case-sensitive. A null value excludes no prefixes.
+        /// </remarks>
+        public IEnumerable<string>? StackTraceExcludedNamespacePrefixes
+        {
+            get;
+            set
+            {
+                field = value;
+                StackTraceExcludedNamespacePrefixesSpecified = true;
+            }
+        } = DataAccessTrace.StackTraceExcludedNamespacePrefixes;
+    }
+}

@@ -28,7 +28,7 @@ namespace DataAccessTracing
             _connection = connection;
             _context = context;
             _stopwatchFactory = stopwatchFactory;
-            _info = new(isBatch: true);
+            _info = new(context, isBatch: true);
         }
 
         // for Test
@@ -140,7 +140,7 @@ namespace DataAccessTracing
             }
             info.End();
             _traceHandler.OnBatchExecuted(info);
-            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
+            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
         public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken = default)
@@ -199,7 +199,7 @@ namespace DataAccessTracing
             }
             info.End();
             _traceHandler.OnBatchExecuted(info);
-            return new TracingDataReader(innerReader, _traceHandler, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
+            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
         }
 
         [SuppressMessage("Usage", "CA2215")]
@@ -245,7 +245,7 @@ namespace DataAccessTracing
         private BatchExecutionInfo.Disposer BeginExecution(out BatchExecutionInfo info, [CallerMemberName] string methodName = "")
         {
             Used();
-            var callerMethod = DataAccessTrace.GetCallerMethod(3);
+            var callerMethod = DataAccessTrace.GetCallerMethod(3, _context);
             var stopwatch = _stopwatchFactory();
             var connectionInfo = _connection?.Info;
             var transactionInfo = _transaction?.Info;

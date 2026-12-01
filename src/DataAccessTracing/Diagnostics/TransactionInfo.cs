@@ -28,7 +28,7 @@ namespace DataAccessTracing.Diagnostics
 
         private readonly IStopwatch _sw;
 
-        internal TransactionInfo(ConnectionInfo connectionInfo, IsolationLevel isolationLevel, IStopwatch stopwatch) : base(DbObjectKind.Transaction)
+        internal TransactionInfo(TracingContext context, ConnectionInfo connectionInfo, IsolationLevel isolationLevel, IStopwatch stopwatch) : base(DbObjectKind.Transaction, context)
         {
             ConnectionInfo = connectionInfo;
             IsolationLevel = isolationLevel;

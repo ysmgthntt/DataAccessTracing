@@ -32,7 +32,7 @@ namespace DataAccessTracing
             _factory = factory;
             _context = context;
             _stopwatchFactory = stopwatchFactory;
-            _info = new(_stopwatchFactory());
+            _info = new(context, _stopwatchFactory());
 
             if (innerConnection.State == ConnectionState.Open)
                 OpenConnection();
@@ -124,7 +124,7 @@ namespace DataAccessTracing
         protected override DbTransaction BeginDbTransaction(System.Data.IsolationLevel isolationLevel)
         {
             var innerTransaction = _innerConnection.BeginTransaction(isolationLevel);
-            return new TracingTransaction(innerTransaction, _traceHandler, this, _stopwatchFactory());
+            return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory());
         }
 
         protected override DbCommand CreateDbCommand()
@@ -161,7 +161,7 @@ namespace DataAccessTracing
         protected override async ValueTask<DbTransaction> BeginDbTransactionAsync(System.Data.IsolationLevel isolationLevel, CancellationToken cancellationToken)
         {
             var innerTransaction = await _innerConnection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
-            return new TracingTransaction(innerTransaction, _traceHandler, this, _stopwatchFactory());
+            return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory());
         }
 
         public override Task ChangeDatabaseAsync(string databaseName, CancellationToken cancellationToken = default)

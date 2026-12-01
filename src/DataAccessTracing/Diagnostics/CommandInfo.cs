@@ -15,6 +15,6 @@
         /// </remarks>
         public string? CommandText { get; internal set; }
 
-        internal CommandInfo(bool isBatch = false) : base(isBatch ? DbObjectKind.Batch : DbObjectKind.Command) { }
+        internal CommandInfo(TracingContext context, bool isBatch = false) : base(isBatch ? DbObjectKind.Batch : DbObjectKind.Command, context) { }
     }
 }

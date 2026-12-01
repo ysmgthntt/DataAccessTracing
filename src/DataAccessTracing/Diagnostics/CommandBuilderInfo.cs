@@ -5,6 +5,6 @@
     /// </summary>
     public sealed class CommandBuilderInfo : DbObjectInfo
     {
-        internal CommandBuilderInfo() : base(DbObjectKind.CommandBuilder) { }
+        internal CommandBuilderInfo(TracingContext context) : base(DbObjectKind.CommandBuilder, context) { }
     }
 }

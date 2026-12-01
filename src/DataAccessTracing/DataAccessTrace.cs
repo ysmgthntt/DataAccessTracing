@@ -152,7 +152,8 @@ namespace DataAccessTracing
             }
         }
 
-        private static bool s_excludePrefixesChanged;
+        private static bool s_excludedPrefixesChanged;
+        internal static bool ExcludedPrefixesChanged => s_excludedPrefixesChanged;
 
         /// <summary>
         /// Gets or sets the namespace prefixes to exclude when determining the caller's method from a stack trace.
@@ -168,12 +169,16 @@ namespace DataAccessTracing
             set
             {
                 field = value;
-                s_excludePrefixesChanged = true;
+                s_excludedPrefixesChanged = true;
             }
         } = new List<string>() { "System.", "Microsoft." }.AsReadOnly();
 
-        internal static MethodBase? GetCallerMethod(int startFrameCount)
+        internal static MethodBase? GetCallerMethod(int startFrameCount, TracingContext context)
         {
+            var useGlobalPrefixes = context.UseGlobalStackTracePrefixes;
+            var useDefaultPrefixes = useGlobalPrefixes ? !s_excludedPrefixesChanged : context.UseDefaultStackTracePrefixes;
+            var excludedPrefixes = useDefaultPrefixes ? null : useGlobalPrefixes ? StackTraceExcludedNamespacePrefixes : context.StackTraceExcludedNamespacePrefixes;
+
             var thisAssembly = typeof(DataAccessTrace).Assembly;
             var trace = new StackTrace();
             for (int index = startFrameCount; index < trace.FrameCount; index++)
@@ -188,7 +193,7 @@ namespace DataAccessTracing
                 // lambda method, anonymous type method, etc. are skipped.
                 if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
                     continue;
-                if (!s_excludePrefixesChanged)
+                if (useDefaultPrefixes)
                 {
                     if (!typeName.StartsWith("System.", StringComparison.Ordinal) &&
                         !typeName.StartsWith("Microsoft.", StringComparison.Ordinal))
@@ -199,9 +204,9 @@ namespace DataAccessTracing
                 else
                 {
                     bool exclude = false;
-                    if (StackTraceExcludedNamespacePrefixes is not null and var prefixes)
+                    if (excludedPrefixes is not null)
                     {
-                        foreach (var excludePrefix in prefixes)
+                        foreach (var excludePrefix in excludedPrefixes)
                         {
                             if (typeName.StartsWith(excludePrefix, StringComparison.Ordinal))
                             {

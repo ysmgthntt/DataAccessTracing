@@ -13,7 +13,7 @@ namespace DataAccessTracing
 
         internal DbProviderFactory InnerFactory => _innerFactory;
 
-        private protected DataAccessTraceHandler TraceHandler { get; }
+        private DataAccessTraceHandler TraceHandler { get; }
 
         internal TracingContextStore ContextStore { get; }
 
@@ -21,28 +21,14 @@ namespace DataAccessTracing
         /// Gets or sets a value indicating whether parameter validation is enabled.
         /// </summary>
         /// <remarks>
-        /// The initial value is determined by
-        /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/>.
+        /// The initial value is taken from the options, or from
+        /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/> when no options are supplied.
         /// The value is captured when a connection, command, or batch is created.
         /// </remarks>
         public bool IsParameterValidationEnabled
         {
             get => ContextStore.IsParameterValidationEnabled;
             set => ContextStore.IsParameterValidationEnabled = value;
-        }
-
-        /// <summary>
-        /// Gets or sets the parameter binding mode used for tracing and validation.
-        /// </summary>
-        /// <remarks>
-        /// The default is <see cref="ParameterBindingMode.Named"/>. The mode is captured when a connection,
-        /// command, or batch is created and does not change the provider's binding behavior.
-        /// </remarks>
-        /// <exception cref="ArgumentOutOfRangeException">The value is not a supported binding mode.</exception>
-        public ParameterBindingMode ParameterBindingMode
-        {
-            get => ContextStore.ParameterBindingMode;
-            set => ContextStore.ParameterBindingMode = value;
         }
 
         /// <summary>
@@ -74,6 +60,25 @@ namespace DataAccessTracing
             _innerFactory = innerFactory;
             TraceHandler = traceHandler;
             ContextStore = new TracingContextStore(traceHandler);
+        }
+
+        /// <summary>
+        /// Initializes a new instance with a trace handler and tracing options.
+        /// </summary>
+        /// <param name="innerFactory">The provider factory to wrap.</param>
+        /// <param name="traceHandler">The trace handler, or null to use the default handler.</param>
+        /// <param name="options">The tracing settings to copy.</param>
+        /// <exception cref="ArgumentNullException">The factory or options is null.</exception>
+        /// <exception cref="ArgumentException">The factory or options is invalid.</exception>
+        public TracingProviderFactory(DbProviderFactory innerFactory, DataAccessTraceHandler? traceHandler, DataAccessTracingOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(innerFactory);
+            ArgumentNullException.ThrowIfNull(options);
+            if (innerFactory is TracingProviderFactory)
+                throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
+            _innerFactory = innerFactory;
+            TraceHandler = traceHandler ?? DataAccessTrace.DefaultTraceHandler;
+            ContextStore = new TracingContextStore(TraceHandler, options);
         }
 
         private protected TracingProviderFactory()
@@ -122,10 +127,10 @@ namespace DataAccessTracing
                 _noDeriveParametersMethod = innerBuilder.GetType().GetMethod("DeriveParameters", BindingFlags.Public | BindingFlags.Static) is null;
 
             if (_noDeriveParametersMethod.Value)
-                return new TracingCommandBuilder(innerBuilder, TraceHandler);
+                return new TracingCommandBuilder(innerBuilder, ContextStore.Current);
 
             var t = typeof(TracingCommandBuilder<>).MakeGenericType(_innerFactory.GetType());
-            var cb = (DbCommandBuilder?)Activator.CreateInstance(t, innerBuilder, TraceHandler);
+            var cb = (DbCommandBuilder?)Activator.CreateInstance(t, innerBuilder, ContextStore.Current);
             return cb;
         }
 
@@ -143,7 +148,7 @@ namespace DataAccessTracing
         public override DbDataAdapter? CreateDataAdapter()
         {
             var innerAdapter = _innerFactory.CreateDataAdapter();
-            return innerAdapter is null ? null : new TracingDataAdapter(innerAdapter, TraceHandler);
+            return innerAdapter is null ? null : new TracingDataAdapter(innerAdapter, ContextStore.Current);
         }
 
         /// <inheritdoc />
@@ -212,7 +217,7 @@ namespace DataAccessTracing
         public override DbCommandBuilder? CreateCommandBuilder()
         {
             var innerBuilder = InnerFactory.CreateCommandBuilder();
-            return innerBuilder is null ? null : new TracingCommandBuilder<TDbProviderFactory>(innerBuilder, TraceHandler);
+            return innerBuilder is null ? null : new TracingCommandBuilder<TDbProviderFactory>(innerBuilder, ContextStore.Current);
         }
     }
 }

@@ -5,6 +5,6 @@ namespace DataAccessTracing.Diagnostics
     /// </summary>
     public sealed class DataSourceInfo : DbObjectInfo
     {
-        internal DataSourceInfo() : base(DbObjectKind.DataSource) { }
+        internal DataSourceInfo(TracingContext context) : base(DbObjectKind.DataSource, context) { }
     }
 }
