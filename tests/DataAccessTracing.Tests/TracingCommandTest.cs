@@ -49,7 +49,7 @@ namespace DataAccessTracing.Tests
                 using var raw = new TestConnection(true);
                 using var rawTransaction = new TestTransaction(raw, IsolationLevel.ReadCommitted);
                 using var inner = new TestCommand();
-                using var command = new TracingCommand(inner, new TracingContext(handler, true, ParameterBindingMode.PositionalQuestionMark), null, SystemStopwatch.Factory);
+                using var command = new TracingCommand(inner, new TracingContext(handler, true, ParameterBindingMode.Positional), null, SystemStopwatch.Factory);
                 TracingConnection wrapper;
                 if (throughTransaction)
                 {

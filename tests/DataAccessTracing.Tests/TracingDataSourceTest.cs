@@ -49,7 +49,7 @@ namespace DataAccessTracing.Tests
                 {
                     Assert.Same(original, factory.ContextStore.Current);
                     factory.IsParameterValidationEnabled = !original.IsParameterValidationEnabled;
-                    factory.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark;
+                    factory.ParameterBindingMode = ParameterBindingMode.Positional;
                 }
                 else
                 {
@@ -59,7 +59,7 @@ namespace DataAccessTracing.Tests
                     using var unchanged = source.CreateCommand("SELECT 2");
                     Assert.Same(original, unchanged.GetPrivateFieldValue<TracingContext>("_context"));
                     source.IsParameterValidationEnabled = !original.IsParameterValidationEnabled;
-                    source.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark;
+                    source.ParameterBindingMode = ParameterBindingMode.Positional;
                 }
 
                 using var updatedCommand = source.CreateCommand("SELECT 3");
@@ -68,7 +68,7 @@ namespace DataAccessTracing.Tests
                 var updated = updatedCommand.GetPrivateFieldValue<TracingContext>("_context")!;
                 Assert.NotSame(original, updated);
                 Assert.Equal(!original.IsParameterValidationEnabled, updated.IsParameterValidationEnabled);
-                Assert.Equal(ParameterBindingMode.PositionalQuestionMark, updated.ParameterBindingMode);
+                Assert.Equal(ParameterBindingMode.Positional, updated.ParameterBindingMode);
                 Assert.Same(handler, updated.TraceHandler);
                 Assert.Same(updated, updatedBatch.GetPrivateFieldValue<TracingContext>("_context"));
                 Assert.Same(updated, updatedConnection.GetPrivateFieldValue<TracingContext>("_context"));
@@ -94,14 +94,14 @@ namespace DataAccessTracing.Tests
             var factory = new TracingProviderFactory(new DataSourceProviderFactory(), handler);
             using var fromFactory = Assert.IsType<TracingDataSource>(factory.CreateDataSource("test"));
             Assert.Equal(ParameterBindingMode.Named, fromFactory.ParameterBindingMode);
-            Assert.Throws<InvalidOperationException>(() => fromFactory.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark);
-            factory.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark;
-            Assert.Equal(ParameterBindingMode.PositionalQuestionMark, fromFactory.ParameterBindingMode);
+            Assert.Throws<InvalidOperationException>(() => fromFactory.ParameterBindingMode = ParameterBindingMode.Positional);
+            factory.ParameterBindingMode = ParameterBindingMode.Positional;
+            Assert.Equal(ParameterBindingMode.Positional, fromFactory.ParameterBindingMode);
             using var inner = new TestDataSource();
             using var direct = new TracingDataSource(inner, handler);
             Assert.Equal(ParameterBindingMode.Named, direct.ParameterBindingMode);
             Assert.Throws<ArgumentOutOfRangeException>(() => direct.ParameterBindingMode = (ParameterBindingMode)999);
-            direct.ParameterBindingMode = ParameterBindingMode.PositionalQuestionMark;
+            direct.ParameterBindingMode = ParameterBindingMode.Positional;
             direct.IsParameterValidationEnabled = true;
             factory.IsParameterValidationEnabled = true;
 
@@ -115,7 +115,7 @@ namespace DataAccessTracing.Tests
                 foreach (var connection in new[] { created, opened, asyncOpened })
                 {
                     var connectionFactory = Assert.IsType<TracingProviderFactory>(DbProviderFactories.GetFactory(connection));
-                    Assert.Equal(ParameterBindingMode.PositionalQuestionMark, connectionFactory.ParameterBindingMode);
+                    Assert.Equal(ParameterBindingMode.Positional, connectionFactory.ParameterBindingMode);
                     using var command = connection.CreateCommand();
                     command.CommandType = CommandType.Text;
                     command.CommandText = "SELECT ?";

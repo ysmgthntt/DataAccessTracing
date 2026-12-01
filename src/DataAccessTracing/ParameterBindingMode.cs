@@ -13,7 +13,11 @@ namespace DataAccessTracing
         /// <summary>
         /// Matches question mark placeholders to parameters in collection order.
         /// </summary>
-        PositionalQuestionMark,
-        //OraclePositional,
+        Positional,
+
+        /// <summary>
+        /// Matches Oracle-style colon-prefixed placeholders to parameters in collection order.
+        /// </summary>
+        OraclePositional,
     }
 }
