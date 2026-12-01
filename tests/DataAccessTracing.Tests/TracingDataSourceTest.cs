@@ -87,11 +87,11 @@ namespace DataAccessTracing.Tests
                 CommandExecuted = _ => { },
                 InvalidParameterDetected = details => invalid.Add(details),
             };
-            var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.Positional };
-            var factory = new TracingProviderFactory(new DataSourceProviderFactory(), handler, options);
+            var options = new DataAccessTracingOptions { TraceHandler = handler, ParameterBindingMode = ParameterBindingMode.Positional };
+            var factory = new TracingProviderFactory(new DataSourceProviderFactory(), options);
             using var fromFactory = Assert.IsType<TracingDataSource>(factory.CreateDataSource("test"));
             using var inner = new TestDataSource();
-            using var direct = new TracingDataSource(inner, handler, options);
+            using var direct = new TracingDataSource(inner, options);
             direct.IsParameterValidationEnabled = true;
             factory.IsParameterValidationEnabled = true;
 
@@ -141,7 +141,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler();
             Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!));
             Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!, handler));
-            Assert.Throws<ArgumentNullException>("traceHandler", () => new TracingDataSource(inner, null!));
+            Assert.Throws<ArgumentNullException>("traceHandler", () => new TracingDataSource(inner, (DataAccessTraceHandler)null!));
             using var source = new TracingDataSource(inner, handler);
             Assert.Equal(DataAccessTrace.IsParameterValidationEnabledDefault, source.IsParameterValidationEnabled);
         }
