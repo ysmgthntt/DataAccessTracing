@@ -62,15 +62,17 @@ namespace DataAccessTracing
             return _getParameterPlaceholder(parameterOrdinal);
         }
 
-        private Action<DbDataAdapter>? _setRowUpdatingHandler;
-
         protected override void SetRowUpdatingHandler(DbDataAdapter adapter)
         {
-            SetDataAdapter();
-            if (adapter is TracingDataAdapter tracingDataAdapter)
-                adapter = tracingDataAdapter.GetInnerDataAdapter();
-            _setRowUpdatingHandler ??= CreateInnerBuilderMethodDelegate<Action<DbDataAdapter>>();
-            _setRowUpdatingHandler(adapter);
+            var innerAdapter = (adapter as TracingDataAdapter)?.GetInnerDataAdapter() ?? adapter;
+
+            // SetRowUpdatingHandler は base.DataAdapter が変更されたときに呼ばれる。
+            if (adapter == base.DataAdapter)
+                // Old Adapter
+                _innerBuilder.DataAdapter = null;
+            else
+                // New Adapter
+                _innerBuilder.DataAdapter = innerAdapter;
         }
 
         //
@@ -169,17 +171,13 @@ namespace DataAccessTracing
 
         private void SetDataAdapter()
         {
-            var da = DataAdapter;
-            if (da is TracingDataAdapter tracingDataAdapter)
+            static DbCommand? GetInnerCommand(DbCommand? command)
+                => (command as TracingCommand)?.GetInnerCommand() ?? command;
+
+            if (DataAdapter is TracingDataAdapter tracingDataAdapter)
             {
                 var innerDataAdapter = tracingDataAdapter.GetInnerDataAdapter();
-                var innerCommand = (tracingDataAdapter.SelectCommand as TracingCommand)?.GetInnerCommand();
-                innerDataAdapter.SelectCommand = innerCommand;
-                _innerBuilder.DataAdapter = innerDataAdapter;
-            }
-            else
-            {
-                _innerBuilder.DataAdapter = da;
+                innerDataAdapter.SelectCommand = GetInnerCommand(tracingDataAdapter.SelectCommand);
             }
         }
 
