@@ -50,16 +50,24 @@ namespace DataAccessTracing
 
         public override IDataParameter[] GetFillParameters() => _innerAdapter.GetFillParameters();
 
+        /* Use the inherited methods to report the wrapper's FillLoadOption state.
+           FillLoadOption is set on the wrapper and copied to the inner adapter only
+           before an operation, so the inner adapter may report a stale state.
+           For example, after setting FillLoadOption to Upsert, the inner adapter
+           could still report that FillLoadOption has not been set.
+           ShouldSerializeAcceptChangesDuringFill also depends on whether
+           FillLoadOption was explicitly set, not just on AcceptChangesDuringFill.
         public override bool ShouldSerializeAcceptChangesDuringFill() => _innerAdapter.ShouldSerializeAcceptChangesDuringFill();
 
         public override bool ShouldSerializeFillLoadOption() => _innerAdapter.ShouldSerializeFillLoadOption();
+        */
 
         //public override string ToString() => _innerAdapter.ToString();
 
         public override int Update(DataSet dataSet)
         {
             _info.Used();
-            CopyTableMappingsToInnerAdapter();
+            CopySettingsToInnerAdapter();
             _innerAdapter.InsertCommand = GetInnerCommand(InsertCommand);
             _innerAdapter.UpdateCommand = GetInnerCommand(UpdateCommand);
             _innerAdapter.DeleteCommand = GetInnerCommand(DeleteCommand);
@@ -95,7 +103,7 @@ namespace DataAccessTracing
         private T ExecuteWithTrace<T>(Func<T> innerAdapterMethod, [CallerMemberName] string methodName = "")
         {
             _info.Used();
-            CopyTableMappingsToInnerAdapter();
+            CopySettingsToInnerAdapter();
             var command = SelectCommand;
             if (command is TracingCommand tracingCommand)
             {
@@ -123,8 +131,18 @@ namespace DataAccessTracing
             }
         }
 
-        private void CopyTableMappingsToInnerAdapter()
+        private void CopySettingsToInnerAdapter()
         {
+            _innerAdapter.AcceptChangesDuringFill = AcceptChangesDuringFill;
+            _innerAdapter.AcceptChangesDuringUpdate = AcceptChangesDuringUpdate;
+            _innerAdapter.ContinueUpdateOnError = ContinueUpdateOnError;
+            _innerAdapter.MissingMappingAction = MissingMappingAction;
+            _innerAdapter.MissingSchemaAction = MissingSchemaAction;
+            if (base.ShouldSerializeFillLoadOption())
+                _innerAdapter.FillLoadOption = FillLoadOption;
+            else
+                _innerAdapter.ResetFillLoadOption();
+
             var innerTableMappings = _innerAdapter.TableMappings;
             innerTableMappings.Clear();
             foreach (ICloneable mapping in TableMappings)
