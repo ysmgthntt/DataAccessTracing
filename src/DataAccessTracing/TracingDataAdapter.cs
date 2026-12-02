@@ -20,6 +20,8 @@ namespace DataAccessTracing
             _traceHandler = context.TraceHandler;
             _info = new(context);
 
+            _innerAdapter.FillError += InnerAdapter_FillError;
+
             // ????
             // https://github.com/dotnet/runtime/blob/main/src/libraries/System.Data.Common/src/System/Data/Common/DataAdapter.cs#L43
             GC.ReRegisterForFinalize(this);
@@ -78,7 +80,10 @@ namespace DataAccessTracing
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
+                _innerAdapter.FillError -= InnerAdapter_FillError;
                 _innerAdapter.Dispose();
+            }
 
             base.Dispose(disposing);
 
@@ -148,6 +153,8 @@ namespace DataAccessTracing
             foreach (ICloneable mapping in TableMappings)
                 innerTableMappings.Add(mapping.Clone());
         }
+
+        private void InnerAdapter_FillError(object? sender, FillErrorEventArgs e) => OnFillError(e);
 
         // unused check
         // innerAdapter を呼び出したもの以外は base の DbDataAdapter に直接処理されるため、 override して Used のみ実施しておく。

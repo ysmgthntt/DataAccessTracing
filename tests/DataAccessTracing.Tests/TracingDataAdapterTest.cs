@@ -378,6 +378,106 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void FillErrorContinuesAndUnsubscribes()
+        {
+            using var connection = new TestConnection(true);
+            using var source = new DataTable();
+            source.Columns.Add("Value", typeof(string));
+            source.Rows.Add("invalid");
+            source.Rows.Add("42");
+            int executedCount = 0, exceptionCount = 0;
+            var traceHandler = new TestTraceHandler
+            {
+                CommandExecuting = (_) => { },
+                CommandExecuted = (_) => executedCount++,
+                CommandException = (_) => exceptionCount++,
+            };
+            using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
+            using var tracingCommand = new TracingCommand(command, traceHandler);
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, traceHandler) { SelectCommand = tracingCommand };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(int));
+            int errorCount = 0;
+            void HandleFillError(object? sender, FillErrorEventArgs e)
+            {
+                Assert.Same(adapter, sender);
+                Assert.Same(table, e.DataTable);
+                Assert.Equal("invalid", e.Values[0]);
+                Assert.NotNull(e.Errors);
+                errorCount++;
+                e.Continue = true;
+            }
+
+            adapter.FillError += HandleFillError;
+            Assert.Equal(1, adapter.Fill(dataSet));
+            Assert.Equal(1, errorCount);
+            Assert.Equal(42, table.Rows[0]["Value"]);
+            Assert.Equal(1, executedCount);
+            Assert.Equal(0, exceptionCount);
+
+            adapter.FillError -= HandleFillError;
+            Assert.Throws<ArgumentException>(() => adapter.Fill(dataSet));
+            Assert.Equal(1, errorCount);
+            Assert.Equal(1, executedCount);
+            Assert.Equal(1, exceptionCount);
+        }
+
+        [Fact]
+        public void FillErrorCanReplaceException()
+        {
+            using var connection = new TestConnection(true);
+            using var source = new DataTable();
+            source.Columns.Add("Value", typeof(string));
+            source.Rows.Add("invalid");
+            using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler()) { SelectCommand = command };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(int));
+            var replacement = new InvalidOperationException("replacement");
+            adapter.FillError += (sender, e) =>
+            {
+                Assert.Same(adapter, sender);
+                Assert.Same(table, e.DataTable);
+                Assert.Equal("invalid", e.Values[0]);
+                e.Errors = replacement;
+            };
+
+            Assert.Same(replacement, Assert.Throws<InvalidOperationException>(() => adapter.Fill(dataSet)));
+            Assert.Empty(table.Rows);
+        }
+
+        [Fact]
+        public void FillErrorForBaseOverloadIsRaisedOnce()
+        {
+            using var connection = new TestConnection(true);
+            using var source = new DataTable();
+            source.Columns.Add("Value", typeof(string));
+            source.Rows.Add("invalid");
+            source.Rows.Add("42");
+            using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler()) { SelectCommand = command };
+            using var table = new DataTable("Table");
+            table.Columns.Add("Value", typeof(int));
+            int errorCount = 0;
+            adapter.FillError += (sender, e) =>
+            {
+                Assert.Same(adapter, sender);
+                Assert.Same(table, e.DataTable);
+                errorCount++;
+                e.Continue = true;
+            };
+
+            Assert.Equal(1, adapter.Fill(table));
+            Assert.Equal(1, errorCount);
+            Assert.Equal(42, table.Rows[0]["Value"]);
+        }
+
+        [Fact]
         public void FillCopiesSettingsAndPreservesUnsetFillLoadOption()
         {
             using var connection = new TestConnection(true);
