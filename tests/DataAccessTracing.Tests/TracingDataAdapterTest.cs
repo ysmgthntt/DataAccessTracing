@@ -378,6 +378,137 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void FillCopiesSettingsAndPreservesUnsetFillLoadOption()
+        {
+            using var connection = new TestConnection(true);
+            using var source = new DataTable();
+            source.Columns.Add("Value", typeof(string));
+            source.Rows.Add("first");
+            using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
+            using var inner = new TestDataAdapter { FillLoadOption = LoadOption.Upsert };
+            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler())
+            {
+                SelectCommand = command,
+                AcceptChangesDuringFill = false,
+                MissingMappingAction = MissingMappingAction.Passthrough,
+                MissingSchemaAction = MissingSchemaAction.Add,
+            };
+            using var dataSet = new DataSet();
+
+            Assert.False(adapter.ShouldSerializeFillLoadOption());
+            Assert.True(adapter.ShouldSerializeAcceptChangesDuringFill());
+            Assert.Equal(1, adapter.Fill(dataSet));
+            Assert.False(inner.ShouldSerializeFillLoadOption());
+            Assert.Equal(DataRowState.Added, dataSet.Tables[0].Rows[0].RowState);
+
+            adapter.FillLoadOption = LoadOption.OverwriteChanges;
+            Assert.True(adapter.ShouldSerializeFillLoadOption());
+            Assert.False(adapter.ShouldSerializeAcceptChangesDuringFill());
+            using var second = new DataSet();
+            Assert.Equal(1, adapter.Fill(second));
+            Assert.True(inner.ShouldSerializeFillLoadOption());
+            Assert.Equal(LoadOption.OverwriteChanges, inner.FillLoadOption);
+            Assert.Equal(DataRowState.Unchanged, second.Tables[0].Rows[0].RowState);
+
+            adapter.ResetFillLoadOption();
+            using var third = new DataSet();
+            Assert.False(adapter.ShouldSerializeFillLoadOption());
+            Assert.Equal(1, adapter.Fill(third));
+            Assert.False(inner.ShouldSerializeFillLoadOption());
+            Assert.Equal(DataRowState.Added, third.Tables[0].Rows[0].RowState);
+        }
+
+        [Fact]
+        public void FillCopiesMissingSchemaAndMappingActions()
+        {
+            using var connection = new TestConnection(true);
+            using var source = new DataTable();
+            source.Columns.Add("Value", typeof(string));
+            source.Rows.Add("first");
+            using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler()) { SelectCommand = command };
+            using var dataSet = new DataSet();
+
+            adapter.MissingMappingAction = MissingMappingAction.Error;
+            Assert.Throws<InvalidOperationException>(() => adapter.Fill(dataSet));
+            Assert.Equal(MissingMappingAction.Error, inner.MissingMappingAction);
+
+            adapter.MissingMappingAction = MissingMappingAction.Passthrough;
+            adapter.MissingSchemaAction = MissingSchemaAction.Error;
+            Assert.Throws<InvalidOperationException>(() => adapter.Fill(dataSet));
+            Assert.Equal(MissingMappingAction.Passthrough, inner.MissingMappingAction);
+            Assert.Equal(MissingSchemaAction.Error, inner.MissingSchemaAction);
+
+            adapter.MissingSchemaAction = MissingSchemaAction.Add;
+            Assert.Equal(1, adapter.Fill(dataSet));
+            Assert.Equal("first", dataSet.Tables[0].Rows[0]["Value"]);
+        }
+
+        [Fact]
+        public void FillSchemaCopiesSettings()
+        {
+            using var connection = new TestConnection(true);
+            using var source = new DataTable();
+            source.Columns.Add("Value", typeof(string));
+            using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler())
+            {
+                SelectCommand = command,
+                MissingMappingAction = MissingMappingAction.Error,
+                MissingSchemaAction = MissingSchemaAction.Error,
+                AcceptChangesDuringFill = false,
+                FillLoadOption = LoadOption.Upsert,
+            };
+            using var dataSet = new DataSet();
+
+            Assert.Throws<InvalidOperationException>(() => adapter.FillSchema(dataSet, SchemaType.Mapped));
+            Assert.Equal(MissingMappingAction.Error, inner.MissingMappingAction);
+            Assert.Equal(MissingSchemaAction.Error, inner.MissingSchemaAction);
+            Assert.False(inner.AcceptChangesDuringFill);
+            Assert.Equal(LoadOption.Upsert, inner.FillLoadOption);
+        }
+
+        [Fact]
+        public void UpdateCopiesSettingsAndContinuesOnError()
+        {
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler())
+            {
+                InsertCommand = command,
+                AcceptChangesDuringUpdate = false,
+                ContinueUpdateOnError = true,
+                MissingMappingAction = MissingMappingAction.Error,
+                MissingSchemaAction = MissingSchemaAction.Error,
+            };
+            adapter.TableMappings.Add("Table", "Table");
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            var row = table.Rows.Add("first");
+
+            Assert.Equal(1, adapter.Update(dataSet));
+            Assert.Equal(DataRowState.Added, row.RowState);
+            Assert.False(inner.AcceptChangesDuringUpdate);
+            Assert.True(inner.ContinueUpdateOnError);
+            Assert.Equal(MissingMappingAction.Error, inner.MissingMappingAction);
+            Assert.Equal(MissingSchemaAction.Error, inner.MissingSchemaAction);
+
+            command.ThrowException = new InvalidOperationException("update failed");
+            Assert.Equal(0, adapter.Update(dataSet));
+            Assert.True(row.HasErrors);
+            Assert.Equal(DataRowState.Added, row.RowState);
+
+            row.ClearErrors();
+            adapter.ContinueUpdateOnError = false;
+            Assert.Throws<InvalidOperationException>(() => adapter.Update(dataSet));
+            Assert.False(inner.ContinueUpdateOnError);
+        }
+
+        [Fact]
         public void FillSchemaByBase()
         {
             int unusedCount = 0;
