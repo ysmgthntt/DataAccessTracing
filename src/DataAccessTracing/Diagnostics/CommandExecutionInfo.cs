@@ -148,8 +148,8 @@ namespace DataAccessTracing.Diagnostics
         /// <remarks>
         /// Expansion follows the configured binding mode without parsing SQL, so literals and comments may be affected.
         /// Oracle positional expansion treats each occurrence separately and may differ from PL/SQL or provider behavior.
-        /// The result is intended for diagnostics and may contain sensitive or personal information;
-        /// handle it with care, especially when logging it.
+        /// Values of parameters whose names match a sensitive keyword are replaced with <c>'***'</c>.
+        /// Other values may still contain sensitive or personal information; handle the result with care.
         /// </remarks>
         public string GetParameterExpandedCommandText()
             => _expandedCommandText ??= CommandType == CommandType.StoredProcedure ? GetStoredProcCommandText() : ExpandCommandText();
@@ -163,8 +163,8 @@ namespace DataAccessTracing.Diagnostics
         /// An enumerable collection of the command's parameters.
         /// </returns>
         /// <remarks>
-        /// Parameter values may contain sensitive or personal information; handle them with care,
-        /// especially when logging or storing them.
+        /// Sensitive values are masked only when <see cref="DataAccessTracingOptions.IsParameterInfoValueMaskingEnabled"/> is enabled.
+        /// Otherwise values may contain sensitive or personal information; handle them with care.
         /// </remarks>
         public IEnumerable<ParameterInfo> GetParameters()
             // 代入はしない。
@@ -174,8 +174,14 @@ namespace DataAccessTracing.Diagnostics
         {
             if (_parameterCollection is null)
                 yield break;
+            var masking = _context.SensitiveParameterMasking;
             foreach (DbParameter parameter in _parameterCollection)
-                yield return new ParameterInfo(parameter.ParameterName, parameter.Value, parameter.DbType, parameter.Direction);
+            {
+                if (masking.IsParameterInfoValueMaskingEnabled && masking.IsSensitive(parameter.ParameterName))
+                    yield return new ParameterInfo(parameter.ParameterName, SensitiveParameterMasking.MaskedValue, parameter.DbType, parameter.Direction, true);
+                else
+                    yield return new ParameterInfo(parameter.ParameterName, parameter.Value, parameter.DbType, parameter.Direction);
+            }
         }
 
         internal void Begin()
@@ -349,7 +355,12 @@ namespace DataAccessTracing.Diagnostics
             return sql;
         }
 
-        private static string? FormatParameterValue(ParameterInfo parameter) => parameter switch
+        private string? FormatParameterValue(ParameterInfo parameter)
+            => parameter.IsValueMasked || _context.SensitiveParameterMasking.IsSensitive(parameter.ParameterName)
+                ? SensitiveParameterMasking.MaskedValue
+                : FormatRawParameterValue(parameter);
+
+        private static string? FormatRawParameterValue(ParameterInfo parameter) => parameter switch
         {
             { Value: null or DBNull } => "NULL",
             {
@@ -380,7 +391,10 @@ namespace DataAccessTracing.Diagnostics
             {
                 string direction = p.Direction == ParameterDirection.Input ? "" : " " + p.Direction;
                 sb.AppendLine();
-                sb.Append(null, $"{p.ParameterName} ({p.DbType}{direction}): {p.Value}");
+                object? value = p.IsValueMasked || _context.SensitiveParameterMasking.IsSensitive(p.ParameterName)
+                    ? SensitiveParameterMasking.MaskedValue
+                    : p.Value;
+                sb.Append(null, $"{p.ParameterName} ({p.DbType}{direction}): {value}");
             }
 
             var text = sb.ToString();

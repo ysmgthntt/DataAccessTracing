@@ -31,6 +31,7 @@
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTraceHandler.cs" Link="Mocks\TestTraceHandler.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTransaction.cs" Link="Mocks\TestTransaction.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Polyfill.cs" Link="Polyfill.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SensitiveParameterMaskingTest.cs" Link="SensitiveParameterMaskingTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.cs" Link="SqlServerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TestHelper.cs" Link="TestHelper.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingCommandBuilderTest.cs" Link="TracingCommandBuilderTest.cs" />
