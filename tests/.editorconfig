@@ -8,5 +8,8 @@ dotnet_diagnostic.IDE0330.severity = silent
 # CA1861: 引数として定数配列を使用しない
 dotnet_diagnostic.CA1861.severity = silent
 
+# xUnit2013: Do not use equality check to check for collection size
+dotnet_diagnostic.xUnit2013.severity = error
+
 # xUnit2033: Use the assertion return value instead of re-deriving it
 dotnet_diagnostic.xUnit2033.severity = error

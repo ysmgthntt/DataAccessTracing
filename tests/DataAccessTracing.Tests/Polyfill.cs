@@ -23,6 +23,15 @@ namespace DataAccessTracing.Tests
             }
 
             public static void Fail() => throw new Xunit.Sdk.AssertException("Assert.Fail() Failure");
+
+            public static void Contains<T>(IEnumerable<T> collection, Func<T, bool> filter)
+                => Assert.True(collection.Any(filter));
+
+            public static void DoesNotContain<T>(IEnumerable<T> collection, Func<T, bool> filter)
+                => Assert.False(collection.Any(filter));
+
+            public static T Single<T>(IEnumerable<T> collection, Func<T, bool> predicate)
+                => Assert.Single(collection.Where(predicate));
         }
     }
 }
