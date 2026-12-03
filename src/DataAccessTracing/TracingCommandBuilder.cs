@@ -12,12 +12,14 @@ namespace DataAccessTracing
     {
         private readonly DbCommandBuilder _innerBuilder;
         private readonly DataAccessTraceHandler _traceHandler;
+        private readonly TracingContext _context;
         private readonly CommandBuilderInfo _info;
 
         internal TracingCommandBuilder(DbCommandBuilder innerBuilder, TracingContext context)
         {
             _innerBuilder = innerBuilder;
             _traceHandler = context.TraceHandler;
+            _context = context;
             _info = new(context);
         }
 
@@ -64,15 +66,31 @@ namespace DataAccessTracing
 
         protected override void SetRowUpdatingHandler(DbDataAdapter adapter)
         {
-            var innerAdapter = (adapter as TracingDataAdapter)?.GetInnerDataAdapter() ?? adapter;
+            var tracingDataAdapter = adapter as TracingDataAdapter;
 
             // SetRowUpdatingHandler は base.DataAdapter が変更されたときに呼ばれる。
             if (adapter == base.DataAdapter)
+            {
                 // Old Adapter
+                tracingDataAdapter?.RowUpdating -= TracingDataAdapter_RowUpdating;
                 _innerBuilder.DataAdapter = null;
+            }
             else
+            {
                 // New Adapter
-                _innerBuilder.DataAdapter = innerAdapter;
+                tracingDataAdapter?.RowUpdating += TracingDataAdapter_RowUpdating;
+                _innerBuilder.DataAdapter = tracingDataAdapter?.GetInnerDataAdapter() ?? adapter;
+            }
+        }
+
+        void TracingDataAdapter_RowUpdating(object? sender, RowUpdatingEventArgs e)
+        {
+            // TracingDataAdapter での実行
+            if (e is TracingRowUpdatingEventArgs)
+                RowUpdatingHandler(e);
+            // InnerDataAdapter での実行
+            else
+                _innerBuilder.SetAllValues = SetAllValues;
         }
 
         //
@@ -114,10 +132,38 @@ namespace DataAccessTracing
         protected override DbCommand InitializeCommand(DbCommand? command)
         {
             SetDataAdapter();
-            if (command is TracingCommand tracingCommand)
-                command = tracingCommand.GetInnerCommand();
+            TracingCommand? tracingCommand = command as TracingCommand;
+            DbCommand? oldInnerCommand = null;
+            TracingConnection? tracingConnection = null;
+            TracingTransaction? tracingTransaction = null;
+            if (tracingCommand is not null)
+            {
+                command = oldInnerCommand = tracingCommand.GetInnerCommand();
+                tracingConnection = tracingCommand.Connection as TracingConnection;
+                tracingTransaction = tracingCommand.Transaction as TracingTransaction;
+            }
             _initializeCommand ??= CreateInnerBuilderMethodDelegate<Func<DbCommand?, DbCommand>>();
-            return _initializeCommand(command);
+            command = _initializeCommand(command);
+            if (command is not TracingCommand)
+            {
+                if (command == oldInnerCommand)
+                {
+                    command = tracingCommand!;
+                }
+                else
+                {
+                    var connection = command.Connection;
+                    if (tracingConnection is not null && tracingConnection.InnerConnection == connection)
+                        connection = tracingConnection;
+                    var trans = command.Transaction;
+                    if (tracingTransaction is not null && tracingTransaction.InnerTransaction == trans)
+                        trans = tracingTransaction;
+#pragma warning disable CA2000
+                    command = new TracingCommand(command, _context, null) { Connection = connection, Transaction = trans };
+#pragma warning restore CA2000
+                }
+            }
+            return command;
         }
 
         public override string QuoteIdentifier(string unquotedIdentifier) => _innerBuilder.QuoteIdentifier(unquotedIdentifier);
@@ -140,7 +186,11 @@ namespace DataAccessTracing
             set => _innerBuilder.QuoteSuffix = value;
         }
 
-        public override void RefreshSchema() => _innerBuilder.RefreshSchema();
+        public override void RefreshSchema()
+        {
+            base.RefreshSchema();
+            _innerBuilder.RefreshSchema();
+        }
 
 #if NET
         [AllowNull]

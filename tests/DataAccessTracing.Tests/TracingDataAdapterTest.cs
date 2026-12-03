@@ -571,6 +571,31 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void UpdateDataSetSynchronizesSelectCommand()
+        {
+            using var connection = new TestConnection(true);
+            using var first = new TestCommand { Connection = connection };
+            using var second = new TestCommand { Connection = connection };
+            using var wrapped = new TracingCommand(second, new TestTraceHandler());
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler());
+            using var dataSet = new DataSet();
+            dataSet.Tables.Add("Table");
+
+            adapter.SelectCommand = first;
+            Assert.Equal(0, adapter.Update(dataSet));
+            Assert.Same(first, inner.SelectCommand);
+
+            adapter.SelectCommand = wrapped;
+            Assert.Equal(0, adapter.Update(dataSet));
+            Assert.Same(second, inner.SelectCommand);
+
+            adapter.SelectCommand = null;
+            Assert.Equal(0, adapter.Update(dataSet));
+            Assert.Null(inner.SelectCommand);
+        }
+
+        [Fact]
         public void UpdateCopiesSettingsAndContinuesOnError()
         {
             using var connection = new TestConnection(true);

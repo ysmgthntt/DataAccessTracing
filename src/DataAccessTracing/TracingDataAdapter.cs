@@ -73,8 +73,13 @@ namespace DataAccessTracing
 
         public override int Update(DataSet dataSet)
         {
+            static DbCommand? GetInnerCommand(DbCommand? command)
+                => (command as TracingCommand)?.GetInnerCommand() ?? command;
+
             _info.Used();
             CopySettingsToInnerAdapter();
+            // Command builders use the select command's schema to generate update commands.
+            _innerAdapter.SelectCommand = GetInnerCommand(SelectCommand);
             _innerAdapter.InsertCommand = GetInnerCommand(InsertCommand);
             _innerAdapter.UpdateCommand = GetInnerCommand(UpdateCommand);
             _innerAdapter.DeleteCommand = GetInnerCommand(DeleteCommand);
@@ -179,9 +184,6 @@ namespace DataAccessTracing
                 _traceHandler.OnUnusedObjectDetected(_info);
         }
 
-        private static DbCommand? GetInnerCommand(DbCommand? command)
-            => (command as TracingCommand)?.GetInnerCommand() ?? command;
-
         //
 
         internal DbDataAdapter GetInnerDataAdapter()
@@ -272,7 +274,11 @@ namespace DataAccessTracing
         // RowUpdating, RowUpdated
 
         private static readonly object s_eventRowUpdating = new();
+        private static readonly object s_eventRowUpdated = new();
+
         private RowUpdateEventProxy<RowUpdatingEventArgs>? _rowUpdatingProxy;
+        private RowUpdateEventProxy<RowUpdatedEventArgs>? _rowUpdatedProxy;
+
         public event EventHandler<RowUpdatingEventArgs> RowUpdating
         {
             add
@@ -286,11 +292,7 @@ namespace DataAccessTracing
             }
             remove => Events.RemoveHandler(s_eventRowUpdating, value);
         }
-        protected override void OnRowUpdating(RowUpdatingEventArgs value)
-            => ((EventHandler<RowUpdatingEventArgs>?)Events[s_eventRowUpdating])?.Invoke(this, value);
 
-        private static readonly object s_eventRowUpdated = new();
-        private RowUpdateEventProxy<RowUpdatedEventArgs>? _rowUpdatedProxy;
         public event EventHandler<RowUpdatedEventArgs> RowUpdated
         {
             add
@@ -304,8 +306,16 @@ namespace DataAccessTracing
             }
             remove => Events.RemoveHandler(s_eventRowUpdated, value);
         }
+
         protected override void OnRowUpdated(RowUpdatedEventArgs value)
             => ((EventHandler<RowUpdatedEventArgs>?)Events[s_eventRowUpdated])?.Invoke(this, value);
+        protected override void OnRowUpdating(RowUpdatingEventArgs value)
+            => ((EventHandler<RowUpdatingEventArgs>?)Events[s_eventRowUpdating])?.Invoke(this, value);
+
+        protected override RowUpdatingEventArgs CreateRowUpdatingEvent(DataRow dataRow, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
+            => new TracingRowUpdatingEventArgs(dataRow, command, statementType, tableMapping);
+        protected override RowUpdatedEventArgs CreateRowUpdatedEvent(DataRow dataRow, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
+            => new TracingRowUpdatedEventArgs(dataRow, command, statementType, tableMapping);
 
         private sealed class RowUpdateEventProxy<TEventArgs>
             where TEventArgs : EventArgs
@@ -367,4 +377,12 @@ namespace DataAccessTracing
             catch { }
         }
     }
+
+    internal sealed class TracingRowUpdatingEventArgs(DataRow row, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
+        : RowUpdatingEventArgs(row, command, statementType, tableMapping)
+    { }
+
+    internal sealed class TracingRowUpdatedEventArgs(DataRow row, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
+        : RowUpdatedEventArgs(row, command, statementType, tableMapping)
+    { }
 }
