@@ -1,35 +1,30 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
-using System.Text;
 using DataAccessTracing.Tests.Mocks;
+#if !NET35
 using Microsoft.Data.SqlClient;
-using Testcontainers.MsSql;
+#else
+using System.Data.SqlClient;
+#endif
 
 namespace DataAccessTracing.Tests
 {
-    public class SqlServerFixture : IAsyncLifetime
+    public class SqlServerTest
+#if !NET35
+        (SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
+#else
+        : IUseFixture<DataAccessTracing.Tests.Net35.SqlServerFixture>
+#endif
     {
-        private readonly MsSqlContainer _msSqlContainer = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04")
-            .Build();
-
-        public async ValueTask InitializeAsync()
-        {
-            await _msSqlContainer.StartAsync();
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            return _msSqlContainer.DisposeAsync();
-        }
-
-        public string ConnectionString => _msSqlContainer.GetConnectionString();
-    }
-
-    public class SqlServerTest(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
-    {
+#if !NET35
         private string ConnectionString { get; } = fixture.ConnectionString;
+#else
+        private string ConnectionString { get; set; } = "";
+        public void SetFixture(DataAccessTracing.Tests.Net35.SqlServerFixture fixture)
+        {
+            ConnectionString = fixture.ConnectionString;
+        }
+#endif
 
         private void RunWithProviders(Action<DbProviderFactory, DbConnection, DbTransaction> test, TestTraceHandler? traceHandler = null)
         {
@@ -311,7 +306,8 @@ namespace DataAccessTracing.Tests
             GC.Collect();
             GC.WaitForPendingFinalizers();
 
-            Assert.All(references, reference => Assert.False(reference.IsAlive));
+            foreach (var reference in references)
+                Assert.False(reference.IsAlive);
             Assert.Empty(leaks);
         }
 
