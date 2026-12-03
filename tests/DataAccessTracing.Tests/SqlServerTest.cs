@@ -1,0 +1,591 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
+using System.Text;
+using DataAccessTracing.Tests.Mocks;
+using Microsoft.Data.SqlClient;
+using Testcontainers.MsSql;
+
+namespace DataAccessTracing.Tests
+{
+    public class SqlServerFixture : IAsyncLifetime
+    {
+        private readonly MsSqlContainer _msSqlContainer = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04")
+            .Build();
+
+        public async ValueTask InitializeAsync()
+        {
+            await _msSqlContainer.StartAsync();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            return _msSqlContainer.DisposeAsync();
+        }
+
+        public string ConnectionString => _msSqlContainer.GetConnectionString();
+    }
+
+    public class SqlServerTest(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
+    {
+        private string ConnectionString { get; } = fixture.ConnectionString;
+
+        private void RunWithProviders(Action<DbProviderFactory, DbConnection, DbTransaction> test, TestTraceHandler? traceHandler = null)
+        {
+            DbProviderFactory[] factories =
+            [
+                SqlClientFactory.Instance,
+                traceHandler is null
+                    ? new TracingProviderFactory(SqlClientFactory.Instance)
+                    : new TracingProviderFactory(SqlClientFactory.Instance, traceHandler),
+            ];
+
+            foreach (var factory in factories)
+            {
+                using var connection = factory.CreateConnection()!;
+                connection.ConnectionString = ConnectionString;
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                using (var setup = connection.CreateCommand())
+                {
+                    setup.Transaction = transaction;
+                    setup.CommandText = @"
+                        CREATE TABLE CommandBuilderTestRows (
+                            Id INT NOT NULL PRIMARY KEY,
+                            Name NVARCHAR(50) NULL
+                        );
+                        INSERT INTO CommandBuilderTestRows (Id, Name)
+                        VALUES (1, N'Original'), (2, N'Delete');";
+                    setup.ExecuteNonQuery();
+                }
+
+                test(factory, connection, transaction);
+                transaction.Rollback();
+            }
+        }
+
+        private void UpdateRows(bool assignGeneratedCommands, bool useColumnsForParameterNames, bool useDataSet = false)
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var select = factory.CreateCommand()!;
+                select.Connection = connection;
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows ORDER BY Id";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+
+                if (assignGeneratedCommands)
+                {
+                    adapter.InsertCommand = builder.GetInsertCommand(useColumnsForParameterNames);
+                    adapter.UpdateCommand = builder.GetUpdateCommand(useColumnsForParameterNames);
+                    adapter.DeleteCommand = builder.GetDeleteCommand(useColumnsForParameterNames);
+                }
+
+                using var dataSet = new DataSet();
+                using var table = new DataTable("Table");
+                dataSet.Tables.Add(table);
+                Assert.Equal(2, useDataSet ? adapter.Fill(dataSet) : adapter.Fill(table));
+                table.Rows[0]["Name"] = "Updated";
+                table.Rows[1].Delete();
+                table.Rows.Add(3, "Inserted");
+                Assert.Equal(3, useDataSet ? adapter.Update(dataSet) : adapter.Update(table));
+                Assert.Equal(DataRowState.Unchanged, table.Rows[0].RowState);
+                Assert.Equal(DataRowState.Unchanged, table.Rows[1].RowState);
+
+                table.Clear();
+                Assert.Equal(2, useDataSet ? adapter.Fill(dataSet) : adapter.Fill(table));
+                Assert.Equal(1, table.Rows[0]["Id"]);
+                Assert.Equal("Updated", table.Rows[0]["Name"]);
+                Assert.Equal(3, table.Rows[1]["Id"]);
+                Assert.Equal("Inserted", table.Rows[1]["Name"]);
+            });
+        }
+
+        [Fact]
+        public void CommandBuilderAutomaticallyUpdatesRows()
+        {
+            UpdateRows(assignGeneratedCommands: false, useColumnsForParameterNames: false);
+        }
+
+        [Fact]
+        public void CommandBuilderAutomaticallyUpdatesDataSet()
+        {
+            UpdateRows(assignGeneratedCommands: false, useColumnsForParameterNames: false, useDataSet: true);
+        }
+
+        private void VerifyAutomaticCommandsUseTransaction(bool useDataSet)
+        {
+            DbProviderFactory[] factories =
+            [
+                SqlClientFactory.Instance,
+                new TracingProviderFactory(SqlClientFactory.Instance),
+            ];
+            foreach (var factory in factories)
+            {
+                using var connection = factory.CreateConnection()!;
+                connection.ConnectionString = ConnectionString;
+                connection.Open();
+                using (var setup = connection.CreateCommand())
+                {
+                    setup.CommandText = @"
+                        CREATE TABLE #CommandBuilderTransactionRows (
+                            Id INT NOT NULL PRIMARY KEY,
+                            Name NVARCHAR(50) NOT NULL
+                        );
+                        INSERT INTO #CommandBuilderTransactionRows (Id, Name)
+                        VALUES (1, N'Original'), (2, N'Delete');";
+                    setup.ExecuteNonQuery();
+                }
+
+                using var transaction = connection.BeginTransaction();
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM #CommandBuilderTransactionRows ORDER BY Id";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+                using var dataSet = new DataSet();
+                var table = dataSet.Tables.Add("Table");
+                Assert.Equal(2, useDataSet ? adapter.Fill(dataSet) : adapter.Fill(table));
+                table.Rows[0]["Name"] = "Updated";
+                table.Rows[1].Delete();
+                table.Rows.Add(3, "Inserted");
+                Assert.Equal(3, useDataSet ? adapter.Update(dataSet) : adapter.Update(table));
+
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Id, Name FROM #CommandBuilderTransactionRows ORDER BY Id";
+                static List<(int Id, string Name)> ReadRows(DbCommand command)
+                {
+                    using var reader = command.ExecuteReader();
+                    var rows = new List<(int Id, string Name)>();
+                    while (reader.Read())
+                        rows.Add((reader.GetInt32(0), reader.GetString(1)));
+                    return rows;
+                }
+                Assert.Equal(new[] { (1, "Updated"), (3, "Inserted") }, ReadRows(verify));
+
+                transaction.Rollback();
+                verify.Transaction = null;
+                Assert.Equal(new[] { (1, "Original"), (2, "Delete") }, ReadRows(verify));
+            }
+        }
+
+        [Fact]
+        public void CommandBuilderDataTableUpdatesUseSelectTransaction()
+        {
+            VerifyAutomaticCommandsUseTransaction(useDataSet: false);
+        }
+
+        [Fact]
+        public void CommandBuilderDataSetUpdatesUseSelectTransaction()
+        {
+            VerifyAutomaticCommandsUseTransaction(useDataSet: true);
+        }
+
+        [Fact]
+        public void CommandBuilderUpdatesDataSetAfterFillingDataTable()
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows WHERE Id = 1";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+                using var dataSet = new DataSet();
+                var table = dataSet.Tables.Add("Table");
+                Assert.Equal(1, adapter.Fill(table));
+                table.Rows[0]["Name"] = "Updated";
+
+                Assert.Equal(1, adapter.Update(dataSet));
+                Assert.Equal(DataRowState.Unchanged, table.Rows[0].RowState);
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Name FROM CommandBuilderTestRows WHERE Id = 1";
+                Assert.Equal("Updated", verify.ExecuteScalar());
+            });
+        }
+
+        [Fact]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0042")]
+        public void CommandBuilderTracesAutomaticDataTableUpdates()
+        {
+            var executing = new List<(Guid Id, string Text)>();
+            var executed = new List<(Guid Id, string Text, int RecordsAffected)>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                RollbackTransaction = _ => { },
+                CommandExecuting = info => executing.Add((info.ExecutionId, info.CommandText)),
+                CommandExecuted = info => executed.Add((info.ExecutionId, info.CommandText, info.RecordsAffected)),
+                DataReaderClosed = _ => { },
+            };
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var setup = connection.CreateCommand();
+                setup.Transaction = transaction;
+                setup.CommandText = "INSERT INTO CommandBuilderTestRows (Id, Name) VALUES (3, N'Original 2'), (4, N'Delete 2')";
+                Assert.Equal(2, setup.ExecuteNonQuery());
+
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows ORDER BY Id";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+                using var table = new DataTable();
+                Assert.Equal(4, adapter.Fill(table));
+                table.Rows[0]["Name"] = "Updated 1";
+                table.Rows[1].Delete();
+                table.Rows[2]["Name"] = "Updated 2";
+                table.Rows[3].Delete();
+                table.Rows.Add(5, "Inserted 1");
+                table.Rows.Add(6, "Inserted 2");
+                executing.Clear();
+                executed.Clear();
+
+                Assert.Equal(6, adapter.Update(table));
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows ORDER BY Id";
+                using (var reader = verify.ExecuteReader())
+                {
+                    var rows = new List<(int Id, string Name)>();
+                    while (reader.Read())
+                        rows.Add((reader.GetInt32(0), reader.GetString(1)));
+                    Assert.Equal(new[] { (1, "Updated 1"), (3, "Updated 2"), (5, "Inserted 1"), (6, "Inserted 2") }, rows);
+                }
+
+                if (factory is TracingProviderFactory)
+                {
+                    var statements = new[] { "UPDATE", "DELETE", "UPDATE", "DELETE", "INSERT", "INSERT" };
+                    var commands = executing.Where(item => statements.Any(statement =>
+                        item.Text.StartsWith(statement + " ", StringComparison.OrdinalIgnoreCase))).ToArray();
+                    Assert.Equal(statements, commands.Select(item => item.Text.Split(' ')[0].ToUpperInvariant()));
+                    Assert.Equal(6, commands.Select(item => item.Id).Distinct().Count());
+                    foreach (var command in commands)
+                    {
+                        var completion = Assert.Single(executed, item => item.Id == command.Id);
+                        Assert.Equal(command.Text, completion.Text);
+                        Assert.Equal(1, completion.RecordsAffected);
+                    }
+                }
+                else
+                {
+                    Assert.Empty(executing);
+                    Assert.Empty(executed);
+                }
+            }, handler);
+        }
+
+        [Fact]
+        public void CommandBuilderAutomaticCommandsDoNotReportDisposeLeaks()
+        {
+            var leaks = new List<string>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                RollbackTransaction = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = _ => { },
+                DataReaderClosed = _ => { },
+                DisposeLeakDetected = info => leaks.Add(info.Kind.ToString()),
+            };
+            var references = UseAutomaticCommands(handler);
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+
+            Assert.All(references, reference => Assert.False(reference.IsAlive));
+            Assert.Empty(leaks);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private List<WeakReference> UseAutomaticCommands(TestTraceHandler handler)
+        {
+            var references = new List<WeakReference>();
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                if (factory is not TracingProviderFactory)
+                    return;
+
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows ORDER BY Id";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+                using var table = new DataTable();
+                Assert.Equal(2, adapter.Fill(table));
+                table.Rows[0]["Name"] = "Updated";
+                table.Rows[1].Delete();
+                table.Rows.Add(3, "Inserted");
+                Assert.Equal(3, adapter.Update(table));
+
+                foreach (var command in new[] { builder.GetUpdateCommand(), builder.GetDeleteCommand(), builder.GetInsertCommand() })
+                {
+                    Assert.IsType<TracingCommand>(command);
+                    Assert.IsType<TracingConnection>(command.Connection);
+                    references.Add(new WeakReference(command));
+                    references.Add(new WeakReference(command.Connection));
+                }
+            }, handler);
+            Assert.Equal(6, references.Count);
+            return references;
+        }
+
+        [Fact]
+        public void CommandBuilderGeneratedCommandsUpdateRows()
+        {
+            UpdateRows(assignGeneratedCommands: true, useColumnsForParameterNames: false);
+        }
+
+        [Fact]
+        public void CommandBuilderGeneratedCommandsWithColumnNamesUpdateRows()
+        {
+            UpdateRows(assignGeneratedCommands: true, useColumnsForParameterNames: true);
+        }
+
+        [Fact]
+        public void CommandBuilderQuotesIdentifiers()
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.QuotePrefix = "[";
+                builder.QuoteSuffix = "]";
+                Assert.Equal("[", builder.QuotePrefix);
+                Assert.Equal("]", builder.QuoteSuffix);
+                Assert.Equal("[Column]]Name]", builder.QuoteIdentifier("Column]Name"));
+                Assert.Equal("Column]Name", builder.UnquoteIdentifier("[Column]]Name]"));
+            });
+        }
+
+        [Fact]
+        public void CommandBuilderRefreshSchemaUsesChangedSelectColumns()
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id FROM CommandBuilderTestRows";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+
+                var first = builder.GetInsertCommand();
+                Assert.Contains(first.Parameters.Cast<DbParameter>(), parameter => parameter.SourceColumn == "Id");
+                Assert.DoesNotContain(first.Parameters.Cast<DbParameter>(), parameter => parameter.SourceColumn == "Name");
+
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows";
+                builder.RefreshSchema();
+                var refreshed = builder.GetInsertCommand();
+                Assert.Contains(refreshed.Parameters.Cast<DbParameter>(), parameter => parameter.SourceColumn == "Id");
+                Assert.True(refreshed.Parameters.Cast<DbParameter>().Any(parameter => parameter.SourceColumn == "Name"),
+                    $"{factory.GetType().Name}: refreshed command must include Name");
+            });
+        }
+
+        [Fact]
+        public void CommandBuilderRefreshSchemaUpdatesAutomaticCommands()
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id FROM CommandBuilderTestRows WHERE Id = 1";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+
+                using var first = new DataSet();
+                Assert.Equal(1, adapter.Fill(first));
+                first.Tables[0].Rows[0]["Id"] = 3;
+                Assert.Equal(1, adapter.Update(first));
+
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows WHERE Id = 3";
+                builder.RefreshSchema();
+                using var refreshed = new DataSet();
+                Assert.Equal(1, adapter.Fill(refreshed));
+                refreshed.Tables[0].Rows[0]["Name"] = "Refreshed";
+                Assert.Equal(1, adapter.Update(refreshed));
+
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Name FROM CommandBuilderTestRows WHERE Id = 3";
+                Assert.Equal("Refreshed", verify.ExecuteScalar());
+            });
+        }
+
+        private void UpdateConcurrentChange(ConflictOption conflictOption, bool expectConflict)
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows WHERE Id = 1";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+                builder.ConflictOption = conflictOption;
+                Assert.Equal(conflictOption, builder.ConflictOption);
+                adapter.UpdateCommand = builder.GetUpdateCommand();
+
+                using var table = new DataTable();
+                Assert.Equal(1, adapter.Fill(table));
+                table.Rows[0]["Name"] = "Client";
+                using var concurrentUpdate = connection.CreateCommand();
+                concurrentUpdate.Transaction = transaction;
+                concurrentUpdate.CommandText = "UPDATE CommandBuilderTestRows SET Name = N'Server' WHERE Id = 1";
+                Assert.Equal(1, concurrentUpdate.ExecuteNonQuery());
+
+                if (expectConflict)
+                {
+                    Assert.Throws<DBConcurrencyException>(() => adapter.Update(table));
+                    Assert.Equal(DataRowState.Modified, table.Rows[0].RowState);
+                }
+                else
+                {
+                    Assert.Equal(1, adapter.Update(table));
+                    Assert.Equal(DataRowState.Unchanged, table.Rows[0].RowState);
+                }
+
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Name FROM CommandBuilderTestRows WHERE Id = 1";
+                Assert.Equal(expectConflict ? "Server" : "Client", verify.ExecuteScalar());
+            });
+        }
+
+        [Fact]
+        public void CommandBuilderCompareAllValuesDetectsConcurrentChanges()
+        {
+            UpdateConcurrentChange(ConflictOption.CompareAllSearchableValues, expectConflict: true);
+        }
+
+        [Fact]
+        public void CommandBuilderOverwriteChangesUsesPrimaryKey()
+        {
+            UpdateConcurrentChange(ConflictOption.OverwriteChanges, expectConflict: false);
+        }
+
+        [Fact]
+        public void CommandBuilderSetAllValuesUpdatesUnchangedColumns()
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows WHERE Id = 1";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+                builder.ConflictOption = ConflictOption.OverwriteChanges;
+                builder.SetAllValues = true;
+                Assert.True(builder.SetAllValues);
+
+                using var dataSet = new DataSet();
+                Assert.Equal(1, adapter.Fill(dataSet));
+                var row = dataSet.Tables[0].Rows[0];
+                row["Id"] = 3;
+                using var concurrentUpdate = connection.CreateCommand();
+                concurrentUpdate.Transaction = transaction;
+                concurrentUpdate.CommandText = "UPDATE CommandBuilderTestRows SET Name = N'Server' WHERE Id = 1";
+                Assert.Equal(1, concurrentUpdate.ExecuteNonQuery());
+                Assert.Equal(1, adapter.Update(dataSet));
+
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Name FROM CommandBuilderTestRows WHERE Id = 3";
+                var actual = verify.ExecuteScalar();
+                Assert.True(Equals("Original", actual), $"{factory.GetType().Name}: expected Original, actual {actual}");
+            });
+        }
+
+        [Fact]
+        public void CommandBuilderReassignsDataAdapter()
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var firstSelect = connection.CreateCommand();
+                firstSelect.Transaction = transaction;
+                firstSelect.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows WHERE Id = 1";
+                using var secondSelect = connection.CreateCommand();
+                secondSelect.Transaction = transaction;
+                secondSelect.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows WHERE Id = 2";
+                using var firstAdapter = factory.CreateDataAdapter()!;
+                firstAdapter.SelectCommand = firstSelect;
+                using var secondAdapter = factory.CreateDataAdapter()!;
+                secondAdapter.SelectCommand = secondSelect;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = firstAdapter;
+                Assert.Same(firstAdapter, builder.DataAdapter);
+                builder.DataAdapter = secondAdapter;
+                Assert.Same(secondAdapter, builder.DataAdapter);
+
+                using var firstDataSet = new DataSet();
+                using var secondDataSet = new DataSet();
+                Assert.Equal(1, firstAdapter.Fill(firstDataSet));
+                Assert.Equal(1, secondAdapter.Fill(secondDataSet));
+                firstDataSet.Tables[0].Rows[0]["Name"] = "First";
+                secondDataSet.Tables[0].Rows[0]["Name"] = "Second";
+                Assert.Throws<InvalidOperationException>(() => firstAdapter.Update(firstDataSet));
+                Assert.Equal(1, secondAdapter.Update(secondDataSet));
+
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Name FROM CommandBuilderTestRows WHERE Id = 2";
+                Assert.Equal("Second", verify.ExecuteScalar());
+            });
+        }
+
+        [Fact]
+        public void CommandBuilderUpdatesNullableValues()
+        {
+            RunWithProviders((factory, connection, transaction) =>
+            {
+                using var select = connection.CreateCommand();
+                select.Transaction = transaction;
+                select.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows WHERE Id = 1";
+                using var adapter = factory.CreateDataAdapter()!;
+                adapter.SelectCommand = select;
+                using var builder = factory.CreateCommandBuilder()!;
+                builder.DataAdapter = adapter;
+                adapter.UpdateCommand = builder.GetUpdateCommand();
+
+                using var table = new DataTable();
+                Assert.Equal(1, adapter.Fill(table));
+                table.Rows[0]["Name"] = DBNull.Value;
+                Assert.Equal(1, adapter.Update(table));
+                using var verify = connection.CreateCommand();
+                verify.Transaction = transaction;
+                verify.CommandText = "SELECT Name FROM CommandBuilderTestRows WHERE Id = 1";
+                Assert.Equal(DBNull.Value, verify.ExecuteScalar());
+
+                table.Rows[0]["Name"] = "Restored";
+                Assert.Equal(1, adapter.Update(table));
+                Assert.Equal("Restored", verify.ExecuteScalar());
+            });
+        }
+    }
+}
