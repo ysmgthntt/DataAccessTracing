@@ -131,6 +131,8 @@ namespace DataAccessTracing.Tests
 #endif
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler()));
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.IsParameterValidationEnabledDefault = true);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.SensitiveParameterNameKeywords = ["custom"]);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.IsParameterInfoValueMaskingEnabledDefault = true);
 
             for (int i = 0; i < 3; i++)
             {

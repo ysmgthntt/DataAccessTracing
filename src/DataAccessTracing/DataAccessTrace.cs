@@ -152,6 +152,54 @@ namespace DataAccessTracing
             }
         }
 
+        internal static SensitiveParameterMasking DefaultSensitiveParameterMasking { get; private set; }
+            = new(SensitiveParameterMasking.DefaultKeywords, false);
+
+        /// <summary>
+        /// Gets or sets the default keywords that identify parameters whose values are masked.
+        /// </summary>
+        /// <remarks>
+        /// A parameter is masked when its name contains any keyword (ordinal, case-insensitive).
+        /// The value is copied when set. A <see langword="null"/> value disables masking.
+        /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// </remarks>
+        /// <exception cref="ArgumentException">The value contains a <see langword="null"/> or empty string.</exception>
+        /// <exception cref="InvalidOperationException">The property is set after providers have been replaced.</exception>
+        internal static IEnumerable<string>? SensitiveParameterNameKeywords
+        {
+            get
+            {
+                var keywords = DefaultSensitiveParameterMasking.Keywords;
+                return keywords is null ? null : new List<string>(keywords).AsReadOnly();
+            }
+            set
+            {
+                if (s_replaced)
+                    throw new InvalidOperationException($"{nameof(SensitiveParameterNameKeywords)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+                var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
+                DefaultSensitiveParameterMasking = new(keywords, DefaultSensitiveParameterMasking.IsParameterInfoValueMaskingEnabled);
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether sensitive values in <see cref="ParameterInfo"/> are masked by default.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see langword="false"/>, so <see cref="CommandExecutionInfo.GetParameters"/> returns raw values.
+        /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The property is set after providers have been replaced.</exception>
+        internal static bool IsParameterInfoValueMaskingEnabledDefault
+        {
+            get => DefaultSensitiveParameterMasking.IsParameterInfoValueMaskingEnabled;
+            set
+            {
+                if (s_replaced)
+                    throw new InvalidOperationException($"{nameof(IsParameterInfoValueMaskingEnabledDefault)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+                DefaultSensitiveParameterMasking = new(DefaultSensitiveParameterMasking.Keywords, value);
+            }
+        }
+
         private static bool s_excludedPrefixesChanged;
         internal static bool ExcludedPrefixesChanged => s_excludedPrefixesChanged;
 

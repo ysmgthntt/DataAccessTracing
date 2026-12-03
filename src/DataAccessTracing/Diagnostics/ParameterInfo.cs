@@ -27,12 +27,22 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         public ParameterDirection Direction { get; }
 
-        internal ParameterInfo(string parameterName, object? value, DbType dbType, ParameterDirection direction)
+        /// <summary>
+        /// Gets whether <see cref="Value"/> has been replaced with a masked value.
+        /// </summary>
+        /// <remarks>
+        /// This is <see langword="true"/> when the parameter name matches a sensitive keyword
+        /// and <see cref="DataAccessTracingOptions.IsParameterInfoValueMaskingEnabled"/> is enabled.
+        /// </remarks>
+        public bool IsValueMasked { get; }
+
+        internal ParameterInfo(string parameterName, object? value, DbType dbType, ParameterDirection direction, bool isValueMasked = false)
         {
             ParameterName = parameterName;
             Value = value;
             DbType = dbType;
             Direction = direction;
+            IsValueMasked = isValueMasked;
         }
     }
 }

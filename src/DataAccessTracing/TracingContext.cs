@@ -5,8 +5,12 @@ using DataAccessTracing.Diagnostics;
 namespace DataAccessTracing
 {
     internal sealed class TracingContext(DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
-        bool useGlobalStackTracePrefixes = true, bool useDefaultStackTracePrefixes = false, string[]? stackTraceExcludedNamespacePrefixes = null)
+        bool useGlobalStackTracePrefixes = true, bool useDefaultStackTracePrefixes = false, string[]? stackTraceExcludedNamespacePrefixes = null,
+        SensitiveParameterMasking? sensitiveParameterMasking = null)
     {
+        private readonly SensitiveParameterMasking _sensitiveParameterMasking = sensitiveParameterMasking ?? DataAccessTrace.DefaultSensitiveParameterMasking;
+
+        internal SensitiveParameterMasking SensitiveParameterMasking => _sensitiveParameterMasking;
         internal DataAccessTraceHandler TraceHandler => traceHandler;
         internal bool IsParameterValidationEnabled => isParameterValidationEnabled;
         internal ParameterBindingMode ParameterBindingMode => parameterBindingMode;
@@ -28,7 +32,8 @@ namespace DataAccessTracing
             {
                 if (_current.IsParameterValidationEnabled != value)
                     _current = new TracingContext(_current.TraceHandler, value, _current.ParameterBindingMode,
-                        _current.UseGlobalStackTracePrefixes, _current.UseDefaultStackTracePrefixes, _current.StackTraceExcludedNamespacePrefixes);
+                        _current.UseGlobalStackTracePrefixes, _current.UseDefaultStackTracePrefixes, _current.StackTraceExcludedNamespacePrefixes,
+                        _current.SensitiveParameterMasking);
             }
         }
 
@@ -49,7 +54,10 @@ namespace DataAccessTracing
                         throw new ArgumentException("Namespace prefixes must not contain null.", nameof(options));
                 }
             }
-            _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, false, useDefaultPrefixes, prefixes);
+            var masking = new SensitiveParameterMasking(
+                SensitiveParameterMasking.CopyKeywords(options.SensitiveParameterNameKeywords, nameof(options)),
+                options.IsParameterInfoValueMaskingEnabled);
+            _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, false, useDefaultPrefixes, prefixes, masking);
         }
 
         internal TracingContextStore(DataAccessTraceHandler traceHandler)

@@ -43,6 +43,26 @@ namespace DataAccessTracing
         /// </remarks>
         public ParameterBindingMode ParameterBindingMode { get; set; } = ParameterBindingMode.Named;
 
+        /// <summary>
+        /// Gets or sets the keywords that identify parameters whose values are masked.
+        /// </summary>
+        /// <remarks>
+        /// A parameter is masked when its name contains any keyword (ordinal, case-insensitive).
+        /// The initial value comes from <see cref="DataAccessTrace.SensitiveParameterNameKeywords"/>.
+        /// A <see langword="null"/> value disables masking.
+        /// </remarks>
+        public IEnumerable<string>? SensitiveParameterNameKeywords { get; set; } = DataAccessTrace.SensitiveParameterNameKeywords;
+
+        /// <summary>
+        /// Gets or sets whether sensitive values in <see cref="ParameterInfo"/> are also masked.
+        /// </summary>
+        /// <remarks>
+        /// Masking always applies to <see cref="CommandExecutionInfo.GetParameterExpandedCommandText"/>.
+        /// When this is <see langword="true"/>, <see cref="CommandExecutionInfo.GetParameters"/> also returns masked values.
+        /// The initial value comes from <see cref="DataAccessTrace.IsParameterInfoValueMaskingEnabledDefault"/>.
+        /// </remarks>
+        public bool IsParameterInfoValueMaskingEnabled { get; set; } = DataAccessTrace.IsParameterInfoValueMaskingEnabledDefault;
+
         internal bool StackTraceExcludedNamespacePrefixesSpecified { get; private set; } = DataAccessTrace.ExcludedPrefixesChanged;
 
         /// <summary>
