@@ -576,7 +576,8 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection(true);
             using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler())
+            var handler = new TestTraceHandler { CommandExecuting = _ => { }, CommandExecuted = _ => { } };
+            using var adapter = new TracingDataAdapter(inner, handler)
             {
                 InsertCommand = command,
                 AcceptChangesDuringUpdate = false,
@@ -672,6 +673,164 @@ namespace DataAccessTracing.Tests
                 }
             }
             Assert.Equal(0, unusedCount);
+        }
+
+        [Fact]
+        public void UpdateDataSetTracesEachCommandInOrder()
+        {
+            var events = new List<string>();
+            Guid executionId = default;
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info =>
+                {
+                    Assert.Equal("INSERT test", info.CommandText);
+                    Assert.Equal("Update", info.ExecutionMethodName);
+                    executionId = info.ExecutionId;
+                    events.Add("before");
+                },
+                CommandExecuted = info =>
+                {
+                    Assert.Equal(executionId, info.ExecutionId);
+                    Assert.Equal(1, info.RecordsAffected);
+                    events.Add("after");
+                },
+            };
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, CommandText = "INSERT test", ExecuteNonQueryResult = 1 };
+            command.ExecuteAction = () => events.Add("execute");
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+            table.Rows.Add("second");
+
+            Assert.Equal(2, adapter.Update(dataSet));
+            Assert.Equal(new[] { "before", "execute", "after", "before", "execute", "after" }, events);
+
+            var updatingProxy = adapter.GetPrivateFieldValue<object>("_updateRowUpdating");
+            var updatedProxy = adapter.GetPrivateFieldValue<object>("_updateRowUpdated");
+            Assert.NotNull(updatingProxy);
+            Assert.NotNull(updatedProxy);
+            events.Clear();
+            table.Rows.Add("third");
+            Assert.Equal(1, adapter.Update(dataSet));
+            Assert.Equal(new[] { "before", "execute", "after" }, events);
+            Assert.Same(updatingProxy, adapter.GetPrivateFieldValue<object>("_updateRowUpdating"));
+            Assert.Same(updatedProxy, adapter.GetPrivateFieldValue<object>("_updateRowUpdated"));
+        }
+
+        [Fact]
+        public void UpdateDataSetUsesCallerFromEachUpdate()
+        {
+            var callers = new List<string?>();
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => callers.Add(info.CallerMethod?.Name),
+                CommandExecuted = _ => { },
+            };
+            var context = new TracingContext(handler, false, useGlobalStackTracePrefixes: false, useDefaultStackTracePrefixes: true);
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, context) { InsertCommand = command };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            Assert.Equal(1, UpdateFromFirstCaller(adapter, dataSet));
+            table.Rows.Add("second");
+            Assert.Equal(1, UpdateFromSecondCaller(adapter, dataSet));
+
+            Assert.Equal(new[] { nameof(UpdateFromFirstCaller), nameof(UpdateFromSecondCaller) }, callers);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static int UpdateFromFirstCaller(TracingDataAdapter adapter, DataSet dataSet) => adapter.Update(dataSet);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static int UpdateFromSecondCaller(TracingDataAdapter adapter, DataSet dataSet) => adapter.Update(dataSet);
+
+        [Fact]
+        public void UpdateDataSetTracesCommandFailure()
+        {
+            int started = 0, succeeded = 0, failed = 0;
+            Guid executionId = default;
+            var error = new InvalidOperationException("update failed");
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => { started++; executionId = info.ExecutionId; },
+                CommandExecuted = _ => succeeded++,
+                CommandException = info =>
+                {
+                    Assert.Equal(executionId, info.ExecutionId);
+                    Assert.Same(error, info.Exception);
+                    failed++;
+                },
+            };
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, ThrowException = error };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command, ContinueUpdateOnError = true };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            Assert.Equal(0, adapter.Update(dataSet));
+            Assert.Equal(1, started);
+            Assert.Equal(0, succeeded);
+            Assert.Equal(1, failed);
+            Assert.True(table.Rows[0].HasErrors);
+        }
+
+        [Fact]
+        public void UpdateDataSetDoesNotTraceSkippedRow()
+        {
+            int started = 0;
+            var handler = new TestTraceHandler { CommandExecuting = _ => started++ };
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
+            using var inner = new TestDataAdapter();
+            inner.RowUpdating += (sender, e) => e.Status = UpdateStatus.SkipCurrentRow;
+            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            Assert.Equal(0, adapter.Update(dataSet));
+            Assert.Equal(0, started);
+            Assert.Equal(DataRowState.Added, table.Rows[0].RowState);
+        }
+
+        [Fact]
+        public void UpdateDataSetTracesCommandAssignedByRowUpdating()
+        {
+            string? observed = null;
+            int completed = 0;
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => observed = info.GetParameterExpandedCommandText(),
+                CommandExecuted = _ => completed++,
+            };
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, CommandText = "INSERT @value", ExecuteNonQueryResult = 1 };
+            command.Parameters.Add(new TestParameter { ParameterName = "@value", DbType = DbType.String, Value = "generated" });
+            using var inner = new TestDataAdapter();
+            inner.RowUpdating += (sender, e) => e.Command = command;
+            using var adapter = new TracingDataAdapter(inner, handler);
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            Assert.Equal(1, adapter.Update(dataSet));
+            Assert.Equal("INSERT 'generated'", observed);
+            Assert.Equal(1, completed);
         }
 
         [Fact]

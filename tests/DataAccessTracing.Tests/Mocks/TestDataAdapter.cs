@@ -15,6 +15,18 @@ namespace DataAccessTracing.Tests.Mocks
             base.Dispose(disposing);
         }
 
+        protected override RowUpdatingEventArgs CreateRowUpdatingEvent(DataRow row, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
+            => new TestRowUpdatingEventArgs(row, command, statementType, tableMapping);
+
+        protected override RowUpdatedEventArgs CreateRowUpdatedEvent(DataRow row, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
+            => new TestRowUpdatedEventArgs(row, command, statementType, tableMapping);
+
+        protected override void OnRowUpdating(RowUpdatingEventArgs value)
+            => ((TestRowUpdatingEventHandler?)Events[s_rowUpdatingEvent])?.Invoke(this, (TestRowUpdatingEventArgs)value);
+
+        protected override void OnRowUpdated(RowUpdatedEventArgs value)
+            => ((TestRowUpdatedEventHandler?)Events[s_rowUpdatedEvent])?.Invoke(this, (TestRowUpdatedEventArgs)value);
+
         private static readonly object s_rowUpdatingEvent = new();
 
         public event TestRowUpdatingEventHandler RowUpdating
