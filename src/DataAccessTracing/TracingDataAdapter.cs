@@ -12,12 +12,14 @@ namespace DataAccessTracing
     {
         private readonly DbDataAdapter _innerAdapter;
         private readonly DataAccessTraceHandler _traceHandler;
+        private readonly TracingContext _context;
         private readonly DataAdapterInfo _info;
 
         internal TracingDataAdapter(DbDataAdapter innerAdapter, TracingContext context)
         {
             _innerAdapter = innerAdapter;
             _traceHandler = context.TraceHandler;
+            _context = context;
             _info = new(context);
 
             _innerAdapter.FillError += InnerAdapter_FillError;
@@ -66,6 +68,9 @@ namespace DataAccessTracing
 
         //public override string ToString() => _innerAdapter.ToString();
 
+        private RowUpdateEventProxy<RowUpdatingEventArgs>? _updateRowUpdating;
+        private RowUpdateEventProxy<RowUpdatedEventArgs>? _updateRowUpdated;
+
         public override int Update(DataSet dataSet)
         {
             _info.Used();
@@ -74,7 +79,87 @@ namespace DataAccessTracing
             _innerAdapter.UpdateCommand = GetInnerCommand(UpdateCommand);
             _innerAdapter.DeleteCommand = GetInnerCommand(DeleteCommand);
 
-            return _innerAdapter.Update(dataSet);
+            if (_innerAdapter.UpdateBatchSize != 1)
+                return _innerAdapter.Update(dataSet);
+
+            CommandExecutionInfo? pending = null;
+            DataRow? pendingRow = null;
+            var commandInfos = new Dictionary<IDbCommand, CommandInfo>();
+            var caller = DataAccessTrace.GetCallerMethod(1, _context);
+            void RowUpdating(RowUpdatingEventArgs e)
+            {
+                pending?.Dispose();
+                pending = null;
+                pendingRow = null;
+                if (e.Status != UpdateStatus.Continue || e.Command is not DbCommand command)
+                    return;
+
+                if (!commandInfos.TryGetValue(command, out var commandInfo))
+                {
+                    commandInfo = new CommandInfo(_context);
+                    commandInfos.Add(command, commandInfo);
+                }
+                var info = new CommandExecutionInfo(commandInfo, null, null, command.CommandText, command.CommandType,
+                    command.Parameters, nameof(Update), caller, _context, SystemStopwatch.Factory());
+                try
+                {
+                    _traceHandler.OnCommandExecuting(info);
+                    info.Begin();
+                    pending = info;
+                    pendingRow = e.Row;
+                }
+                catch
+                {
+                    info.Dispose();
+                    throw;
+                }
+            }
+            void RowUpdated(RowUpdatedEventArgs e)
+            {
+                if (pending is null || !ReferenceEquals(pendingRow, e.Row))
+                    return;
+                var info = pending;
+                pending = null;
+                pendingRow = null;
+                try
+                {
+                    if (e.Errors is not null)
+                    {
+                        info.Exception = e.Errors;
+                        _traceHandler.OnCommandException(info);
+                    }
+                    else
+                    {
+                        info.RecordsAffected = e.RecordsAffected;
+                        info.End();
+                        _traceHandler.OnCommandExecuted(info);
+                    }
+                }
+                finally
+                {
+                    info.Dispose();
+                }
+            }
+
+            var updating = _updateRowUpdating ??= new RowUpdateEventProxy<RowUpdatingEventArgs>(_innerAdapter, nameof(RowUpdating));
+            var updated = _updateRowUpdated ??= new RowUpdateEventProxy<RowUpdatedEventArgs>(_innerAdapter, nameof(RowUpdated));
+            if (!updating.IsAvailable || !updated.IsAvailable)
+                return _innerAdapter.Update(dataSet);
+
+            // The callbacks capture per-Update state, including caller and pending.
+            // Reusing an earlier callback would reference the previous Update's state.
+            updating.AddEventHandler(RowUpdating);
+            updated.AddEventHandler(RowUpdated);
+            try
+            {
+                return _innerAdapter.Update(dataSet);
+            }
+            finally
+            {
+                pending?.Dispose();
+                updated.RemoveEventHandler();
+                updating.RemoveEventHandler();
+            }
         }
 
         protected override void Dispose(bool disposing)
@@ -186,48 +271,76 @@ namespace DataAccessTracing
 
         // RowUpdating, RowUpdated
 
-        private RowUpdateEventProxy<RowUpdatingEventArgs>? _rowUpdating;
+        private static readonly object s_eventRowUpdating = new();
+        private RowUpdateEventProxy<RowUpdatingEventArgs>? _rowUpdatingProxy;
         public event EventHandler<RowUpdatingEventArgs> RowUpdating
         {
-            add => (_rowUpdating ??= new RowUpdateEventProxy<RowUpdatingEventArgs>(Events, _innerAdapter, nameof(RowUpdating))).AddHandler(value);
-            remove => _rowUpdating?.RemoveHandler(value);
+            add
+            {
+                if (_rowUpdatingProxy == null)
+                {
+                    _rowUpdatingProxy = new RowUpdateEventProxy<RowUpdatingEventArgs>(_innerAdapter, nameof(RowUpdating));
+                    _rowUpdatingProxy.AddEventHandler(OnRowUpdating);
+                }
+                Events.AddHandler(s_eventRowUpdating, value);
+            }
+            remove => Events.RemoveHandler(s_eventRowUpdating, value);
         }
-
         protected override void OnRowUpdating(RowUpdatingEventArgs value)
-            => _rowUpdating?.RaiseRowUpdateEvent(this, value);
+            => ((EventHandler<RowUpdatingEventArgs>?)Events[s_eventRowUpdating])?.Invoke(this, value);
 
-        private RowUpdateEventProxy<RowUpdatedEventArgs>? _rowUpdated;
+        private static readonly object s_eventRowUpdated = new();
+        private RowUpdateEventProxy<RowUpdatedEventArgs>? _rowUpdatedProxy;
         public event EventHandler<RowUpdatedEventArgs> RowUpdated
         {
-            add => (_rowUpdated ??= new RowUpdateEventProxy<RowUpdatedEventArgs>(Events, _innerAdapter, nameof(RowUpdated))).AddHandler(value);
-            remove => _rowUpdated?.RemoveHandler(value);
+            add
+            {
+                if (_rowUpdatedProxy == null)
+                {
+                    _rowUpdatedProxy = new RowUpdateEventProxy<RowUpdatedEventArgs>(_innerAdapter, nameof(RowUpdated));
+                    _rowUpdatedProxy.AddEventHandler(OnRowUpdated);
+                }
+                Events.AddHandler(s_eventRowUpdated, value);
+            }
+            remove => Events.RemoveHandler(s_eventRowUpdated, value);
         }
-
         protected override void OnRowUpdated(RowUpdatedEventArgs value)
-            => _rowUpdated?.RaiseRowUpdateEvent(this, value);
+            => ((EventHandler<RowUpdatedEventArgs>?)Events[s_eventRowUpdated])?.Invoke(this, value);
 
         private sealed class RowUpdateEventProxy<TEventArgs>
             where TEventArgs : EventArgs
         {
-            private readonly EventHandlerList _events;
+            private readonly DbDataAdapter _innerAdapter;
+            private readonly EventInfo? _eventInfo;
+            private readonly Delegate? _innerAdapterHandler;
+            private Action<TEventArgs>? _callback;
 
-            public RowUpdateEventProxy(EventHandlerList events, DbDataAdapter innerAdapter, string eventName)
+            public RowUpdateEventProxy(DbDataAdapter innerAdapter, string eventName)
             {
-                _events = events;
-                var eventInfo = innerAdapter.GetType().GetEvent(eventName) ?? throw new NotSupportedException($"No {eventName} event.");
-                var handler = typeof(RowUpdateEventProxy<TEventArgs>).GetMethod(nameof(RaiseRowUpdateEvent))!;
-                var rowUpdateEventHandler = CreateEventProxy(eventInfo, handler);
-                eventInfo.AddEventHandler(innerAdapter, rowUpdateEventHandler);
+                _innerAdapter = innerAdapter;
+                _eventInfo = innerAdapter.GetType().GetEvent(eventName);
+                if (_eventInfo is not null)
+                {
+                    var eventHandler = typeof(RowUpdateEventProxy<TEventArgs>).GetMethod(nameof(OnRowUpdateEvent), BindingFlags.NonPublic | BindingFlags.Instance)!;
+                    _innerAdapterHandler = CreateEventProxy(_eventInfo, eventHandler);
+                }
             }
 
-            public void AddHandler(EventHandler<TEventArgs> handler)
-                => _events.AddHandler(this, handler);
+            public bool IsAvailable => _eventInfo is not null;
 
-            public void RemoveHandler(EventHandler<TEventArgs> handler)
-                => _events.RemoveHandler(this, handler);
+            public void AddEventHandler(Action<TEventArgs> callback)
+            {
+                _callback = callback;
+                _eventInfo?.AddEventHandler(_innerAdapter, _innerAdapterHandler);
+            }
 
-            public void RaiseRowUpdateEvent(object sender, TEventArgs e)
-                => ((EventHandler<TEventArgs>?)_events[this])?.Invoke(sender, e);
+            public void RemoveEventHandler()
+            {
+                _callback = null;
+                _eventInfo?.RemoveEventHandler(_innerAdapter, _innerAdapterHandler);
+            }
+
+            private void OnRowUpdateEvent(object _, TEventArgs e) => _callback?.Invoke(e);
 
             // https://jonnybekkum.wordpress.com/2012/02/19/how-to-c-connect-to-dynamic-event/
             private Delegate CreateEventProxy(EventInfo evt, MethodInfo handler)
