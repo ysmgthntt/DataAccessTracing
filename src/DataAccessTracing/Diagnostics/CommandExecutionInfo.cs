@@ -368,7 +368,10 @@ namespace DataAccessTracing.Diagnostics
             if (value is null or DBNull)
                 return "NULL";
 
-            bool isQuotedType = dbType is
+            if (value is byte[] bytes)
+                return FormatBinary(bytes);
+
+            bool isQuotedType = value is Guid || dbType is
                 DbType.String or
                 DbType.StringFixedLength or
                 DbType.AnsiString or
@@ -377,7 +380,8 @@ namespace DataAccessTracing.Diagnostics
                 DbType.Time or
                 DbType.DateTime or
                 DbType.DateTime2 or
-                DbType.DateTimeOffset;
+                DbType.DateTimeOffset or
+                DbType.Guid;
 
             if (!isQuotedType && value is Enum enumValue)
                 return $"{FormatEnumUnderlyingValue(enumValue)}/*{enumValue}*/";
@@ -400,6 +404,22 @@ namespace DataAccessTracing.Diagnostics
             } ?? "";
 
             return quote && isQuotedType ? "'" + text.Replace("'", "''") + "'" : text;
+        }
+
+        // バイナリは SQL Server のリテラルと同じ 0x 形式の 16 進数にする。
+        // 大きなデータでログがあふれないよう、 MaxBinaryDisplayLength バイトを超える部分は省略し、全体の長さをコメントで示す。
+        private static string FormatBinary(byte[] bytes)
+        {
+            const int MaxBinaryDisplayLength = 32;
+
+            var length = Math.Min(bytes.Length, MaxBinaryDisplayLength);
+            var sb = new StringBuilder(2 + length * 2 + 32);
+            sb.Append("0x");
+            for (int i = 0; i < length; i++)
+                sb.Append(bytes[i].ToString("X2", CultureInfo.InvariantCulture));
+            if (bytes.Length > MaxBinaryDisplayLength)
+                sb.Append("...").Append("/*").Append(bytes.Length.ToString(CultureInfo.InvariantCulture)).Append(" bytes*/");
+            return sb.ToString();
         }
 
         // Convert.ToInt32 だと long, uint, ulong などを基になる型とする enum で OverflowException が発生するため、基になる型のまま文字列化する。
