@@ -375,9 +375,16 @@ namespace DataAccessTracing.Diagnostics
                     DbType.DateTime2 or
                     DbType.DateTimeOffset
             } p => $"'{p.Value}'",
-            { Value: Enum v } => $"{Convert.ToInt32(v, null)}/*{v}*/",
+            { Value: Enum v } => $"{FormatEnumUnderlyingValue(v)}/*{v}*/",
             var p => p.Value.ToString(),
         };
+
+        // Convert.ToInt32 だと long, uint, ulong などを基になる型とする enum で OverflowException が発生するため、基になる型のまま文字列化する。
+        private static string? FormatEnumUnderlyingValue(Enum value)
+        {
+            var underlyingValue = Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture);
+            return ((IFormattable)underlyingValue).ToString(null, CultureInfo.InvariantCulture);
+        }
 
         [SuppressMessage("Style", "IDE0028"), SuppressMessage("Style", "IDE0306")]
         private string GetStoredProcCommandText()

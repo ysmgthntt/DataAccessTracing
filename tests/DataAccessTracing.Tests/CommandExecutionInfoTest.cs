@@ -389,6 +389,28 @@ namespace DataAccessTracing.Tests
             Test("SELECT 6/*Saturday*/ ", DayOfWeek.Saturday, DbType.Decimal);
         }
 
+        private enum LongEnum : long { Max = long.MaxValue, Min = long.MinValue }
+        private enum UIntEnum : uint { Max = uint.MaxValue }
+        private enum ULongEnum : ulong { Max = ulong.MaxValue }
+        private enum SByteEnum : sbyte { Minus = -1 }
+
+        [Fact]
+        public void EnumParameterValueOutOfInt32RangeTest()
+        {
+            static void Test(string expected, object value)
+            {
+                const string sql = "SELECT @P ";
+                TestParameterCollection parameters = [new TestParameter { ParameterName = "@P", Value = value, DbType = DbType.Int64 }];
+                var info = CreateCommandExecutionInfo(sql, CommandType.Text, parameters, nameof(EnumParameterValueOutOfInt32RangeTest), s_traceHandler, false);
+                Assert.Equal(expected, info.GetParameterExpandedCommandText());
+            }
+            Test("SELECT 9223372036854775807/*Max*/ ", LongEnum.Max);
+            Test("SELECT -9223372036854775808/*Min*/ ", LongEnum.Min);
+            Test("SELECT 4294967295/*Max*/ ", UIntEnum.Max);
+            Test("SELECT 18446744073709551615/*Max*/ ", ULongEnum.Max);
+            Test("SELECT -1/*Minus*/ ", SByteEnum.Minus);
+        }
+
         [Fact]
         public void GetStoredProcCommandTextTest()
         {
