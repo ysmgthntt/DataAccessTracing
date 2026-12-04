@@ -330,7 +330,7 @@ namespace DataAccessTracing.Tests
         [InlineData(DbType.DateTime, true)]
         [InlineData(DbType.Decimal, false)]
         [InlineData(DbType.Double, false)]
-        [InlineData(DbType.Guid, false)]
+        [InlineData(DbType.Guid, true)]
         [InlineData(DbType.Int16, false)]
         [InlineData(DbType.Int32, false)]
         [InlineData(DbType.Int64, false)]
@@ -466,6 +466,64 @@ namespace DataAccessTracing.Tests
             TestParameterCollection parameters = [new TestParameter { ParameterName = "@P", Value = "O'Reilly", DbType = DbType.String }];
             var info = CreateCommandExecutionInfo(sql, CommandType.Text, parameters, nameof(QuotedParameterValueIsEscapedTest), s_traceHandler, false);
             Assert.Equal("SELECT 'O''Reilly' ", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void BinaryParameterValueTest()
+        {
+            var exact = new byte[32];
+            for (int i = 0; i < exact.Length; i++)
+                exact[i] = (byte)i;
+            var tooLong = new byte[33];
+            Array.Copy(exact, tooLong, exact.Length);
+            tooLong[32] = 0xFF;
+            const string exactHex = "0x000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F";
+
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@Empty", Value = new byte[0], DbType = DbType.Binary },
+                new TestParameter { ParameterName = "@Short", Value = new byte[] { 0x01, 0xAB, 0xFF }, DbType = DbType.Binary },
+                new TestParameter { ParameterName = "@Exact", Value = exact, DbType = DbType.Binary },
+                new TestParameter { ParameterName = "@TooLong", Value = tooLong, DbType = DbType.Binary },
+                // DbType が文字列でも引用符で囲まない。
+                new TestParameter { ParameterName = "@AsString", Value = new byte[] { 0x0A }, DbType = DbType.String },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @Empty, @Short, @Exact, @TooLong, @AsString", CommandType.Text, parameters, nameof(BinaryParameterValueTest), s_traceHandler, false);
+            Assert.Equal($"SELECT 0x, 0x01ABFF, {exactHex}, {exactHex}.../*33 bytes*/, 0x0A", info.GetParameterExpandedCommandText());
+
+            var storedProcInfo = CreateCommandExecutionInfo("TestProc", CommandType.StoredProcedure, parameters, nameof(BinaryParameterValueTest), s_traceHandler, false);
+            var nl = Environment.NewLine;
+            Assert.Equal("TestProc"
+                + nl + "@Empty (Binary): 0x"
+                + nl + "@Short (Binary): 0x01ABFF"
+                + nl + $"@Exact (Binary): {exactHex}"
+                + nl + $"@TooLong (Binary): {exactHex}.../*33 bytes*/"
+                + nl + "@AsString (String): 0x0A"
+                , storedProcInfo.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void GuidParameterValueTest()
+        {
+            var guid = new Guid("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@Guid", Value = guid, DbType = DbType.Guid },
+                // DbType が Guid 以外でも値が Guid なら引用符で囲む。
+                new TestParameter { ParameterName = "@Object", Value = guid, DbType = DbType.Object },
+                // 値が文字列でも DbType が Guid なら引用符で囲む。
+                new TestParameter { ParameterName = "@Text", Value = "3f2504e0-4f89-11d3-9a0c-0305e82c3301", DbType = DbType.Guid },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @Guid, @Object, @Text", CommandType.Text, parameters, nameof(GuidParameterValueTest), s_traceHandler, false);
+            Assert.Equal("SELECT '3f2504e0-4f89-11d3-9a0c-0305e82c3301', '3f2504e0-4f89-11d3-9a0c-0305e82c3301', '3f2504e0-4f89-11d3-9a0c-0305e82c3301'", info.GetParameterExpandedCommandText());
+
+            var storedProcInfo = CreateCommandExecutionInfo("TestProc", CommandType.StoredProcedure, parameters, nameof(GuidParameterValueTest), s_traceHandler, false);
+            var nl = Environment.NewLine;
+            Assert.Equal("TestProc"
+                + nl + "@Guid (Guid): 3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+                + nl + "@Object (Object): 3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+                + nl + "@Text (Guid): 3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+                , storedProcInfo.GetParameterExpandedCommandText());
         }
 
         [Fact]
