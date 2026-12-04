@@ -42,17 +42,8 @@ namespace DataAccessTracing
         {
             ArgumentNullException.ThrowIfNull(options);
             var useDefaultPrefixes = !options.StackTraceExcludedNamespacePrefixesSpecified;
-            string[]? prefixes = null;
-            if (!useDefaultPrefixes)
-            {
-                var configuredPrefixes = options.StackTraceExcludedNamespacePrefixes;
-                if (configuredPrefixes is not null)
-                {
-                    prefixes = configuredPrefixes.ToArray();
-                    if (Array.Exists(prefixes, prefix => prefix is null))
-                        throw new ArgumentException("Namespace prefixes must not contain null.", nameof(options));
-                }
-            }
+            var prefixes = useDefaultPrefixes ? null
+                : DataAccessTracingOptions.CopyNamespacePrefixes(options.StackTraceExcludedNamespacePrefixes, nameof(options));
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, false, useDefaultPrefixes, prefixes, masking,
                 options.IsCallerMethodCaptureEnabled);

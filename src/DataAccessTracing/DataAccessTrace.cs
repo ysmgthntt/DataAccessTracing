@@ -202,8 +202,9 @@ namespace DataAccessTracing
         /// <remarks>
         /// This is equivalent to <see cref="DataAccessTracingOptions.StackTraceExcludedNamespacePrefixes"/> of <see cref="DefaultOptions"/>.
         /// Types whose full names start with one of the specified prefixes are excluded (ordinal, case-sensitive).
-        /// If this property is <see langword="null"/>, no namespace prefixes are excluded.
+        /// If this property is <see langword="null"/>, no namespace prefixes are excluded. The value is validated and copied when set.
         /// </remarks>
+        /// <exception cref="ArgumentException">The value contains a <see langword="null"/>.</exception>
         public static IEnumerable<string>? StackTraceExcludedNamespacePrefixes
         {
             get => DefaultOptions.StackTraceExcludedNamespacePrefixes;

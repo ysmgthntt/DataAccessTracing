@@ -513,6 +513,14 @@ namespace DataAccessTracing.Tests
 
                 var customPrefixes = new List<string> { "System." };
                 DataAccessTrace.StackTraceExcludedNamespacePrefixes = customPrefixes;
+                // DefaultOptions は設定時にコピーするため、設定後に元のコレクションを変更しても影響しない。
+                Assert.NotSame(customPrefixes, DataAccessTrace.StackTraceExcludedNamespacePrefixes);
+                customPrefixes.Add("Microsoft.");
+                Assert.Equal(new[] { "System." }, DataAccessTrace.StackTraceExcludedNamespacePrefixes);
+                // null を含む値は設定時に例外となり、値は変わらない。
+                var currentPrefixes = DataAccessTrace.StackTraceExcludedNamespacePrefixes;
+                Assert.Throws<ArgumentException>("value", () => DataAccessTrace.StackTraceExcludedNamespacePrefixes = new string[] { "Tests", null! });
+                Assert.Same(currentPrefixes, DataAccessTrace.StackTraceExcludedNamespacePrefixes);
                 var customOptions = new DataAccessTracingOptions { TraceHandler = handler };
                 var sameReferenceFactory = new TracingProviderFactory(TestProviderFactory.Instance, customOptions);
                 Assert.False(sameReferenceFactory.ContextStore.Current.UseDefaultStackTracePrefixes);

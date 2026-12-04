@@ -160,16 +160,33 @@ namespace DataAccessTracing
         /// <remarks>
         /// Matching is ordinal and case-sensitive. A null value excludes no prefixes.
         /// Unlike other settings, this value of <see cref="DataAccessTrace.DefaultOptions"/> can be changed at any time
-        /// and also affects tracing objects created without options.
+        /// and also affects tracing objects created without options. For it, the value is validated and copied when set.
         /// </remarks>
+        /// <exception cref="ArgumentException">A value containing a <see langword="null"/> is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
         public IEnumerable<string>? StackTraceExcludedNamespacePrefixes
         {
             get;
             set
             {
+                // DefaultOptions の値はコマンド実行時に毎回列挙されるため、設定時にコピーして呼び出し元での変更の影響を受けないようにする。
+                if (_isDefault)
+                {
+                    var prefixes = CopyNamespacePrefixes(value, nameof(value));
+                    value = prefixes is null ? null : Array.AsReadOnly(prefixes);
+                }
                 field = value;
                 StackTraceExcludedNamespacePrefixesSpecified = true;
             }
+        }
+
+        internal static string[]? CopyNamespacePrefixes(IEnumerable<string>? prefixes, string paramName)
+        {
+            if (prefixes is null)
+                return null;
+            var copied = prefixes.ToArray();
+            if (Array.Exists(copied, prefix => prefix is null))
+                throw new ArgumentException("Namespace prefixes must not contain null.", paramName);
+            return copied;
         }
 
         /// <summary>
