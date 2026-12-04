@@ -145,11 +145,14 @@ namespace DataAccessTracing
 
             base.Dispose(disposing);
 
-            // dispose check
             if (disposing)
+            {
+                // dispose check
                 GC.SuppressFinalize(this);
-            if (!_info.IsUsed)
-                _traceHandler.OnUnusedObjectDetected(_info);
+                // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
+                if (!_info.IsUsed)
+                    _traceHandler.OnUnusedObjectDetected(_info);
+            }
         }
 
 #if !NET35

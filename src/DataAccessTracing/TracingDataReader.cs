@@ -149,9 +149,11 @@ namespace DataAccessTracing
                 GC.SuppressFinalize(this);
                 if (_connection is not null && IsCommandBehavior(CommandBehavior.CloseConnection))
                     GC.SuppressFinalize(_connection);
+                // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
+                // DbDataReader は Component ではないため、現状ランタイムから disposing == false で呼ばれることはない。
+                if (!_info.IsUsed)
+                    _traceHandler.OnUnusedObjectDetected(_info);
             }
-            if (!_info.IsUsed)
-                _traceHandler.OnUnusedObjectDetected(_info);
         }
 
         //
