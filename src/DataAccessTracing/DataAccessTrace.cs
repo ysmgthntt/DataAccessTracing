@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing
@@ -209,6 +210,11 @@ namespace DataAccessTracing
             set => DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
         }
 
+        // startFrameCount にはフレーム 0 (このメソッド) と フレーム 1 (呼び出し元。必ずこのアセンブリ内) を飛ばす 2 を指定する。
+        // 呼び出し元がインライン化されてフレーム数が変わっても、このアセンブリのフレームはループ内で読み飛ばされるため、
+        // 2 であれば利用者のフレームを飛ばしてしまうことはない。
+        // このメソッド自体がインライン化されるとフレーム 0 が呼び出し元になってしまうため、 NoInlining で保証する。
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static MethodBase? GetCallerMethod(int startFrameCount, TracingContext context)
         {
             var useGlobalPrefixes = context.UseGlobalStackTracePrefixes;

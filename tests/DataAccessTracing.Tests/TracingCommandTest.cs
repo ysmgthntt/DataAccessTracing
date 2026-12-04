@@ -349,6 +349,8 @@ namespace DataAccessTracing.Tests
 
         private const string TestCommandText = "SELECT @P1, @P2 ";
 
+        // Release ビルドでインライン化によりフレームが消えないようにする。
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static TracingCommand CreateCommandForTest(TracingConnection tracingConnection)
         {
             var tracingCommand = (TracingCommand)tracingConnection.CreateCommand();
@@ -762,8 +764,11 @@ namespace DataAccessTracing.Tests
         public void ExecuteReaderAsyncTest() { }
 #endif
 
+        // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static void ExecuteForExceptionTest<TResult>(Func<TResult> func) => func();
 #if !NET35
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static async Task ExecuteForExceptionTest<TResult>(Func<Task<TResult>> func) => await func();
 #endif
 

@@ -90,7 +90,7 @@ namespace DataAccessTracing
             CommandExecutionInfo? pending = null;
             DataRow? pendingRow = null;
             var commandInfos = new Dictionary<IDbCommand, CommandInfo>();
-            var caller = DataAccessTrace.GetCallerMethod(1, _context);
+            var caller = DataAccessTrace.GetCallerMethod(2, _context);
             void RowUpdating(RowUpdatingEventArgs e)
             {
                 pending?.Dispose();

@@ -773,10 +773,11 @@ namespace DataAccessTracing.Tests
             Assert.Equal(new[] { nameof(UpdateFromFirstCaller), nameof(UpdateFromSecondCaller) }, callers);
         }
 
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static int UpdateFromFirstCaller(TracingDataAdapter adapter, DataSet dataSet) => adapter.Update(dataSet);
 
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static int UpdateFromSecondCaller(TracingDataAdapter adapter, DataSet dataSet) => adapter.Update(dataSet);
 
         [Fact]

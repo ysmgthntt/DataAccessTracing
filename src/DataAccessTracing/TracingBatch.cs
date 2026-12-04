@@ -245,7 +245,7 @@ namespace DataAccessTracing
         private BatchExecutionInfo.Disposer BeginExecution(out BatchExecutionInfo info, [CallerMemberName] string methodName = "")
         {
             Used();
-            var callerMethod = DataAccessTrace.GetCallerMethod(3, _context);
+            var callerMethod = DataAccessTrace.GetCallerMethod(2 /* 3 */, _context);
             var stopwatch = _stopwatchFactory();
             var connectionInfo = _connection?.Info;
             var transactionInfo = _transaction?.Info;

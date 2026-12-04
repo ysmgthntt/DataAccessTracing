@@ -400,6 +400,8 @@ namespace DataAccessTracing.Tests
         {
             public static MethodBase? GetCallerMethod()
             {
+                // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
+                [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
                 static MethodBase? GetCallerMethodCore()
                     => DataAccessTrace.GetCallerMethod(0, GlobalContext);
 
@@ -541,9 +543,12 @@ namespace System.Tests
 {
     internal static class DataAccessTraceTestInSystemNamespace
     {
+        // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInSystem()
             => DataAccessTrace.GetCallerMethod(0, DataAccessTracing.Tests.DataAccessTraceTest.GlobalContext);
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInSystem(TracingContext context)
             => DataAccessTrace.GetCallerMethod(0, context);
 
@@ -561,9 +566,12 @@ namespace Microsoft.Tests
 {
     internal static class DataAccessTraceTestInMicrosoftNamespace
     {
+        // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInMicrosoft()
             => DataAccessTrace.GetCallerMethod(0, DataAccessTracing.Tests.DataAccessTraceTest.GlobalContext);
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInMicrosoft(TracingContext context)
             => DataAccessTrace.GetCallerMethod(0, context);
 
