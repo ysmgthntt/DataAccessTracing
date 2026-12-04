@@ -52,38 +52,7 @@ namespace DataAccessTracing
                 }
             }
 
-            var colTypeName = providerTable.Columns[nameof(Type.AssemblyQualifiedName)];
-            colTypeName.ReadOnly = false;
-            try
-            {
-                foreach (DataRow row in providerTable.Rows)
-                {
-                    string factoryTypeName = (string)row[colTypeName];
-                    if (factoryTypeName.StartsWith("DataAccessTracing.TracingProviderFactory", StringComparison.Ordinal))
-                    {
-                        DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Already replaced - {row["Name"]}");
-                        continue;
-                    }
-
-                    Type factoryType;
-                    try
-                    {
-                        factoryType = Type.GetType(factoryTypeName);
-                    }
-                    catch (Exception ex)
-                    {
-                        DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Failed to get type for - {row["Name"]} {ex.Message}");
-                        continue;
-                    }
-
-                    var proxyType = typeof(TracingProviderFactory<>).MakeGenericType(factoryType);
-                    row[colTypeName] = proxyType.AssemblyQualifiedName;
-                }
-            }
-            finally
-            {
-                colTypeName.ReadOnly = true;
-            }
+            ReplaceProviderTableRows(providerTable, DefaultTraceHandler);
 #else
             // DbProviderFactories.RegisterFactory は Type を渡すとインスタンス化される。
             // すでにインスタンス化されている可能性が高いため、そのまま取得して処理する。
@@ -107,6 +76,66 @@ namespace DataAccessTracing
 
             s_replaced = true;
         }
+
+#if NETFRAMEWORK
+        // テストでグローバルのプロバイダーテーブルを変更せずに確認できるよう、テーブルとハンドラーを引数で受け取る。
+        internal static void ReplaceProviderTableRows(DataTable providerTable, DataAccessTraceHandler traceHandler)
+        {
+            var colTypeName = providerTable.Columns[nameof(Type.AssemblyQualifiedName)];
+            colTypeName.ReadOnly = false;
+            try
+            {
+                foreach (DataRow row in providerTable.Rows)
+                {
+                    string factoryTypeName = (string)row[colTypeName];
+                    if (factoryTypeName.StartsWith("DataAccessTracing.TracingProviderFactory", StringComparison.Ordinal))
+                    {
+                        traceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Already replaced - {row["Name"]}");
+                        continue;
+                    }
+
+                    // machine.config に登録されているがアセンブリがインストールされていないプロバイダーなどがあり得るため、
+                    // 1 つのプロバイダーで失敗しても他のプロバイダーの置換は続ける。
+                    // OnDiagnosticMessage で発生した例外を catch しないよう、 try にはリフレクションの呼び出しのみを含める。
+                    Type? factoryType;
+                    try
+                    {
+                        // 型が見つからない場合は例外ではなく null が返る。
+                        factoryType = Type.GetType(factoryTypeName);
+                    }
+                    catch (Exception ex)
+                    {
+                        traceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Failed to get type for - {row["Name"]} {ex.Message}");
+                        continue;
+                    }
+
+                    if (factoryType is null)
+                    {
+                        traceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Failed to get type for - {row["Name"]} Type not found: {factoryTypeName}");
+                        continue;
+                    }
+
+                    Type proxyType;
+                    try
+                    {
+                        // DbProviderFactory の派生クラスでない場合は ArgumentException が発生する。
+                        proxyType = typeof(TracingProviderFactory<>).MakeGenericType(factoryType);
+                    }
+                    catch (Exception ex)
+                    {
+                        traceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Failed to create tracing provider type for - {row["Name"]} {ex.Message}");
+                        continue;
+                    }
+
+                    row[colTypeName] = proxyType.AssemblyQualifiedName;
+                }
+            }
+            finally
+            {
+                colTypeName.ReadOnly = true;
+            }
+        }
+#endif
 
         /// <summary>
         /// Gets the default tracing settings.
