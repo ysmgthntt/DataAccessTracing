@@ -34,6 +34,7 @@ namespace DataAccessTracing
             IsParameterInfoValueMaskingEnabled = source.IsParameterInfoValueMaskingEnabled;
             StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
             StackTraceExcludedNamespacePrefixesSpecified = source.StackTraceExcludedNamespacePrefixesSpecified;
+            IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
         }
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
@@ -45,6 +46,7 @@ namespace DataAccessTracing
             IsParameterInfoValueMaskingEnabled = false;
             StackTraceExcludedNamespacePrefixes = new List<string>() { "System.", "Microsoft." }.AsReadOnly();
             StackTraceExcludedNamespacePrefixesSpecified = false;
+            IsCallerMethodCaptureEnabled = true;
 
             _isDefault = true;
             _defaultSensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
@@ -167,6 +169,25 @@ namespace DataAccessTracing
             {
                 field = value;
                 StackTraceExcludedNamespacePrefixesSpecified = true;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets whether the caller and creation methods are captured from the stack trace.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see langword="true"/>. Capturing builds a stack trace for each object creation and command execution.
+        /// When this is <see langword="false"/>, the caller method of command and batch executions
+        /// and <see cref="DbObjectInfo.CreationMethod"/> are <see langword="null"/>.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public bool IsCallerMethodCaptureEnabled
+        {
+            get;
+            set
+            {
+                ThrowIfDefaultFrozen();
+                field = value;
             }
         }
 
