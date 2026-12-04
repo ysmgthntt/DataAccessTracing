@@ -8,7 +8,7 @@ namespace DataAccessTracing
         bool useGlobalStackTracePrefixes = true, bool useDefaultStackTracePrefixes = false, string[]? stackTraceExcludedNamespacePrefixes = null,
         SensitiveParameterMasking? sensitiveParameterMasking = null)
     {
-        private readonly SensitiveParameterMasking _sensitiveParameterMasking = sensitiveParameterMasking ?? DataAccessTrace.DefaultSensitiveParameterMasking;
+        private readonly SensitiveParameterMasking _sensitiveParameterMasking = sensitiveParameterMasking ?? DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
 
         internal SensitiveParameterMasking SensitiveParameterMasking => _sensitiveParameterMasking;
         internal DataAccessTraceHandler TraceHandler => traceHandler;
@@ -40,8 +40,6 @@ namespace DataAccessTracing
         internal TracingContextStore(DataAccessTraceHandler traceHandler, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(options);
-            if (options.ParameterBindingMode is not (ParameterBindingMode.Named or ParameterBindingMode.Positional or ParameterBindingMode.OraclePositional))
-                throw new ArgumentOutOfRangeException(nameof(options), "The parameter binding mode is not supported.");
             var useDefaultPrefixes = !options.StackTraceExcludedNamespacePrefixesSpecified;
             string[]? prefixes = null;
             if (!useDefaultPrefixes)
@@ -54,15 +52,14 @@ namespace DataAccessTracing
                         throw new ArgumentException("Namespace prefixes must not contain null.", nameof(options));
                 }
             }
-            var masking = new SensitiveParameterMasking(
-                SensitiveParameterMasking.CopyKeywords(options.SensitiveParameterNameKeywords, nameof(options)),
-                options.IsParameterInfoValueMaskingEnabled);
+            var masking = options.GetSensitiveParameterMasking(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, false, useDefaultPrefixes, prefixes, masking);
         }
 
         internal TracingContextStore(DataAccessTraceHandler traceHandler)
         {
-            _current = new TracingContext(traceHandler, DataAccessTrace.IsParameterValidationEnabledDefault);
+            var defaults = DataAccessTrace.DefaultOptions;
+            _current = new TracingContext(traceHandler, defaults.IsParameterValidationEnabled, defaults.ParameterBindingMode);
         }
 
         internal TracingContextStore(TracingContext context)

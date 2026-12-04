@@ -1,4 +1,4 @@
-﻿using System.Data.Common;
+using System.Data.Common;
 using System.Reflection;
 using DataAccessTracing.Diagnostics;
 
@@ -22,7 +22,7 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// The initial value is taken from the options, or from
-        /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/> when no options are supplied.
+        /// <see cref="DataAccessTrace.DefaultOptions"/> when no options are supplied.
         /// The value is captured when a connection, command, or batch is created.
         /// </remarks>
         public bool IsParameterValidationEnabled
