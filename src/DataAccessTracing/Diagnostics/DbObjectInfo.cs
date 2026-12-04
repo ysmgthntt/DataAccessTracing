@@ -30,7 +30,7 @@ namespace DataAccessTracing.Diagnostics
         {
             Id = Guid.NewGuid();
             Kind = kind;
-            CreationMethod = DataAccessTrace.GetCallerMethod(5, context);
+            CreationMethod = DataAccessTrace.GetCallerMethod(2 /* 5 */, context);
         }
 
         private bool _used;
