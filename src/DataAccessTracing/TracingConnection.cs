@@ -49,6 +49,12 @@ namespace DataAccessTracing
 
         internal static TracingConnection Wrap(DbConnection innerConnection, TracingContext context, Func<IStopwatch> stopwatchFactory)
         {
+            // Wrap で作成した TracingConnection は Dispose されないため、 innerConnection.StateChange の購読が解除されない。
+            // 同じ接続を何度も Wrap すると、 Open / Close のたびに TracingConnection の数だけ OnConnectionOpened / OnConnectionClosed が通知される。
+            // また、 Open 済みの接続を Wrap した時点でも OnConnectionOpened が通知される。
+            // TracingConnection は innerConnection が回収されれば一緒に回収されるため、メモリリークにはならない。
+            // Command.Connection / Transaction には基本的に TracingConnection 経由のオブジェクトがセットされる想定で、
+            // Wrap は生のオブジェクトがセットされた場合の保険のため、通知の重複は許容して現状のままとする。
             var connection = new TracingConnection(innerConnection, context, null, stopwatchFactory);
             // The caller owns the original connection and may dispose it without disposing this wrapper.
             GC.SuppressFinalize(connection);
