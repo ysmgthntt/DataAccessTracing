@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using System.Globalization;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
 
@@ -409,6 +410,91 @@ namespace DataAccessTracing.Tests
             Test("SELECT 4294967295/*Max*/ ", UIntEnum.Max);
             Test("SELECT 18446744073709551615/*Max*/ ", ULongEnum.Max);
             Test("SELECT -1/*Minus*/ ", SByteEnum.Minus);
+        }
+
+        private static void RunWithCulture(string cultureName, Action action)
+        {
+            var thread = Thread.CurrentThread;
+            var original = thread.CurrentCulture;
+            thread.CurrentCulture = new CultureInfo(cultureName);
+            try
+            {
+                action();
+            }
+            finally
+            {
+                thread.CurrentCulture = original;
+            }
+        }
+
+        [Fact]
+        public void ParameterValueIsCultureInvariantTest()
+        {
+            static void Test(string expected, object value, DbType dbType)
+            {
+                const string sql = "SELECT @P ";
+                TestParameterCollection parameters = [new TestParameter { ParameterName = "@P", Value = value, DbType = dbType }];
+                var info = CreateCommandExecutionInfo(sql, CommandType.Text, parameters, nameof(ParameterValueIsCultureInvariantTest), s_traceHandler, false);
+                Assert.Equal(expected, info.GetParameterExpandedCommandText());
+            }
+
+            foreach (var cultureName in new[] { "de-DE", "ja-JP", "en-US" })
+            {
+                RunWithCulture(cultureName, () =>
+                {
+                    Test("SELECT 1.5 ", 1.5m, DbType.Decimal);
+                    Test("SELECT -1.5 ", -1.5d, DbType.Double);
+                    Test("SELECT 1234567 ", 1234567, DbType.Int32);
+                    Test("SELECT '2026-12-04 10:20:30' ", new DateTime(2026, 12, 4, 10, 20, 30), DbType.DateTime);
+                    Test("SELECT '2026-12-04 10:20:30.123' ", new DateTime(2026, 12, 4, 10, 20, 30, 123), DbType.DateTime2);
+                    Test("SELECT '2026-12-04' ", new DateTime(2026, 12, 4), DbType.Date);
+                    Test("SELECT '10:20:30' ", new DateTime(2026, 12, 4, 10, 20, 30), DbType.Time);
+                    Test("SELECT '2026-12-04 10:20:30 +09:00' ", new DateTimeOffset(2026, 12, 4, 10, 20, 30, TimeSpan.FromHours(9)), DbType.DateTimeOffset);
+                    Test("SELECT '01:02:03' ", new TimeSpan(1, 2, 3), DbType.Time);
+#if NET
+                    Test("SELECT '2026-12-04' ", new DateOnly(2026, 12, 4), DbType.Date);
+                    Test("SELECT '10:20:30.5' ", new TimeOnly(10, 20, 30, 500), DbType.Time);
+#endif
+                });
+            }
+        }
+
+        [Fact]
+        public void QuotedParameterValueIsEscapedTest()
+        {
+            const string sql = "SELECT @P ";
+            TestParameterCollection parameters = [new TestParameter { ParameterName = "@P", Value = "O'Reilly", DbType = DbType.String }];
+            var info = CreateCommandExecutionInfo(sql, CommandType.Text, parameters, nameof(QuotedParameterValueIsEscapedTest), s_traceHandler, false);
+            Assert.Equal("SELECT 'O''Reilly' ", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void StoredProcParameterValueIsCultureInvariantTest()
+        {
+            RunWithCulture("de-DE", () =>
+            {
+                TestParameterCollection parameters =
+                [
+                    new TestParameter { ParameterName = "@Amount", Value = 1.5m, DbType = DbType.Decimal },
+                    new TestParameter { ParameterName = "@At", Value = new DateTime(2026, 12, 4, 10, 20, 30), DbType = DbType.DateTime },
+                    new TestParameter { ParameterName = "@Name", Value = "O'Reilly", DbType = DbType.String },
+                    new TestParameter { ParameterName = "@Empty", Value = "", DbType = DbType.String },
+                    new TestParameter { ParameterName = "@Null", Value = DBNull.Value, DbType = DbType.String },
+                    new TestParameter { ParameterName = "@Day", Value = DayOfWeek.Saturday, DbType = DbType.Int32 },
+                    new TestParameter { ParameterName = "@DayName", Value = DayOfWeek.Saturday, DbType = DbType.String },
+                ];
+                var info = CreateCommandExecutionInfo("TestProc", CommandType.StoredProcedure, parameters, nameof(StoredProcParameterValueIsCultureInvariantTest), s_traceHandler, false);
+                var nl = Environment.NewLine;
+                Assert.Equal("TestProc"
+                    + nl + "@Amount (Decimal): 1.5"
+                    + nl + "@At (DateTime): 2026-12-04 10:20:30"
+                    + nl + "@Name (String): O'Reilly"
+                    + nl + "@Empty (String): "
+                    + nl + "@Null (String): NULL"
+                    + nl + "@Day (Int32): 6/*Saturday*/"
+                    + nl + "@DayName (String): Saturday"
+                    , info.GetParameterExpandedCommandText());
+            });
         }
 
         [Fact]
