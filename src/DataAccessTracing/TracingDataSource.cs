@@ -1,4 +1,4 @@
-﻿#if NET
+#if NET
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
@@ -24,7 +24,7 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// The initial value comes from the options, or from
-        /// <see cref="DataAccessTrace.IsParameterValidationEnabledDefault"/> when no options are supplied.
+        /// <see cref="DataAccessTrace.DefaultOptions"/> when no options are supplied.
         /// The value is captured when a connection, command, or batch is created.
         /// A data source created by a tracing factory uses the factory's setting.
         /// </remarks>

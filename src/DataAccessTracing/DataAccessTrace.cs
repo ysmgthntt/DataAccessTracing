@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
@@ -108,11 +108,23 @@ namespace DataAccessTracing
             s_replaced = true;
         }
 
-        internal static DataAccessTraceHandler DefaultTraceHandler
+        /// <summary>
+        /// Gets the default tracing settings.
+        /// </summary>
+        /// <remarks>
+        /// These values are used when no options are supplied and are copied by new <see cref="DataAccessTracingOptions"/>.
+        /// Except for <see cref="DataAccessTracingOptions.StackTraceExcludedNamespacePrefixes"/>, settings must be changed
+        /// before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// </remarks>
+        public static DataAccessTracingOptions DefaultOptions { get; } = DataAccessTracingOptions.CreateDefault();
+
+        internal static void ThrowIfReplaced(string name)
         {
-            get => field ??= new DefaultDataAccessTraceHandler();
-            private set;
+            if (s_replaced)
+                throw new InvalidOperationException($"{name} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
         }
+
+        internal static DataAccessTraceHandler DefaultTraceHandler => DefaultOptions.TraceHandler;
 
         /// <summary>
         /// Sets the default trace handler.
@@ -130,101 +142,48 @@ namespace DataAccessTracing
             ArgumentNullException.ThrowIfNull(traceHandler);
             if (s_replaced)
                 throw new InvalidOperationException($"{nameof(SetDefaultTraceHandler)} must be called before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
-            DefaultTraceHandler = traceHandler;
+            DefaultOptions.TraceHandler = traceHandler;
         }
 
         /// <summary>
         /// Gets or sets a value indicating whether parameter validation is enabled by default.
         /// </summary>
         /// <remarks>
-        /// This value is used as the default setting for tracing provider factories.
+        /// This is equivalent to <see cref="DataAccessTracingOptions.IsParameterValidationEnabled"/> of <see cref="DefaultOptions"/>.
         /// This property must be set before calling
         /// <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
         /// </remarks>
         public static bool IsParameterValidationEnabledDefault
         {
-            get;
+            get => DefaultOptions.IsParameterValidationEnabled;
             set
             {
                 if (s_replaced)
                     throw new InvalidOperationException($"{nameof(IsParameterValidationEnabledDefault)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
-                field = value;
+                DefaultOptions.IsParameterValidationEnabled = value;
             }
         }
 
-        internal static SensitiveParameterMasking DefaultSensitiveParameterMasking { get; private set; }
-            = new(SensitiveParameterMasking.DefaultKeywords, false);
-
-        /// <summary>
-        /// Gets or sets the default keywords that identify parameters whose values are masked.
-        /// </summary>
-        /// <remarks>
-        /// A parameter is masked when its name contains any keyword (ordinal, case-insensitive).
-        /// The value is copied when set. A <see langword="null"/> value disables masking.
-        /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
-        /// </remarks>
-        /// <exception cref="ArgumentException">The value contains a <see langword="null"/> or empty string.</exception>
-        /// <exception cref="InvalidOperationException">The property is set after providers have been replaced.</exception>
-        internal static IEnumerable<string>? SensitiveParameterNameKeywords
-        {
-            get
-            {
-                var keywords = DefaultSensitiveParameterMasking.Keywords;
-                return keywords is null ? null : new List<string>(keywords).AsReadOnly();
-            }
-            set
-            {
-                if (s_replaced)
-                    throw new InvalidOperationException($"{nameof(SensitiveParameterNameKeywords)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
-                var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
-                DefaultSensitiveParameterMasking = new(keywords, DefaultSensitiveParameterMasking.IsParameterInfoValueMaskingEnabled);
-            }
-        }
-
-        /// <summary>
-        /// Gets or sets a value indicating whether sensitive values in <see cref="ParameterInfo"/> are masked by default.
-        /// </summary>
-        /// <remarks>
-        /// The default is <see langword="false"/>, so <see cref="CommandExecutionInfo.GetParameters"/> returns raw values.
-        /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
-        /// </remarks>
-        /// <exception cref="InvalidOperationException">The property is set after providers have been replaced.</exception>
-        internal static bool IsParameterInfoValueMaskingEnabledDefault
-        {
-            get => DefaultSensitiveParameterMasking.IsParameterInfoValueMaskingEnabled;
-            set
-            {
-                if (s_replaced)
-                    throw new InvalidOperationException($"{nameof(IsParameterInfoValueMaskingEnabledDefault)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
-                DefaultSensitiveParameterMasking = new(DefaultSensitiveParameterMasking.Keywords, value);
-            }
-        }
-
-        private static bool s_excludedPrefixesChanged;
-        internal static bool ExcludedPrefixesChanged => s_excludedPrefixesChanged;
+        private static bool ExcludedPrefixesChanged => DefaultOptions.StackTraceExcludedNamespacePrefixesSpecified;
 
         /// <summary>
         /// Gets or sets the namespace prefixes to exclude when determining the caller's method from a stack trace.
         /// </summary>
         /// <remarks>
-        /// Types whose full names start with one of the specified prefixes are excluded.
-        /// The comparison is ordinal and case-sensitive.
+        /// This is equivalent to <see cref="DataAccessTracingOptions.StackTraceExcludedNamespacePrefixes"/> of <see cref="DefaultOptions"/>.
+        /// Types whose full names start with one of the specified prefixes are excluded (ordinal, case-sensitive).
         /// If this property is <see langword="null"/>, no namespace prefixes are excluded.
         /// </remarks>
         public static IEnumerable<string>? StackTraceExcludedNamespacePrefixes
         {
-            get;
-            set
-            {
-                field = value;
-                s_excludedPrefixesChanged = true;
-            }
-        } = new List<string>() { "System.", "Microsoft." }.AsReadOnly();
+            get => DefaultOptions.StackTraceExcludedNamespacePrefixes;
+            set => DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
+        }
 
         internal static MethodBase? GetCallerMethod(int startFrameCount, TracingContext context)
         {
             var useGlobalPrefixes = context.UseGlobalStackTracePrefixes;
-            var useDefaultPrefixes = useGlobalPrefixes ? !s_excludedPrefixesChanged : context.UseDefaultStackTracePrefixes;
+            var useDefaultPrefixes = useGlobalPrefixes ? !ExcludedPrefixesChanged : context.UseDefaultStackTracePrefixes;
             var excludedPrefixes = useDefaultPrefixes ? null : useGlobalPrefixes ? StackTraceExcludedNamespacePrefixes : context.StackTraceExcludedNamespacePrefixes;
 
             var thisAssembly = typeof(DataAccessTrace).Assembly;

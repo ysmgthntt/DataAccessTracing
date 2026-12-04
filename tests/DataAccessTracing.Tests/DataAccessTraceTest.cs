@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Data.Common;
 using System.Reflection;
 using DataAccessTracing;
@@ -50,6 +50,8 @@ namespace DataAccessTracing.Tests
             var customHandler1 = new EmptyTraceHandler();
             DataAccessTrace.SetDefaultTraceHandler(customHandler1);
             DataAccessTrace.IsParameterValidationEnabledDefault = true;
+            Assert.Same(customHandler1, DataAccessTrace.DefaultOptions.TraceHandler);
+            Assert.True(DataAccessTrace.DefaultOptions.IsParameterValidationEnabled);
             var optionsWithFirstHandler = new DataAccessTracingOptions();
             Assert.Same(customHandler1, optionsWithFirstHandler.TraceHandler);
 
@@ -123,7 +125,11 @@ namespace DataAccessTracing.Tests
             var before = DbProviderFactories.GetFactoryClasses();
             Assert.Equal(0, s_privateProviderFactoryCreateCount);
 
+            var defaultInstance = VerifyDefaultInstanceBeforeReplace();
+            VerifyOptionsKeepValuesCopiedFromDefaultInstance();
+
             DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders();
+            VerifyDefaultInstanceAfterReplace(defaultInstance);
 #if NET
             Assert.Equal(1, s_privateProviderFactoryCreateCount);
 #else
@@ -131,8 +137,11 @@ namespace DataAccessTracing.Tests
 #endif
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler()));
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.IsParameterValidationEnabledDefault = true);
-            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.SensitiveParameterNameKeywords = ["custom"]);
-            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.IsParameterInfoValueMaskingEnabledDefault = true);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.TraceHandler = new EmptyTraceHandler());
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = true);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ParameterBindingMode = ParameterBindingMode.Named);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.SensitiveParameterNameKeywords = ["custom"]);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsParameterInfoValueMaskingEnabled = true);
 
             for (int i = 0; i < 3; i++)
             {
@@ -175,6 +184,115 @@ namespace DataAccessTracing.Tests
                     Assert.Contains($"DataAccessTracing: Already replaced - {before.Rows[0]["Name"]}", customHandler2.Messages);
 #endif
             }
+        }
+
+        // グローバルの DefaultOptions を変更すると並列実行中の他のテストに影響するため、別の既定値インスタンスで確認する。
+        private static DataAccessTracingOptions VerifyDefaultInstanceBeforeReplace()
+        {
+            var defaults = DataAccessTracingOptions.CreateDefault();
+            var keywords = new List<string> { "custom" };
+            defaults.SensitiveParameterNameKeywords = keywords;
+            keywords.Add("other");
+            Assert.Equal(new[] { "custom" }, defaults.SensitiveParameterNameKeywords);
+            var masking = defaults.GetSensitiveParameterMasking("options");
+            Assert.Equal(new[] { "custom" }, masking.Keywords);
+            Assert.False(masking.IsParameterInfoValueMaskingEnabled);
+            Assert.Same(masking, defaults.GetSensitiveParameterMasking("options"));
+
+            defaults.IsParameterInfoValueMaskingEnabled = true;
+            masking = defaults.GetSensitiveParameterMasking("options");
+            Assert.Equal(new[] { "custom" }, masking.Keywords);
+            Assert.True(masking.IsParameterInfoValueMaskingEnabled);
+
+            defaults.SensitiveParameterNameKeywords = null;
+            Assert.Null(defaults.GetSensitiveParameterMasking("options").Keywords);
+
+            var handler = new EmptyTraceHandler();
+            defaults.TraceHandler = handler;
+            defaults.IsParameterValidationEnabled = true;
+            defaults.ParameterBindingMode = ParameterBindingMode.Positional;
+            Assert.Same(handler, defaults.TraceHandler);
+            Assert.True(defaults.IsParameterValidationEnabled);
+            Assert.Equal(ParameterBindingMode.Positional, defaults.ParameterBindingMode);
+            return defaults;
+        }
+
+        // new した時点の既定値がオプションにコピーされ、その後の既定値やオプションの変更がファクトリーに影響しないことを確認する。
+        // 既定値インスタンスの setter は置き換え後に例外となるため、置き換え前に呼び出す。
+        private static void VerifyOptionsKeepValuesCopiedFromDefaultInstance()
+        {
+            var defaults = DataAccessTracingOptions.CreateDefault();
+            var firstHandler = new EmptyTraceHandler();
+            defaults.TraceHandler = firstHandler;
+            defaults.IsParameterValidationEnabled = true;
+            defaults.ParameterBindingMode = ParameterBindingMode.Positional;
+            defaults.SensitiveParameterNameKeywords = ["first"];
+            defaults.IsParameterInfoValueMaskingEnabled = true;
+
+            // ① new した時点の既定値をコピーする。
+            var options = new DataAccessTracingOptions(defaults);
+
+            // ② new した後に既定値を変更しても、作成済みのオプションには反映されない。
+            defaults.TraceHandler = new EmptyTraceHandler();
+            defaults.IsParameterValidationEnabled = false;
+            defaults.ParameterBindingMode = ParameterBindingMode.OraclePositional;
+            defaults.SensitiveParameterNameKeywords = ["second"];
+            defaults.IsParameterInfoValueMaskingEnabled = false;
+
+            Assert.Same(firstHandler, options.TraceHandler);
+            Assert.True(options.IsParameterValidationEnabled);
+            Assert.Equal(ParameterBindingMode.Positional, options.ParameterBindingMode);
+            Assert.Equal(new[] { "first" }, options.SensitiveParameterNameKeywords);
+            Assert.True(options.IsParameterInfoValueMaskingEnabled);
+
+            // ③ オプションからファクトリーを作成すると ① の時点の値が使われる。
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            AssertFirstValues(factory.ContextStore.Current);
+
+            // ④ ファクトリー作成後に既定値やオプションを変更しても、ファクトリーには影響しない。
+            defaults.TraceHandler = new EmptyTraceHandler();
+            defaults.IsParameterValidationEnabled = false;
+            defaults.ParameterBindingMode = ParameterBindingMode.Named;
+            defaults.SensitiveParameterNameKeywords = ["third"];
+            defaults.IsParameterInfoValueMaskingEnabled = false;
+            options.TraceHandler = new EmptyTraceHandler();
+            options.IsParameterValidationEnabled = false;
+            options.ParameterBindingMode = ParameterBindingMode.Named;
+            options.SensitiveParameterNameKeywords = ["third"];
+            options.IsParameterInfoValueMaskingEnabled = false;
+
+            AssertFirstValues(factory.ContextStore.Current);
+            using var connection = factory.CreateConnection()!;
+            AssertFirstValues(connection.GetPrivateFieldValue<TracingContext>("_context")!);
+
+            void AssertFirstValues(TracingContext context)
+            {
+                Assert.Same(firstHandler, context.TraceHandler);
+                Assert.True(context.IsParameterValidationEnabled);
+                Assert.Equal(ParameterBindingMode.Positional, context.ParameterBindingMode);
+                var masking = context.SensitiveParameterMasking;
+                Assert.Equal(new[] { "first" }, masking.Keywords);
+                Assert.True(masking.IsParameterInfoValueMaskingEnabled);
+                Assert.True(masking.IsSensitive("@FirstName"));
+                Assert.False(masking.IsSensitive("@SecondName"));
+                Assert.False(masking.IsSensitive("@ThirdName"));
+            }
+        }
+
+        private static void VerifyDefaultInstanceAfterReplace(DataAccessTracingOptions defaults)
+        {
+            Assert.Contains("DefaultOptions.TraceHandler", Assert.Throws<InvalidOperationException>(() => defaults.TraceHandler = new EmptyTraceHandler()).Message);
+            Assert.Contains("DefaultOptions.IsParameterValidationEnabled", Assert.Throws<InvalidOperationException>(() => defaults.IsParameterValidationEnabled = false).Message);
+            Assert.Contains("DefaultOptions.ParameterBindingMode", Assert.Throws<InvalidOperationException>(() => defaults.ParameterBindingMode = ParameterBindingMode.Named).Message);
+            Assert.Contains("DefaultOptions.SensitiveParameterNameKeywords", Assert.Throws<InvalidOperationException>(() => defaults.SensitiveParameterNameKeywords = ["custom"]).Message);
+            Assert.Contains("DefaultOptions.IsParameterInfoValueMaskingEnabled", Assert.Throws<InvalidOperationException>(() => defaults.IsParameterInfoValueMaskingEnabled = false).Message);
+            Assert.Equal(ParameterBindingMode.Positional, defaults.ParameterBindingMode);
+            Assert.True(defaults.IsParameterInfoValueMaskingEnabled);
+
+            // StackTraceExcludedNamespacePrefixes は置き換え後も変更できる。
+            defaults.StackTraceExcludedNamespacePrefixes = ["Custom."];
+            Assert.Equal(new[] { "Custom." }, defaults.StackTraceExcludedNamespacePrefixes);
+            Assert.True(defaults.StackTraceExcludedNamespacePrefixesSpecified);
         }
 
         [Fact]

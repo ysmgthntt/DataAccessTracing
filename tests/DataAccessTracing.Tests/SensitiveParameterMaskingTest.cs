@@ -50,12 +50,12 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DefaultKeywordsContainCommonSensitiveNames()
         {
-            var keywords = DataAccessTrace.SensitiveParameterNameKeywords;
+            var keywords = DataAccessTrace.DefaultOptions.SensitiveParameterNameKeywords;
             Assert.NotNull(keywords);
             Assert.Contains("password", keywords);
             Assert.Contains("token", keywords);
             Assert.Contains("secret", keywords);
-            Assert.False(DataAccessTrace.IsParameterInfoValueMaskingEnabledDefault);
+            Assert.False(DataAccessTrace.DefaultOptions.IsParameterInfoValueMaskingEnabled);
 
             var options = new DataAccessTracingOptions();
             Assert.Equal(keywords, options.SensitiveParameterNameKeywords);
@@ -63,9 +63,9 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DefaultKeywordsAreReturnedAsReadOnlyCopy()
+        public void DefaultKeywordsAreReadOnly()
         {
-            var keywords = Assert.IsAssignableFrom<IList<string>>(DataAccessTrace.SensitiveParameterNameKeywords);
+            var keywords = Assert.IsAssignableFrom<IList<string>>(DataAccessTrace.DefaultOptions.SensitiveParameterNameKeywords);
             Assert.True(keywords.IsReadOnly);
         }
 
@@ -306,10 +306,13 @@ namespace DataAccessTracing.Tests
         public void ContextWithoutOptionsUsesGlobalDefaults()
         {
             var context = new TracingContext(new EmptyTraceHandler(), false);
-            Assert.Same(DataAccessTrace.DefaultSensitiveParameterMasking, context.SensitiveParameterMasking);
+            Assert.Same(DataAccessTrace.DefaultOptions.SensitiveParameterMasking, context.SensitiveParameterMasking);
 
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, new EmptyTraceHandler());
-            Assert.Same(DataAccessTrace.DefaultSensitiveParameterMasking, factory.ContextStore.Current.SensitiveParameterMasking);
+            Assert.Same(DataAccessTrace.DefaultOptions.SensitiveParameterMasking, factory.ContextStore.Current.SensitiveParameterMasking);
+
+            var defaultOptionsFactory = new TracingProviderFactory(TestProviderFactory.Instance, DataAccessTrace.DefaultOptions);
+            Assert.Same(DataAccessTrace.DefaultOptions.SensitiveParameterMasking, defaultOptionsFactory.ContextStore.Current.SensitiveParameterMasking);
         }
     }
 }

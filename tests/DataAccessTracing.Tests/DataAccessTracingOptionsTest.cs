@@ -54,7 +54,6 @@ namespace DataAccessTracing.Tests
             Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!, options));
             Assert.Throws<ArgumentNullException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance, (DataAccessTracingOptions)null!));
             Assert.Throws<ArgumentException>("innerFactory", () => new TracingProviderFactory(new TracingProviderFactory(TestProviderFactory.Instance), options));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
             Assert.Throws<ArgumentException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
             Assert.Same(initialHandler, factory.ContextStore.Current.TraceHandler);
@@ -62,6 +61,56 @@ namespace DataAccessTracing.Tests
             var configuredHandler = new TestTraceHandler();
             options.TraceHandler = configuredHandler;
             Assert.Same(configuredHandler, new TracingProviderFactory(TestProviderFactory.Instance, options).ContextStore.Current.TraceHandler);
+        }
+
+        [Fact]
+        public void DefaultOptionsIsReadOnlySingleInstance()
+        {
+            Assert.Same(DataAccessTrace.DefaultOptions, DataAccessTrace.DefaultOptions);
+            Assert.Null(typeof(DataAccessTrace).GetProperty(nameof(DataAccessTrace.DefaultOptions))!.GetSetMethod(true));
+            Assert.True(typeof(DataAccessTracingOptions).IsSealed);
+            Assert.NotSame(DataAccessTrace.DefaultOptions, new DataAccessTracingOptions());
+        }
+
+        [Fact]
+        public void NewOptionsCopyDefaultOptions()
+        {
+            // 他のテストが変更しない項目で確認する。
+            var defaults = DataAccessTrace.DefaultOptions;
+            var options = new DataAccessTracingOptions();
+            Assert.Equal(defaults.ParameterBindingMode, options.ParameterBindingMode);
+            Assert.Same(defaults.SensitiveParameterNameKeywords, options.SensitiveParameterNameKeywords);
+            Assert.Equal(defaults.IsParameterInfoValueMaskingEnabled, options.IsParameterInfoValueMaskingEnabled);
+
+            // 通常のオプションの変更は既定値に影響しない。キーワードはファクトリー作成時に検証する。
+            options.ParameterBindingMode = ParameterBindingMode.OraclePositional;
+            options.SensitiveParameterNameKeywords = [""];
+            options.IsParameterInfoValueMaskingEnabled = !options.IsParameterInfoValueMaskingEnabled;
+            Assert.Equal(ParameterBindingMode.Named, defaults.ParameterBindingMode);
+            Assert.NotEqual(options.IsParameterInfoValueMaskingEnabled, defaults.IsParameterInfoValueMaskingEnabled);
+        }
+
+        [Fact]
+        public void ParameterBindingModeIsValidatedWhenSet()
+        {
+            var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.Positional };
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.ParameterBindingMode = (ParameterBindingMode)999);
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.ParameterBindingMode = (ParameterBindingMode)(-1));
+            Assert.Equal(ParameterBindingMode.Positional, options.ParameterBindingMode);
+        }
+
+        [Fact]
+        public void DefaultOptionsValidateValuesWithoutChangingThem()
+        {
+            var defaults = DataAccessTrace.DefaultOptions;
+            var keywords = defaults.SensitiveParameterNameKeywords;
+            Assert.Throws<ArgumentNullException>("value", () => defaults.TraceHandler = null!);
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => defaults.ParameterBindingMode = (ParameterBindingMode)999);
+            Assert.Throws<ArgumentException>("value", () => defaults.SensitiveParameterNameKeywords = new string[] { null! });
+            Assert.Throws<ArgumentException>("value", () => defaults.SensitiveParameterNameKeywords = [""]);
+            Assert.NotNull(defaults.TraceHandler);
+            Assert.Equal(ParameterBindingMode.Named, defaults.ParameterBindingMode);
+            Assert.Same(keywords, defaults.SensitiveParameterNameKeywords);
         }
 
         [Fact]
@@ -174,7 +223,6 @@ namespace DataAccessTracing.Tests
         {
             Assert.Throws<ArgumentNullException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance, (DataAccessTracingOptions)null!));
             Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!, new DataAccessTracingOptions()));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
             Assert.Throws<ArgumentException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = null });
             using var connection = TracingOptionsExcluded.Caller.CreateConnection(factory);
@@ -256,7 +304,6 @@ namespace DataAccessTracing.Tests
             var options = new DataAccessTracingOptions();
             Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!, options));
             Assert.Throws<ArgumentNullException>("options", () => new TracingDataSource(inner, (DataAccessTracingOptions)null!));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
             Assert.Throws<ArgumentException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
             using var defaultSource = new TracingDataSource(inner, options);
             Assert.Same(options.TraceHandler, defaultSource.GetPrivateFieldValue<DataAccessTraceHandler>("_traceHandler"));
@@ -344,7 +391,6 @@ namespace DataAccessTracing.Tests
             using var inner = new TestDataSource();
             Assert.Throws<ArgumentNullException>("innerDataSource", () => new TracingDataSource(null!, new DataAccessTracingOptions()));
             Assert.Throws<ArgumentNullException>("options", () => new TracingDataSource(inner, (DataAccessTracingOptions)null!));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { ParameterBindingMode = (ParameterBindingMode)999 }));
             Assert.Throws<ArgumentException>(() => new TracingDataSource(inner, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
         }
 #endif
