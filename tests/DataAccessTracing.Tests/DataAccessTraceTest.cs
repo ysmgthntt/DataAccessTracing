@@ -26,6 +26,7 @@ namespace DataAccessTracing.Tests
 
         private sealed class DiagnosticTraceHandler : DataAccessTraceHandler
         {
+            [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0028")]
             public readonly List<string> Messages = new();
 
             protected internal override void OnDiagnosticMessage(string message) => Messages.Add(message);
@@ -187,6 +188,7 @@ namespace DataAccessTracing.Tests
         }
 
         // グローバルの DefaultOptions を変更すると並列実行中の他のテストに影響するため、別の既定値インスタンスで確認する。
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0300")]
         private static DataAccessTracingOptions VerifyDefaultInstanceBeforeReplace()
         {
             var defaults = DataAccessTracingOptions.CreateDefault();
@@ -219,6 +221,7 @@ namespace DataAccessTracing.Tests
 
         // new した時点の既定値がオプションにコピーされ、その後の既定値やオプションの変更がファクトリーに影響しないことを確認する。
         // 既定値インスタンスの setter は置き換え後に例外となるため、置き換え前に呼び出す。
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0300")]
         private static void VerifyOptionsKeepValuesCopiedFromDefaultInstance()
         {
             var defaults = DataAccessTracingOptions.CreateDefault();
@@ -294,6 +297,82 @@ namespace DataAccessTracing.Tests
             Assert.Equal(new[] { "Custom." }, defaults.StackTraceExcludedNamespacePrefixes);
             Assert.True(defaults.StackTraceExcludedNamespacePrefixesSpecified);
         }
+
+#if NETFRAMEWORK
+        [Fact]
+        public void ReplaceProviderTableRows_SkipsUnresolvableRows()
+        {
+            // グローバルのプロバイダーテーブルを変更すると他のテストに影響するため、同じ形のテーブルで確認する。
+            var table = new DataTable(nameof(DbProviderFactories));
+            table.Columns.Add("Name", typeof(string));
+            var colTypeName = table.Columns.Add("AssemblyQualifiedName", typeof(string));
+            var validTypeName = typeof(TestProviderFactory).AssemblyQualifiedName!;
+            var replacedTypeName = typeof(TracingProviderFactory<TestProviderFactory>).AssemblyQualifiedName!;
+            const string notFoundTypeName = "No.Such.ProviderFactory, No.Such.Assembly";
+            var notFactoryTypeName = typeof(string).AssemblyQualifiedName!;
+            table.Rows.Add("Valid1", validTypeName);
+            table.Rows.Add("NotFound", notFoundTypeName);
+            table.Rows.Add("NotFactory", notFactoryTypeName);
+            table.Rows.Add("Replaced", replacedTypeName);
+            table.Rows.Add("Valid2", validTypeName);
+            colTypeName.ReadOnly = true;
+
+            var handler = new DiagnosticTraceHandler();
+            DataAccessTrace.ReplaceProviderTableRows(table, handler);
+
+            Assert.Equal(replacedTypeName, table.Rows[0][colTypeName]);
+            Assert.Equal(notFoundTypeName, table.Rows[1][colTypeName]);
+            Assert.Equal(notFactoryTypeName, table.Rows[2][colTypeName]);
+            Assert.Equal(replacedTypeName, table.Rows[3][colTypeName]);
+            Assert.Equal(replacedTypeName, table.Rows[4][colTypeName]);
+            Assert.True(colTypeName.ReadOnly);
+
+            Assert.Equal(3, handler.Messages.Count);
+            Assert.Equal($"DataAccessTracing: Failed to get type for - NotFound Type not found: {notFoundTypeName}", handler.Messages[0]);
+            Assert.True(handler.Messages[1].StartsWith("DataAccessTracing: Failed to create tracing provider type for - NotFactory ", StringComparison.Ordinal), handler.Messages[1]);
+            Assert.Equal("DataAccessTracing: Already replaced - Replaced", handler.Messages[2]);
+        }
+
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE1006")]
+        private sealed class ThrowingDiagnosticTraceHandler : DataAccessTraceHandler
+        {
+            internal readonly InvalidOperationException Exception = new("Diagnostic handler failed");
+            internal int CallCount;
+
+            protected internal override void OnDiagnosticMessage(string message)
+            {
+                CallCount++;
+                throw Exception;
+            }
+        }
+
+        [Fact]
+        public void ReplaceProviderTableRows_PropagatesDiagnosticHandlerException()
+        {
+            var typeNames = new[]
+            {
+                "No.Such.ProviderFactory, No.Such.Assembly",
+                typeof(string).AssemblyQualifiedName!,
+                typeof(TracingProviderFactory<TestProviderFactory>).AssemblyQualifiedName!,
+            };
+            foreach (var typeName in typeNames)
+            {
+                var table = new DataTable(nameof(DbProviderFactories));
+                table.Columns.Add("Name", typeof(string));
+                var colTypeName = table.Columns.Add("AssemblyQualifiedName", typeof(string));
+                table.Rows.Add("Provider", typeName);
+                colTypeName.ReadOnly = true;
+                var handler = new ThrowingDiagnosticTraceHandler();
+
+                var exception = Assert.Throws<InvalidOperationException>(() => DataAccessTrace.ReplaceProviderTableRows(table, handler));
+
+                Assert.Same(handler.Exception, exception);
+                Assert.Equal(1, handler.CallCount);
+                Assert.Equal(typeName, table.Rows[0][colTypeName]);
+                Assert.True(colTypeName.ReadOnly);
+            }
+        }
+#endif
 
         [Fact]
         public void SetDefaultTraceHandler_ThrowsArgumentNullException_WhenHandlerIsNull()
