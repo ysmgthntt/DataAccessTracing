@@ -217,6 +217,9 @@ namespace DataAccessTracing
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static MethodBase? GetCallerMethod(int startFrameCount, TracingContext context)
         {
+            if (!context.IsCallerMethodCaptureEnabled)
+                return null;
+
             var useGlobalPrefixes = context.UseGlobalStackTracePrefixes;
             var useDefaultPrefixes = useGlobalPrefixes ? !ExcludedPrefixesChanged : context.UseDefaultStackTracePrefixes;
             var excludedPrefixes = useDefaultPrefixes ? null : useGlobalPrefixes ? StackTraceExcludedNamespacePrefixes : context.StackTraceExcludedNamespacePrefixes;

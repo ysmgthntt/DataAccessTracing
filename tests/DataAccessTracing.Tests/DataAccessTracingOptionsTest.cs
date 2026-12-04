@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using DataAccessTracing;
 using DataAccessTracing.Diagnostics;
@@ -88,6 +89,71 @@ namespace DataAccessTracing.Tests
             options.IsParameterInfoValueMaskingEnabled = !options.IsParameterInfoValueMaskingEnabled;
             Assert.Equal(ParameterBindingMode.Named, defaults.ParameterBindingMode);
             Assert.NotEqual(options.IsParameterInfoValueMaskingEnabled, defaults.IsParameterInfoValueMaskingEnabled);
+        }
+
+        [Fact]
+        public void CallerMethodCaptureIsEnabledByDefault()
+        {
+            Assert.True(DataAccessTrace.DefaultOptions.IsCallerMethodCaptureEnabled);
+            Assert.True(new DataAccessTracingOptions().IsCallerMethodCaptureEnabled);
+
+            ExecuteWithCallerMethodCapture(new DataAccessTracingOptions(), out var callerMethod, out var connectionCreationMethod, out var commandCreationMethod);
+            Assert.NotNull(callerMethod);
+            Assert.NotNull(connectionCreationMethod);
+            Assert.NotNull(commandCreationMethod);
+        }
+
+        [Fact]
+        public void CallerMethodCaptureCanBeDisabled()
+        {
+            var options = new DataAccessTracingOptions { IsCallerMethodCaptureEnabled = false };
+            ExecuteWithCallerMethodCapture(options, out var callerMethod, out var connectionCreationMethod, out var commandCreationMethod);
+            Assert.Null(callerMethod);
+            Assert.Null(connectionCreationMethod);
+            Assert.Null(commandCreationMethod);
+            // 既定値には影響しない。
+            Assert.True(DataAccessTrace.DefaultOptions.IsCallerMethodCaptureEnabled);
+        }
+
+        [Fact]
+        public void CallerMethodCaptureIsCopiedWhenFactoryIsCreated()
+        {
+            var options = new DataAccessTracingOptions { IsCallerMethodCaptureEnabled = false };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.IsCallerMethodCaptureEnabled = true;
+            Assert.False(factory.ContextStore.Current.IsCallerMethodCaptureEnabled);
+            // パラメーター検証の切り替えで TracingContext が作り直されても維持される。
+            factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
+            Assert.False(factory.ContextStore.Current.IsCallerMethodCaptureEnabled);
+        }
+
+        private static void ExecuteWithCallerMethodCapture(DataAccessTracingOptions options,
+            out MethodBase? callerMethod, out MethodBase? connectionCreationMethod, out MethodBase? commandCreationMethod)
+        {
+            MethodBase? capturedCallerMethod = null;
+            bool executed = false;
+            options.TraceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = info =>
+                {
+                    capturedCallerMethod = info.CallerMethod;
+                    executed = true;
+                },
+                CommandExecuted = _ => { },
+            };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            using var connection = factory.CreateConnection()!;
+            connection.ConnectionString = "test";
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+            command.ExecuteNonQuery();
+            Assert.True(executed);
+            callerMethod = capturedCallerMethod;
+            connectionCreationMethod = ((TracingConnection)connection).Info.CreationMethod;
+            commandCreationMethod = command.GetPrivateFieldValue<CommandInfo>("_info")!.CreationMethod;
         }
 
         [Fact]
