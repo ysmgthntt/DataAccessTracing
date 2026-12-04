@@ -355,29 +355,52 @@ namespace DataAccessTracing.Diagnostics
             return sql;
         }
 
-        private string? FormatParameterValue(ParameterInfo parameter)
+        private string FormatParameterValue(ParameterInfo parameter, bool quote = true)
             => parameter.IsValueMasked || _context.SensitiveParameterMasking.IsSensitive(parameter.ParameterName)
                 ? SensitiveParameterMasking.MaskedValue
-                : FormatRawParameterValue(parameter);
+                : FormatRawParameterValue(parameter.Value, parameter.DbType, quote);
 
-        private static string? FormatRawParameterValue(ParameterInfo parameter) => parameter switch
+        // 展開後の SQL はそのまま実行できることを優先し、カルチャに依存しない書式にする。
+        // 日付は InvariantCulture だと米国式になるため ISO 8601 形式にする。小数部が 0 の場合は省略する。
+        // quote が true の場合は、文字列や日付を SQL リテラルとして ' で囲み、 ' をエスケープする。
+        private static string FormatRawParameterValue(object? value, DbType dbType, bool quote)
         {
-            { Value: null or DBNull } => "NULL",
+            if (value is null or DBNull)
+                return "NULL";
+
+            bool isQuotedType = dbType is
+                DbType.String or
+                DbType.StringFixedLength or
+                DbType.AnsiString or
+                DbType.AnsiStringFixedLength or
+                DbType.Date or
+                DbType.Time or
+                DbType.DateTime or
+                DbType.DateTime2 or
+                DbType.DateTimeOffset;
+
+            if (!isQuotedType && value is Enum enumValue)
+                return $"{FormatEnumUnderlyingValue(enumValue)}/*{enumValue}*/";
+
+            var text = value switch
             {
-                DbType:
-                    DbType.String or
-                    DbType.StringFixedLength or
-                    DbType.AnsiString or
-                    DbType.AnsiStringFixedLength or
-                    DbType.Date or
-                    DbType.Time or
-                    DbType.DateTime or
-                    DbType.DateTime2 or
-                    DbType.DateTimeOffset
-            } p => $"'{p.Value}'",
-            { Value: Enum v } => $"{FormatEnumUnderlyingValue(v)}/*{v}*/",
-            var p => p.Value.ToString(),
-        };
+                DateTime v => v.ToString(dbType switch
+                {
+                    DbType.Date => "yyyy-MM-dd",
+                    DbType.Time => "HH:mm:ss.FFFFFFF",
+                    _ => "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+                }, CultureInfo.InvariantCulture),
+                DateTimeOffset v => v.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture),
+#if NET
+                DateOnly v => v.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                TimeOnly v => v.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
+#endif
+                IFormattable v => v.ToString(null, CultureInfo.InvariantCulture),
+                _ => value.ToString(),
+            } ?? "";
+
+            return quote && isQuotedType ? "'" + text.Replace("'", "''") + "'" : text;
+        }
 
         // Convert.ToInt32 だと long, uint, ulong などを基になる型とする enum で OverflowException が発生するため、基になる型のまま文字列化する。
         private static string? FormatEnumUnderlyingValue(Enum value)
@@ -398,10 +421,7 @@ namespace DataAccessTracing.Diagnostics
             {
                 string direction = p.Direction == ParameterDirection.Input ? "" : " " + p.Direction;
                 sb.AppendLine();
-                object? value = p.IsValueMasked || _context.SensitiveParameterMasking.IsSensitive(p.ParameterName)
-                    ? SensitiveParameterMasking.MaskedValue
-                    : p.Value;
-                sb.Append(null, $"{p.ParameterName} ({p.DbType}{direction}): {value}");
+                sb.Append(null, $"{p.ParameterName} ({p.DbType}{direction}): {FormatParameterValue(p, quote: false)}");
             }
 
             var text = sb.ToString();
