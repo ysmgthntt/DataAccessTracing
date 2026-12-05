@@ -54,6 +54,8 @@
     <PackageReference Include="xunit" Version="1.9.2" />
     <PackageReference Include="xunit.extensions" Version="1.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.4.3" />
+    <!-- CLR 2.0 上でテストを実行するためのコンソールランナー（xunit.console.exe） -->
+    <PackageDownload Include="xunit.runners" Version="[1.9.2]" />
   </ItemGroup>
 
   <ItemGroup>
