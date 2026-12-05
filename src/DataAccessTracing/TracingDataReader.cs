@@ -9,6 +9,11 @@ using DataAccessTracing.Diagnostics;
 namespace DataAccessTracing
 {
     internal sealed class TracingDataReader : DbDataReader
+#if !NETFRAMEWORK
+        // 実装しない場合、GetColumnSchema 拡張メソッドは GetSchemaTable からの互換処理になり、
+        // プロバイダー固有の DbColumn や NumericPrecision などの情報が失われるため、内部の DataReader に委譲する。
+        , IDbColumnSchemaGenerator
+#endif
     {
         private readonly DbDataReader _innerReader;
         private readonly DataAccessTraceHandler _traceHandler;
@@ -219,6 +224,14 @@ namespace DataAccessTracing
                 _traceHandler.OnUnusedObjectDetected(_info);
         }
 #endif
+#endif
+
+#if !NETFRAMEWORK
+        public ReadOnlyCollection<DbColumn> GetColumnSchema()
+        {
+            _info.Used();
+            return _innerReader.GetColumnSchema();
+        }
 #endif
 
 #if NET
