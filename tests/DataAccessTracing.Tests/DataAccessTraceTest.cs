@@ -142,8 +142,11 @@ namespace DataAccessTracing.Tests
 #else
             Assert.Equal(0, s_privateProviderFactoryCreateCount);
 #endif
-            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler()));
-            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.IsParameterValidationEnabledDefault = true);
+            // DataAccessTrace のメンバーの例外メッセージには、DefaultOptions 側ではなく呼び出したメンバー名が使われる。
+            Assert.Equal($"{nameof(DataAccessTrace.SetDefaultTraceHandler)} must be called before {nameof(DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders)}.",
+                Assert.Throws<InvalidOperationException>(() => DataAccessTrace.SetDefaultTraceHandler(new EmptyTraceHandler())).Message);
+            Assert.Equal($"{nameof(DataAccessTrace.IsParameterValidationEnabledDefault)} must be set before {nameof(DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders)}.",
+                Assert.Throws<InvalidOperationException>(() => DataAccessTrace.IsParameterValidationEnabledDefault = true).Message);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.TraceHandler = new EmptyTraceHandler());
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = true);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ParameterBindingMode = ParameterBindingMode.Named);
@@ -152,7 +155,7 @@ namespace DataAccessTracing.Tests
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsCallerMethodCaptureEnabled = true);
             var prefixes = DataAccessTrace.StackTraceExcludedNamespacePrefixes;
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.StackTraceExcludedNamespacePrefixes = ["custom"]);
-            Assert.Contains($"{nameof(DataAccessTrace.StackTraceExcludedNamespacePrefixes)} must be set before",
+            Assert.Equal($"{nameof(DataAccessTrace.StackTraceExcludedNamespacePrefixes)} must be set before {nameof(DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders)}.",
                 Assert.Throws<InvalidOperationException>(() => DataAccessTrace.StackTraceExcludedNamespacePrefixes = ["custom"]).Message);
             Assert.Same(prefixes, DataAccessTrace.StackTraceExcludedNamespacePrefixes);
             // 個別のオプションは置換後も変更できる。

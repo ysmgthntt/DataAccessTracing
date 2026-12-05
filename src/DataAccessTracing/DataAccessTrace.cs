@@ -147,10 +147,11 @@ namespace DataAccessTracing
         /// </remarks>
         public static DataAccessTracingOptions DefaultOptions { get; } = DataAccessTracingOptions.CreateDefault();
 
-        internal static void ThrowIfReplaced(string name)
+        // メッセージには利用者が呼び出したメンバー名を使う。メソッドの場合は verb に "called" を指定する。
+        internal static void ThrowIfReplaced(string name, string verb = "set")
         {
             if (s_replaced)
-                throw new InvalidOperationException($"{name} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+                throw new InvalidOperationException($"{name} must be {verb} before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
         }
 
         internal static DataAccessTraceHandler DefaultTraceHandler => DefaultOptions.TraceHandler;
@@ -169,8 +170,7 @@ namespace DataAccessTracing
         public static void SetDefaultTraceHandler(DataAccessTraceHandler traceHandler)
         {
             ArgumentNullException.ThrowIfNull(traceHandler);
-            if (s_replaced)
-                throw new InvalidOperationException($"{nameof(SetDefaultTraceHandler)} must be called before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+            ThrowIfReplaced(nameof(SetDefaultTraceHandler), "called");
             DefaultOptions.TraceHandler = traceHandler;
         }
 
@@ -187,8 +187,7 @@ namespace DataAccessTracing
             get => DefaultOptions.IsParameterValidationEnabled;
             set
             {
-                if (s_replaced)
-                    throw new InvalidOperationException($"{nameof(IsParameterValidationEnabledDefault)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+                ThrowIfReplaced(nameof(IsParameterValidationEnabledDefault));
                 DefaultOptions.IsParameterValidationEnabled = value;
             }
         }
@@ -209,8 +208,7 @@ namespace DataAccessTracing
             get => DefaultOptions.StackTraceExcludedNamespacePrefixes;
             set
             {
-                if (s_replaced)
-                    throw new InvalidOperationException($"{nameof(StackTraceExcludedNamespacePrefixes)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+                ThrowIfReplaced(nameof(StackTraceExcludedNamespacePrefixes));
                 DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
             }
         }
