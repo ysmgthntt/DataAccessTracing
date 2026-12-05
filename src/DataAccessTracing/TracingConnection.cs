@@ -18,6 +18,9 @@ namespace DataAccessTracing
         private readonly Func<IStopwatch> _stopwatchFactory;
         private readonly ITimerScheduler _timerScheduler;
         private OpenConnectionWatch? _openWatch;
+        // Open 通知は内部の接続の StateChange から呼ばれ、そこではプロバイダーのフレームを呼び出し元と誤認するため、
+        // Open / OpenAsync の入口で取得しておき、 Open 通知時に使う。 Open / OpenAsync の完了時に消す。
+        private MethodBase? _openMethod;
 
         private readonly ConnectionInfo _info;
 
@@ -116,7 +119,19 @@ namespace DataAccessTracing
 
         public override void Close() => _innerConnection.Close();
 
-        public override void Open() => _innerConnection.Open();
+        public override void Open()
+        {
+            _openMethod = DataAccessTrace.GetCallerMethod(2, _context);
+            try
+            {
+                _innerConnection.Open();
+            }
+            finally
+            {
+                // 内部の接続が直接 Open された場合に、この値を使わないようにする。
+                _openMethod = null;
+            }
+        }
 
         public override void EnlistTransaction(Transaction? transaction)
         {
@@ -166,7 +181,20 @@ namespace DataAccessTracing
         }
 
 #if !NET35
-        public override Task OpenAsync(CancellationToken cancellationToken) => _innerConnection.OpenAsync(cancellationToken);
+        public override async Task OpenAsync(CancellationToken cancellationToken)
+        {
+            _openMethod = DataAccessTrace.GetCallerMethod(2, _context);
+            try
+            {
+                // Open 通知 (StateChange) は内部の Task の完了前に行われるため、完了を待ってから消す。
+                await _innerConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // 内部の接続が直接 Open された場合に、この値を使わないようにする。
+                _openMethod = null;
+            }
+        }
 
 #if !NETFRAMEWORK
         public override Task CloseAsync() => _innerConnection.CloseAsync();
@@ -229,7 +257,7 @@ namespace DataAccessTracing
 
         private void OpenConnection()
         {
-            _info.Open();
+            _info.Open(_openMethod);
             _traceHandler.OnConnectionOpened(_info);
             _info.Start();
             StartOpenWatch();

@@ -16,7 +16,8 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnConnectionOpened(ConnectionInfo info)
         {
-            Trace.WriteLine($"Connection Opened Id: {info.ConnectionId}");
+            string openMethod = info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
+            Trace.WriteLine($"Connection Opened Id: {info.ConnectionId}{openMethod}");
         }
 
         /// <inheritdoc />
@@ -90,7 +91,8 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnLongOpenConnectionDetected(ConnectionInfo info)
         {
-            Trace.WriteLine($"Long open connection detected Id: {info.ConnectionId}, Duration: {info.Duration}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
+            string openMethod = info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
+            Trace.WriteLine($"Long open connection detected Id: {info.ConnectionId}, Duration: {info.Duration}{openMethod}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
         }
 
         /// <inheritdoc />
