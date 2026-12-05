@@ -6,5 +6,7 @@
     public abstract class DataAccessTracingException : Exception
     {
         internal DataAccessTracingException() { }
+
+        internal DataAccessTracingException(string message) : base(message) { }
     }
 }

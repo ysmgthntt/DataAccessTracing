@@ -102,6 +102,46 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void InvalidParameterExceptionMessageContainsMissingParameterNames()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@a", Value = "secret-a", DbType = DbType.String },
+                new TestParameter { ParameterName = "@b", Value = "secret-b", DbType = DbType.String },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT 'command-text'", CommandType.Text, parameters,
+                nameof(InvalidParameterExceptionMessageContainsMissingParameterNames), new DefaultDataAccessTraceHandler(), true);
+
+            var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            Assert.Equal("Parameters are not referenced in the command text: @a, @b", ex.Message);
+        }
+
+        [Fact]
+        public void InvalidParameterExceptionMessageContainsDuplicateParameterNamesOnce()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@a", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@a", Value = 2, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@b", Value = 3, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@b", Value = 4, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @a, @b", CommandType.Text, parameters,
+                nameof(InvalidParameterExceptionMessageContainsDuplicateParameterNamesOnce), new DefaultDataAccessTraceHandler(), true);
+
+            var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
+            Assert.Equal(4, ex.InvalidParameters.Length);
+            Assert.Equal("Duplicate parameter names were detected: @a, @b", ex.Message);
+        }
+
+        [Fact]
+        public void InvalidParameterExceptionThrowsWhenDetailsIsNull()
+        {
+            Assert.Throws<ArgumentNullException>("details", () => new InvalidParameterException(null!));
+        }
+
+        [Fact]
         public void LongerOutputNameTakesPrecedenceOverShorterInputName()
         {
             TestParameterCollection parameters =
