@@ -88,6 +88,12 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
+        protected internal override void OnLongOpenConnectionDetected(ConnectionInfo info)
+        {
+            Trace.WriteLine($"Long open connection detected Id: {info.ConnectionId}, Duration: {info.Duration}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
+        }
+
+        /// <inheritdoc />
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details)
         {
             Trace.WriteLine($"Invalid parameter detected: {details.Reason}");

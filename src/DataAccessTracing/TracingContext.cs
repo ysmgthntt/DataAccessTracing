@@ -6,7 +6,8 @@ namespace DataAccessTracing
 {
     internal sealed class TracingContext(DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
         bool useDefaultStackTracePrefixes = true, string[]? stackTraceExcludedNamespacePrefixes = null,
-        SensitiveParameterMasking? sensitiveParameterMasking = null, bool isCallerMethodCaptureEnabled = true)
+        SensitiveParameterMasking? sensitiveParameterMasking = null, bool isCallerMethodCaptureEnabled = true,
+        TimeSpan longOpenConnectionThreshold = default)
     {
         private readonly SensitiveParameterMasking _sensitiveParameterMasking = sensitiveParameterMasking ?? DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
 
@@ -17,6 +18,7 @@ namespace DataAccessTracing
         internal bool UseDefaultStackTracePrefixes => useDefaultStackTracePrefixes;
         internal string[]? StackTraceExcludedNamespacePrefixes => stackTraceExcludedNamespacePrefixes;
         internal bool IsCallerMethodCaptureEnabled => isCallerMethodCaptureEnabled;
+        internal TimeSpan LongOpenConnectionThreshold => longOpenConnectionThreshold;
     }
 
     internal sealed class TracingContextStore
@@ -33,7 +35,7 @@ namespace DataAccessTracing
                 if (_current.IsParameterValidationEnabled != value)
                     _current = new TracingContext(_current.TraceHandler, value, _current.ParameterBindingMode,
                         _current.UseDefaultStackTracePrefixes, _current.StackTraceExcludedNamespacePrefixes,
-                        _current.SensitiveParameterMasking, _current.IsCallerMethodCaptureEnabled);
+                        _current.SensitiveParameterMasking, _current.IsCallerMethodCaptureEnabled, _current.LongOpenConnectionThreshold);
             }
         }
 
@@ -44,7 +46,7 @@ namespace DataAccessTracing
             var prefixes = useDefaultPrefixes ? null : options.GetNamespacePrefixes(nameof(options));
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, useDefaultPrefixes, prefixes, masking,
-                options.IsCallerMethodCaptureEnabled);
+                options.IsCallerMethodCaptureEnabled, options.LongOpenConnectionThreshold);
         }
 
         internal TracingContextStore(DataAccessTraceHandler traceHandler)
@@ -55,7 +57,7 @@ namespace DataAccessTracing
             var useDefaultPrefixes = !defaults.StackTraceExcludedNamespacePrefixesSpecified;
             _current = new TracingContext(traceHandler, defaults.IsParameterValidationEnabled, defaults.ParameterBindingMode,
                 useDefaultPrefixes, useDefaultPrefixes ? null : defaults.GetNamespacePrefixes(nameof(defaults)),
-                isCallerMethodCaptureEnabled: defaults.IsCallerMethodCaptureEnabled);
+                isCallerMethodCaptureEnabled: defaults.IsCallerMethodCaptureEnabled, longOpenConnectionThreshold: defaults.LongOpenConnectionThreshold);
         }
 
         internal TracingContextStore(TracingContext context)

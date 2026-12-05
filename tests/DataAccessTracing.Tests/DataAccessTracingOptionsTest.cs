@@ -162,6 +162,47 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void LongOpenConnectionThresholdIsDisabledByDefault()
+        {
+            Assert.Equal(TimeSpan.Zero, DataAccessTrace.DefaultOptions.LongOpenConnectionThreshold);
+            Assert.Equal(TimeSpan.Zero, new DataAccessTracingOptions().LongOpenConnectionThreshold);
+            Assert.Equal(TimeSpan.Zero, new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.LongOpenConnectionThreshold);
+        }
+
+        [Fact]
+        public void LongOpenConnectionThresholdIsValidatedWhenSet()
+        {
+            var options = new DataAccessTracingOptions { LongOpenConnectionThreshold = TimeSpan.FromSeconds(30) };
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.LongOpenConnectionThreshold = TimeSpan.FromTicks(-1));
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.LongOpenConnectionThreshold = TimeSpan.FromSeconds(-1));
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.LongOpenConnectionThreshold = TimeSpan.FromMilliseconds(int.MaxValue + 1.0));
+            Assert.Equal(TimeSpan.FromSeconds(30), options.LongOpenConnectionThreshold);
+
+            options.LongOpenConnectionThreshold = TimeSpan.FromMilliseconds(int.MaxValue);
+            Assert.Equal(TimeSpan.FromMilliseconds(int.MaxValue), options.LongOpenConnectionThreshold);
+            options.LongOpenConnectionThreshold = TimeSpan.Zero;
+            Assert.Equal(TimeSpan.Zero, options.LongOpenConnectionThreshold);
+
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.LongOpenConnectionThreshold = TimeSpan.FromSeconds(-1));
+            Assert.Equal(TimeSpan.Zero, DataAccessTrace.DefaultOptions.LongOpenConnectionThreshold);
+        }
+
+        [Fact]
+        public void LongOpenConnectionThresholdIsCopiedWhenFactoryIsCreated()
+        {
+            var options = new DataAccessTracingOptions { LongOpenConnectionThreshold = TimeSpan.FromSeconds(30) };
+            var copied = new DataAccessTracingOptions(options);
+            Assert.Equal(TimeSpan.FromSeconds(30), copied.LongOpenConnectionThreshold);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.LongOpenConnectionThreshold = TimeSpan.Zero;
+            Assert.Equal(TimeSpan.FromSeconds(30), factory.ContextStore.Current.LongOpenConnectionThreshold);
+            // パラメーター検証の切り替えで TracingContext が作り直されても維持される。
+            factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
+            Assert.Equal(TimeSpan.FromSeconds(30), factory.ContextStore.Current.LongOpenConnectionThreshold);
+        }
+
+        [Fact]
         public void ParameterBindingModeIsValidatedWhenSet()
         {
             var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.Positional };

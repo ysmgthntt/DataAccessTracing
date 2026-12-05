@@ -16,6 +16,8 @@ namespace DataAccessTracing
         private TracingProviderFactory? _factory;
         private readonly TracingContext _context;
         private readonly Func<IStopwatch> _stopwatchFactory;
+        private readonly ITimerScheduler _timerScheduler;
+        private OpenConnectionWatch? _openWatch;
 
         private readonly ConnectionInfo _info;
 
@@ -25,13 +27,14 @@ namespace DataAccessTracing
             : this(innerConnection, context, factory, SystemStopwatch.Factory)
         { }
 
-        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory, Func<IStopwatch> stopwatchFactory)
+        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory, Func<IStopwatch> stopwatchFactory, ITimerScheduler? timerScheduler = null)
         {
             _innerConnection = innerConnection;
             _traceHandler = context.TraceHandler;
             _factory = factory;
             _context = context;
             _stopwatchFactory = stopwatchFactory;
+            _timerScheduler = timerScheduler ?? SystemTimerScheduler.Instance;
             _info = new(context, _stopwatchFactory());
 
             if (innerConnection.State == ConnectionState.Open)
@@ -229,17 +232,34 @@ namespace DataAccessTracing
             _info.Open();
             _traceHandler.OnConnectionOpened(_info);
             _info.Start();
+            StartOpenWatch();
         }
 
         private void CloseConnection()
         {
+            StopOpenWatch();
             _info.Close();
             _traceHandler.OnConnectionClosed(_info);
         }
 
+        private void StartOpenWatch()
+        {
+            var threshold = _context.LongOpenConnectionThreshold;
+            // TimeSpan.Zero の場合は長時間 Open の監視を行わない。
+            if (threshold == TimeSpan.Zero)
+                return;
+            // Close が通知されずに再度 Open が通知された場合は、前回の監視を停止して置き換える。
+            var watch = OpenConnectionWatch.Start(_traceHandler, _info, threshold, _timerScheduler);
+            Interlocked.Exchange(ref _openWatch, watch)?.Stop();
+        }
+
+        private void StopOpenWatch() => Interlocked.Exchange(ref _openWatch, null)?.Stop();
+
         // dispose check
         ~TracingConnection()
         {
+            // 開いたまま回収された場合、 Dispose 漏れとして通知するため、長時間 Open の監視は停止する。
+            StopOpenWatch();
             try
             {
                 _traceHandler.OnDisposeLeakDetected(_info);

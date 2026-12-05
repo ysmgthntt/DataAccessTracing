@@ -39,6 +39,9 @@ namespace DataAccessTracing.Tests.Mocks
         public Action<DbObjectInfo>? DisposeLeakDetected;
         protected internal override void OnDisposeLeakDetected(DbObjectInfo info) => DisposeLeakDetected!(info);
 
+        public Action<ConnectionInfo>? LongOpenConnectionDetected;
+        protected internal override void OnLongOpenConnectionDetected(ConnectionInfo info) => LongOpenConnectionDetected!(info);
+
         public Action<InvalidParameterDetails>? InvalidParameterDetected;
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details) => InvalidParameterDetected!(details);
     }
