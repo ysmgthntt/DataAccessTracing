@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Reflection;
 
 namespace DataAccessTracing.Diagnostics
 {
@@ -11,6 +12,15 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the unique identifier of the connection.
         /// </summary>
         public Guid ConnectionId { get; private set; }
+
+        /// <summary>
+        /// Gets the method that opened the connection.
+        /// </summary>
+        /// <remarks>
+        /// This property is <see langword="null"/> if the connection was not opened through the tracing connection,
+        /// such as when it was already open when wrapped, or if the calling method cannot be determined.
+        /// </remarks>
+        public MethodBase? OpenMethod { get; private set; }
 
         /// <summary>
         /// Gets the duration for which the connection was open.
@@ -27,9 +37,10 @@ namespace DataAccessTracing.Diagnostics
             _sw = stopwatch;
         }
 
-        internal void Open()
+        internal void Open(MethodBase? openMethod)
         {
             ConnectionId = Guid.NewGuid();
+            OpenMethod = openMethod;
             _sw.Reset();
         }
 
