@@ -7,7 +7,7 @@ namespace DataAccessTracing.Tests.Mocks
 {
     internal sealed class TestBatch : DbBatch
     {
-        private readonly TestBatchCommandCollection _commands = new();
+        private readonly TestBatchCommandCollection _commands = [];
         public override int Timeout { get; set; }
         public Action<DbConnection?>? SettingConnection { get; set; }
         protected override DbConnection? DbConnection
@@ -101,10 +101,18 @@ namespace DataAccessTracing.Tests.Mocks
             return Task.FromResult(CreateReader());
         }
 
-        private static DbDataReader CreateReader()
+        // 最後に作成した DataReader。破棄されたかどうかの確認に使用する。
+        public DbDataReader? LastReader { get; private set; }
+
+        // 作成する DataReader の Dispose 時に throw する例外。
+        public Exception? ReaderDisposeException { get; set; }
+
+        private DbDataReader CreateReader()
         {
             using var table = new DataTable();
-            return table.CreateDataReader();
+            if (ReaderDisposeException is null && Connection is not TestConnection)
+                return LastReader = table.CreateDataReader();
+            return LastReader = new TestDataReader(table.CreateDataReader(), Connection as TestConnection, ReaderBehavior) { DisposeException = ReaderDisposeException };
         }
 
         public override void Dispose() => IsDisposed = true;

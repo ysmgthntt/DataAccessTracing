@@ -130,7 +130,7 @@ namespace DataAccessTracing
             catch (Exception ex)
             {
                 info.Exception = ex;
-                _traceHandler.OnCommandException(info);
+                _traceHandler.NotifyCommandException(info);
                 throw;
             }
             info.End();
@@ -149,7 +149,7 @@ namespace DataAccessTracing
             catch (Exception ex)
             {
                 info.Exception = ex;
-                _traceHandler.OnCommandException(info);
+                _traceHandler.NotifyCommandException(info);
                 throw;
             }
             info.End();
@@ -160,6 +160,7 @@ namespace DataAccessTracing
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
         {
             using var _ = BeginExecution(out var info);
+            var connection = _connection;
             DbDataReader innerReader;
             try
             {
@@ -168,12 +169,12 @@ namespace DataAccessTracing
             catch (Exception ex)
             {
                 info.Exception = ex;
-                _traceHandler.OnCommandException(info);
+                _traceHandler.NotifyCommandException(info);
                 throw;
             }
             info.End();
-            _traceHandler.OnCommandExecuted(info);
-            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
+            NotifyReaderExecuted(info, innerReader, behavior, connection);
+            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
         }
 
 #if !NET35
@@ -189,7 +190,7 @@ namespace DataAccessTracing
             catch (Exception ex)
             {
                 info.Exception = ex;
-                _traceHandler.OnCommandException(info);
+                _traceHandler.NotifyCommandException(info);
                 throw;
             }
             info.End();
@@ -208,7 +209,7 @@ namespace DataAccessTracing
             catch (Exception ex)
             {
                 info.Exception = ex;
-                _traceHandler.OnCommandException(info);
+                _traceHandler.NotifyCommandException(info);
                 throw;
             }
             info.End();
@@ -219,6 +220,7 @@ namespace DataAccessTracing
         protected override async Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
         {
             using var _ = BeginExecution(out var info);
+            var connection = _connection;
             DbDataReader innerReader;
             try
             {
@@ -227,12 +229,12 @@ namespace DataAccessTracing
             catch (Exception ex)
             {
                 info.Exception = ex;
-                _traceHandler.OnCommandException(info);
+                _traceHandler.NotifyCommandException(info);
                 throw;
             }
             info.End();
-            _traceHandler.OnCommandExecuted(info);
-            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, _connection);
+            NotifyReaderExecuted(info, innerReader, behavior, connection);
+            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
         }
 
 #if !NETFRAMEWORK
@@ -320,6 +322,26 @@ namespace DataAccessTracing
                 throw;
             }
             return disposer;
+        }
+
+        // ハンドラーで例外が発生した場合、呼び出し元に DataReader が返らず破棄できなくなるため、ここで破棄する。
+        // 破棄時の例外は無視し、きっかけとなったハンドラーの例外を伝える。
+        private void NotifyReaderExecuted(CommandExecutionInfo info, DbDataReader innerReader, CommandBehavior behavior, TracingConnection? connection)
+        {
+            try
+            {
+                _traceHandler.OnCommandExecuted(info);
+            }
+            catch
+            {
+                try
+                {
+                    innerReader.Dispose();
+                    TracingDataReader.SuppressConnectionFinalizer(connection, behavior);
+                }
+                catch { }
+                throw;
+            }
         }
 
         // dispose check

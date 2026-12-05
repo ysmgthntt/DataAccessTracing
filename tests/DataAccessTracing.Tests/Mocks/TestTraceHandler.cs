@@ -26,7 +26,7 @@ namespace DataAccessTracing.Tests.Mocks
         protected internal override void OnCommandExecuted(CommandExecutionInfo info) => CommandExecuted!(info);
 
         public Action<CommandExecutionInfo> CommandException = (_) => { };
-        protected internal override void OnCommandException(CommandExecutionInfo info) => CommandException!(info);
+        protected override void OnCommandException(CommandExecutionInfo info) => CommandException!(info);
 
         public Action<DataReaderInfo>? DataReaderClosed;
         protected internal override void OnDataReaderClosed(DataReaderInfo info) => DataReaderClosed!(info);

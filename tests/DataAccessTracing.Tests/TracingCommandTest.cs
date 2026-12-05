@@ -898,6 +898,257 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+#if NET35
+        public void CommandExceptionHandlerExceptionDoesNotReplaceOriginalException()
+#else
+        public async Task CommandExceptionHandlerExceptionDoesNotReplaceOriginalException()
+#endif
+        {
+            int exceptionCount = 0;
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = _ => { },
+                CommandException = _ =>
+                {
+                    exceptionCount++;
+                    throw new InvalidOperationException("handler failure");
+                },
+            };
+            using var connection = new TestConnection(true);
+            var error = new NotSupportedException("execution failure");
+            using var inner = new TestCommand { Connection = connection, CommandText = "SELECT 1", ThrowException = error };
+            using var command = new TracingCommand(inner, handler);
+
+            // ハンドラーの例外は無視され、元の例外が throw される。
+            Assert.Same(error, Assert.Throws<NotSupportedException>(() => command.ExecuteNonQuery()));
+            Assert.Same(error, Assert.Throws<NotSupportedException>(() => command.ExecuteScalar()));
+            Assert.Same(error, Assert.Throws<NotSupportedException>(() => command.ExecuteReader()));
+#if !NET35
+            Assert.Same(error, await Assert.ThrowsAsync<NotSupportedException>(() => command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)));
+            Assert.Same(error, await Assert.ThrowsAsync<NotSupportedException>(() => command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+            Assert.Same(error, await Assert.ThrowsAsync<NotSupportedException>(() => command.ExecuteReaderAsync(TestContext.Current.CancellationToken)));
+            Assert.Equal(6, exceptionCount);
+#else
+            Assert.Equal(3, exceptionCount);
+#endif
+        }
+
+        [Fact]
+#if NET35
+        public void InnerReaderIsDisposedWhenCommandExecutedHandlerThrows()
+#else
+        public async Task InnerReaderIsDisposedWhenCommandExecutedHandlerThrows()
+#endif
+        {
+            var handlerError = new InvalidOperationException("handler failure");
+            var handler = new TestTraceHandler { CommandExecuting = _ => { }, CommandExecuted = _ => throw handlerError };
+            using var connection = new TestConnection(true);
+            using var table = new DataTable();
+            using var inner = new TestCommand { Connection = connection, CommandText = "SELECT 1", ExecuteReaderDataTable = table };
+            using var command = new TracingCommand(inner, handler);
+
+            // DataReader は呼び出し元に返らないため、内部の DataReader が破棄される。
+            Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => command.ExecuteReader()));
+            Assert.True(inner.LastReader!.IsDisposed);
+#if !NET35
+            var firstReader = inner.LastReader;
+            Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => command.ExecuteReaderAsync(TestContext.Current.CancellationToken)));
+            Assert.NotSame(firstReader, inner.LastReader);
+            Assert.True(inner.LastReader!.IsDisposed);
+#endif
+        }
+
+        [Fact]
+#if NET35
+        public void HandlerExceptionIsKeptWhenInnerReaderDisposeThrows()
+#else
+        public async Task HandlerExceptionIsKeptWhenInnerReaderDisposeThrows()
+#endif
+        {
+            var handlerError = new InvalidOperationException("handler failure");
+            var handler = new TestTraceHandler { CommandExecuting = _ => { }, CommandExecuted = _ => throw handlerError };
+            using var connection = new TestConnection(true);
+            using var table = new DataTable();
+            using var inner = new TestCommand
+            {
+                Connection = connection,
+                CommandText = "SELECT 1",
+                ExecuteReaderDataTable = table,
+                ReaderDisposeException = new NotSupportedException("dispose failure"),
+            };
+            using var command = new TracingCommand(inner, handler);
+
+            // 破棄時の例外は無視され、きっかけとなったハンドラーの例外が throw される。
+            Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => command.ExecuteReader()));
+            Assert.True(inner.LastReader!.IsDisposed);
+#if !NET35
+            Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => command.ExecuteReaderAsync(TestContext.Current.CancellationToken)));
+            Assert.True(inner.LastReader!.IsDisposed);
+#endif
+        }
+
+        [Fact]
+#if NET35
+        public void ReaderHandlerFailureWithCloseConnectionDoesNotReportConnectionLeak()
+#else
+        public async Task ReaderHandlerFailureWithCloseConnectionDoesNotReportConnectionLeak()
+#endif
+        {
+            int leakCount = 0;
+            var handlerError = new InvalidOperationException("handler failure");
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = _ => throw handlerError,
+                DisposeLeakDetected = info => { if (info.Kind == DbObjectKind.Connection) leakCount++; },
+            };
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+#if NET35
+            void Execute(CommandBehavior behavior, bool disposeThrows)
+#else
+            async Task Execute(CommandBehavior behavior, bool disposeThrows, bool asyncExecution)
+#endif
+            {
+                var innerConnection = new TestConnection(true);
+#pragma warning disable CA2000
+                var connection = new TracingConnection(innerConnection, handler);
+#pragma warning restore CA2000
+                using var inner = new TestCommand
+                {
+                    Connection = innerConnection,
+                    CommandText = "SELECT 1",
+                    ReaderDisposeException = disposeThrows ? new NotSupportedException("dispose failure") : null,
+                };
+                using var command = new TracingCommand(inner, handler, connection);
+#if !NET35
+                if (asyncExecution)
+                    Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => command.ExecuteReaderAsync(behavior, TestContext.Current.CancellationToken)));
+                else
+#endif
+                Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => command.ExecuteReader(behavior)));
+                Assert.True(inner.LastReader!.IsDisposed);
+                Assert.Equal((behavior & CommandBehavior.CloseConnection) != 0 ? ConnectionState.Closed : ConnectionState.Open, innerConnection.State);
+            }
+
+#if NET35
+            foreach (bool asyncExecution in new[] { false })
+#else
+            foreach (bool asyncExecution in new[] { false, true })
+#endif
+            {
+                foreach (var behavior in new[] { CommandBehavior.CloseConnection, CommandBehavior.CloseConnection | CommandBehavior.SingleResult, CommandBehavior.Default })
+                {
+                    foreach (bool disposeThrows in new[] { false, true })
+                    {
+                        leakCount = 0;
+#if NET35
+                        Execute(behavior, disposeThrows);
+#else
+                        await Execute(behavior, disposeThrows, asyncExecution);
+#endif
+                        GC.Collect(2);
+                        GC.WaitForPendingFinalizers();
+                        Assert.Equal(!disposeThrows && (behavior & CommandBehavior.CloseConnection) != 0 ? 0 : 1, leakCount);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+#if NET35
+        public void ReaderUsesConnectionFromExecutionWhenConnectionChanges()
+#else
+        public async Task ReaderUsesConnectionFromExecutionWhenConnectionChanges()
+#endif
+        {
+            var leaks = new List<Guid>();
+            var handlerError = new InvalidOperationException("handler failure");
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+#if NET35
+            Guid Execute(bool handlerThrows)
+#else
+            async Task<Guid> Execute(bool handlerThrows, bool asyncExecution)
+#endif
+            {
+                var handler = new TestTraceHandler
+                {
+                    ConnectionOpened = _ => { },
+                    ConnectionClosed = _ => { },
+                    CommandExecuting = _ => { },
+                    DataReaderClosed = _ => { },
+                    DisposeLeakDetected = info => { if (info.Kind == DbObjectKind.Connection) leaks.Add(info.Id); },
+                };
+                using var originalInner = new TestConnection(true);
+                using var replacementInner = new TestConnection(true);
+#pragma warning disable CA2000
+                var original = new TracingConnection(originalInner, handler);
+                var replacement = new TracingConnection(replacementInner, handler);
+#pragma warning restore CA2000
+                using var inner = new TestCommand { Connection = originalInner, CommandText = "SELECT 1" };
+                using var command = new TracingCommand(inner, handler, original);
+                inner.ExecuteAction = () =>
+                {
+                    command.Connection = replacement;
+                    inner.Connection = originalInner;
+                };
+                handler.CommandExecuted = _ =>
+                {
+                    command.Connection = replacement;
+                    if (handlerThrows)
+                        throw handlerError;
+                };
+
+                if (handlerThrows)
+                {
+#if !NET35
+                    if (asyncExecution)
+                        Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => command.ExecuteReaderAsync(CommandBehavior.CloseConnection, TestContext.Current.CancellationToken)));
+                    else
+#endif
+                    Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => command.ExecuteReader(CommandBehavior.CloseConnection)));
+                }
+                else
+                {
+#if !NET35
+                    using var reader = asyncExecution
+                        ? await command.ExecuteReaderAsync(CommandBehavior.CloseConnection, TestContext.Current.CancellationToken)
+                        : command.ExecuteReader(CommandBehavior.CloseConnection);
+#else
+                    using var reader = command.ExecuteReader(CommandBehavior.CloseConnection);
+#endif
+                    Assert.Same(original, reader.GetPrivateFieldValue<TracingConnection>("_connection"));
+                }
+                Assert.Equal(ConnectionState.Closed, originalInner.State);
+                Assert.Equal(ConnectionState.Open, replacementInner.State);
+                return replacement.Info.Id;
+            }
+
+#if NET35
+            foreach (bool asyncExecution in new[] { false })
+#else
+            foreach (bool asyncExecution in new[] { false, true })
+#endif
+            {
+                foreach (bool handlerThrows in new[] { false, true })
+                {
+                    leaks.Clear();
+#if NET35
+                    var replacementId = Execute(handlerThrows);
+#else
+                    var replacementId = await Execute(handlerThrows, asyncExecution);
+#endif
+                    GC.Collect(2);
+                    GC.WaitForPendingFinalizers();
+                    Assert.Equal(replacementId, Assert.Single(leaks));
+                }
+            }
+        }
+
+        [Fact]
         public void DisposeTest()
         {
             var traceHandler = new TestTraceHandler();

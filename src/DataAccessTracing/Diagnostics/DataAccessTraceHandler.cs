@@ -70,7 +70,10 @@ namespace DataAccessTracing.Diagnostics
         /// Called when an exception occurs during command execution.
         /// </summary>
         /// <param name="info">Information about the command execution.</param>
-        protected internal virtual void OnCommandException(CommandExecutionInfo info)
+        /// <remarks>
+        /// Exceptions thrown by this method are ignored so that the original exception is propagated.
+        /// </remarks>
+        protected virtual void OnCommandException(CommandExecutionInfo info)
         {
         }
 
@@ -122,8 +125,9 @@ namespace DataAccessTracing.Diagnostics
         /// The default implementation calls <see cref="OnCommandException"/> for the first command only.
         /// If the batch contains no commands, no command exception callback is invoked.
         /// Override this method to handle the batch exception directly.
+        /// Exceptions thrown by this method are ignored so that the original exception is propagated.
         /// </remarks>
-        protected internal virtual void OnBatchException(BatchExecutionInfo info)
+        protected virtual void OnBatchException(BatchExecutionInfo info)
         {
             // 代表で 1 つ目のコマンドの例外を通知する。
             if (info.CommandExecutions.Count > 0)
@@ -133,7 +137,27 @@ namespace DataAccessTracing.Diagnostics
                 OnCommandException(executionInfo);
             }
         }
+
+        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
+        internal void NotifyBatchException(BatchExecutionInfo info)
+        {
+            try
+            {
+                OnBatchException(info);
+            }
+            catch { }
+        }
 #endif
+
+        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
+        internal void NotifyCommandException(CommandExecutionInfo info)
+        {
+            try
+            {
+                OnCommandException(info);
+            }
+            catch { }
+        }
 
         //
 
