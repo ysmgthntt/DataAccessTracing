@@ -121,7 +121,8 @@ namespace DataAccessTracing
 
         public override void Open()
         {
-            _openMethod = DataAccessTrace.GetCallerMethod(2, _context);
+            // 利用者から直接呼ばれるため、このメソッドがインライン化されるとフレーム 1 が利用者のメソッドになる。
+            _openMethod = DataAccessTrace.GetCallerMethod(1, _context);
             try
             {
                 _innerConnection.Open();
@@ -183,7 +184,8 @@ namespace DataAccessTracing
 #if !NET35
         public override async Task OpenAsync(CancellationToken cancellationToken)
         {
-            _openMethod = DataAccessTrace.GetCallerMethod(2, _context);
+            // Open と同じ理由で 1 を指定する。
+            _openMethod = DataAccessTrace.GetCallerMethod(1, _context);
             try
             {
                 // Open 通知 (StateChange) は内部の Task の完了前に行われるため、完了を待ってから消す。
