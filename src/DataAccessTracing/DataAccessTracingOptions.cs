@@ -15,8 +15,24 @@ namespace DataAccessTracing
     {
         private readonly bool _isDefault;
 
-        // DefaultOptions のみで使用する。設定時にキーワードを確定させておき、TracingContext 作成ごとのコピーを避ける。
+        // ---- DefaultOptions のみで使用する ----
+        // 設定時に値を検証・コピーして保持し、以降は変更しない (変更時はオブジェクトや配列ごと置き換える)。
+        // そのため TracingContext には参照を渡すだけで、作成時点の値を保持できる。
+
         private SensitiveParameterMasking? _defaultSensitiveParameterMasking;
+        private string[]? _defaultNamespacePrefixes;
+
+        // ---- DefaultOptions 以外で使用する ----
+        // DefaultOptions からコピーした時点の公開プロパティの値と、DefaultOptions がコピー済みの値を保持する。
+        // 公開プロパティが変更されていなければ (参照が同じなら)、TracingContext 作成時のコピーを避けてコピー済みの値を使う。
+
+        private readonly IEnumerable<string>? _inheritedKeywords;
+        private readonly SensitiveParameterMasking? _inheritedMasking;
+
+        // DefaultOptions のプレフィックスが初期値の場合は、getter の値と配列 (null) が一致しないため保持しない。
+        private readonly bool _hasInheritedNamespacePrefixes;
+        private readonly IEnumerable<string>? _inheritedNamespacePrefixes;
+        private readonly string[]? _inheritedNamespacePrefixArray;
 
         /// <summary>
         /// Initializes a new instance with the current values of <see cref="DataAccessTrace.DefaultOptions"/>.
@@ -35,10 +51,23 @@ namespace DataAccessTracing
             StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
             StackTraceExcludedNamespacePrefixesSpecified = source.StackTraceExcludedNamespacePrefixesSpecified;
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
+
+            if (source._isDefault)
+            {
+                _inheritedKeywords = source.SensitiveParameterNameKeywords;
+                _inheritedMasking = source._defaultSensitiveParameterMasking;
+                if (source.StackTraceExcludedNamespacePrefixesSpecified)
+                {
+                    _hasInheritedNamespacePrefixes = true;
+                    _inheritedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
+                    _inheritedNamespacePrefixArray = source._defaultNamespacePrefixes;
+                }
+            }
         }
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
         {
+            // _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
             TraceHandler = traceHandler;
             IsParameterValidationEnabled = false;
             ParameterBindingMode = ParameterBindingMode.Named;
@@ -152,41 +181,30 @@ namespace DataAccessTracing
             }
         }
 
-        internal bool StackTraceExcludedNamespacePrefixesSpecified { get; private set; }
-
         /// <summary>
         /// Gets or sets the namespace prefixes excluded from caller stack traces.
         /// </summary>
         /// <remarks>
         /// Matching is ordinal and case-sensitive. A null value excludes no prefixes.
-        /// Unlike other settings, this value of <see cref="DataAccessTrace.DefaultOptions"/> can be changed at any time
-        /// and also affects tracing objects created without options. For it, the value is validated and copied when set.
+        /// For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
         /// </remarks>
         /// <exception cref="ArgumentException">A value containing a <see langword="null"/> is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public IEnumerable<string>? StackTraceExcludedNamespacePrefixes
         {
             get;
             set
             {
-                // DefaultOptions の値はコマンド実行時に毎回列挙されるため、設定時にコピーして呼び出し元での変更の影響を受けないようにする。
                 if (_isDefault)
                 {
                     var prefixes = CopyNamespacePrefixes(value, nameof(value));
+                    ThrowIfDefaultFrozen();
+                    _defaultNamespacePrefixes = prefixes;
                     value = prefixes is null ? null : Array.AsReadOnly(prefixes);
                 }
                 field = value;
                 StackTraceExcludedNamespacePrefixesSpecified = true;
             }
-        }
-
-        internal static string[]? CopyNamespacePrefixes(IEnumerable<string>? prefixes, string paramName)
-        {
-            if (prefixes is null)
-                return null;
-            var copied = prefixes.ToArray();
-            if (Array.Exists(copied, prefix => prefix is null))
-                throw new ArgumentException("Namespace prefixes must not contain null.", paramName);
-            return copied;
         }
 
         /// <summary>
@@ -208,7 +226,43 @@ namespace DataAccessTracing
             }
         }
 
-        // DefaultOptions でのみ使用する。
+        // false の場合はプレフィックスの配列を使わず、既定のプレフィックス ("System.", "Microsoft.") の固定の判定を使う。
+        internal bool StackTraceExcludedNamespacePrefixesSpecified { get; private set; }
+
+        // ---- TracingContext 作成時に使用する ----
+
+        internal SensitiveParameterMasking GetSensitiveParameterMasking(string paramName)
+        {
+            if (_isDefault)
+                return SensitiveParameterMasking;
+
+            // DefaultOptions から引き継いだキーワードが変更されていなければ、コピー済みの配列をそのまま使う。
+            if (_inheritedMasking is not null && ReferenceEquals(SensitiveParameterNameKeywords, _inheritedKeywords))
+            {
+                return _inheritedMasking.IsParameterInfoValueMaskingEnabled == IsParameterInfoValueMaskingEnabled
+                    ? _inheritedMasking
+                    : new(_inheritedMasking.Keywords, IsParameterInfoValueMaskingEnabled);
+            }
+
+            return new(SensitiveParameterMasking.CopyKeywords(SensitiveParameterNameKeywords, paramName), IsParameterInfoValueMaskingEnabled);
+        }
+
+        // StackTraceExcludedNamespacePrefixesSpecified が true の場合のみ使用する。
+        internal string[]? GetNamespacePrefixes(string paramName)
+        {
+            Debug.Assert(StackTraceExcludedNamespacePrefixesSpecified);
+            if (_isDefault)
+                return _defaultNamespacePrefixes;
+
+            // DefaultOptions から引き継いだプレフィックスが変更されていなければ、コピー済みの配列をそのまま使う。
+            if (_hasInheritedNamespacePrefixes && ReferenceEquals(StackTraceExcludedNamespacePrefixes, _inheritedNamespacePrefixes))
+                return _inheritedNamespacePrefixArray;
+
+            return CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
+        }
+
+        // ---- DefaultOptions のみで使用する ----
+
         internal SensitiveParameterMasking SensitiveParameterMasking
         {
             get
@@ -218,10 +272,37 @@ namespace DataAccessTracing
             }
         }
 
-        internal SensitiveParameterMasking GetSensitiveParameterMasking(string paramName)
-            => _isDefault
-            ? SensitiveParameterMasking
-            : new(SensitiveParameterMasking.CopyKeywords(SensitiveParameterNameKeywords, paramName), IsParameterInfoValueMaskingEnabled);
+        // StackTraceExcludedNamespacePrefixesSpecified が false の場合は使用しない。
+        internal string[]? DefaultNamespacePrefixes
+        {
+            get
+            {
+                Debug.Assert(_isDefault);
+                return _defaultNamespacePrefixes;
+            }
+        }
+
+        // for Test
+        // setter では StackTraceExcludedNamespacePrefixesSpecified が true になるため、テストで初期状態に戻せるようにする。
+        internal void ResetStackTraceExcludedNamespacePrefixes()
+        {
+            Debug.Assert(_isDefault);
+            StackTraceExcludedNamespacePrefixes = ["System.", "Microsoft."];
+            _defaultNamespacePrefixes = null;
+            StackTraceExcludedNamespacePrefixesSpecified = false;
+        }
+
+        // ---- ヘルパー ----
+
+        private static string[]? CopyNamespacePrefixes(IEnumerable<string>? prefixes, string paramName)
+        {
+            if (prefixes is null)
+                return null;
+            var copied = prefixes.ToArray();
+            if (Array.Exists(copied, prefix => prefix is null))
+                throw new ArgumentException("Namespace prefixes must not contain null.", paramName);
+            return copied;
+        }
 
         private void ThrowIfDefaultFrozen([CallerMemberName] string propertyName = "")
         {

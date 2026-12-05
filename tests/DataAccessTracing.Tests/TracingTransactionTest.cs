@@ -5,6 +5,11 @@ using DataAccessTracing.Tests.Mocks;
 namespace DataAccessTracing.Tests
 {
     public class TracingTransactionTest
+#if !NET35
+#pragma warning disable CS9113
+        (CallerMethodFixture fixture) : IClassFixture<CallerMethodFixture>
+#pragma warning restore CS9113
+#endif
     {
         [Fact]
 #if NETFRAMEWORK

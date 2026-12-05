@@ -5,6 +5,11 @@ using DataAccessTracing.Tests.Mocks;
 namespace DataAccessTracing.Tests
 {
     public class TracingDataReaderTest
+#if !NET35
+#pragma warning disable CS9113
+        (CallerMethodFixture fixture) : IClassFixture<CallerMethodFixture>
+#pragma warning restore CS9113
+#endif
     {
         [Fact]
         public void GetTest()

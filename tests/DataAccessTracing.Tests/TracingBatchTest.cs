@@ -10,7 +10,7 @@ using DataAccessTracing.Tests.Mocks;
 namespace DataAccessTracing.Tests
 {
 #pragma warning disable CS9113
-    public class TracingBatchTest(CallerMethodFixture _) : IClassFixture<CallerMethodFixture>
+    public class TracingBatchTest(CallerMethodFixture fixture) : IClassFixture<CallerMethodFixture>
 #pragma warning restore CS9113
     {
         [Fact]

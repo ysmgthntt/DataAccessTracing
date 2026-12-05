@@ -11,7 +11,7 @@ namespace DataAccessTracing.Tests
     public class TracingConnectionTest
 #if !NET35
 #pragma warning disable CS9113
-        (CallerMethodFixture _) : IClassFixture<CallerMethodFixture>
+        (CallerMethodFixture fixture) : IClassFixture<CallerMethodFixture>
 #pragma warning restore CS9113
 #endif
     {
