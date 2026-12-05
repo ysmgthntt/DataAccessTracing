@@ -213,6 +213,53 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void GetDataReturnsInnerNestedReader()
+        {
+            using var table = new DataTable();
+            table.Columns.Add("value", typeof(int));
+            table.Rows.Add(10);
+            using var nestedTable = new DataTable();
+            nestedTable.Columns.Add("child", typeof(string));
+            nestedTable.Rows.Add("a");
+            using var nestedReader = nestedTable.CreateDataReader();
+            var requestedOrdinals = new List<int>();
+            using var innerReader = new TestDataReader(table.CreateDataReader(), null, CommandBehavior.Default)
+            {
+                NestedReaderFactory = ordinal =>
+                {
+                    requestedOrdinals.Add(ordinal);
+                    return nestedReader;
+                },
+            };
+            var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } }, false);
+
+            using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+            {
+                Assert.True(reader.Read());
+                // 入れ子の DataReader はトレースせず、内部の DataReader が返したものをそのまま返す。
+                Assert.Same(nestedReader, reader.GetData(0));
+                Assert.Same(nestedReader, ((IDataRecord)reader).GetData(0));
+            }
+            Assert.Equal(new[] { 0, 0 }, requestedOrdinals);
+        }
+
+        [Fact]
+        public void GetDataThrowsWhenInnerReaderDoesNotSupportNestedReader()
+        {
+            using var table = new DataTable();
+            table.Columns.Add("value", typeof(int));
+            table.Rows.Add(10);
+            var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } }, false);
+            using var innerReader = new TestDataReader(table.CreateDataReader(), null, CommandBehavior.Default);
+
+            using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+            {
+                Assert.True(reader.Read());
+                Assert.Throws<NotSupportedException>(() => reader.GetData(0));
+            }
+        }
+
+        [Fact]
         public void ForeachMarksReaderAsUsed()
         {
             var unusedCounts = new List<int>();
