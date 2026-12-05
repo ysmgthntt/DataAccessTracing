@@ -46,6 +46,9 @@ namespace DataAccessTracing.Diagnostics
         /// Called when a database transaction is rolled back.
         /// </summary>
         /// <param name="info">Information about the transaction.</param>
+        /// <remarks>
+        /// Not called when the transaction is implicitly rolled back on dispose, or when rolling back to a savepoint.
+        /// </remarks>
         protected internal virtual void OnRollbackTransaction(TransactionInfo info)
         {
         }
