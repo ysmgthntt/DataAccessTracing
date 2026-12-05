@@ -118,7 +118,8 @@ namespace DataAccessTracing
         public override void EnlistTransaction(Transaction? transaction)
         {
             _innerConnection.EnlistTransaction(transaction);
-            // TODO
+            // System.Transactions のトランザクションはトレースしない。
+            // Open 時の自動参加が大半でここでは捕捉しきれず、TransactionInfo も DbTransaction 前提のため。
         }
 
         public override DataTable GetSchema() => _innerConnection.GetSchema();
