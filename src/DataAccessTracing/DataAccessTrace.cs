@@ -143,8 +143,7 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// These values are used when no options are supplied and are copied by new <see cref="DataAccessTracingOptions"/>.
-        /// Except for <see cref="DataAccessTracingOptions.StackTraceExcludedNamespacePrefixes"/>, settings must be changed
-        /// before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// Settings must be changed before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
         /// </remarks>
         public static DataAccessTracingOptions DefaultOptions { get; } = DataAccessTracingOptions.CreateDefault();
 
@@ -194,8 +193,6 @@ namespace DataAccessTracing
             }
         }
 
-        private static bool ExcludedPrefixesChanged => DefaultOptions.StackTraceExcludedNamespacePrefixesSpecified;
-
         /// <summary>
         /// Gets or sets the namespace prefixes to exclude when determining the caller's method from a stack trace.
         /// </summary>
@@ -203,12 +200,27 @@ namespace DataAccessTracing
         /// This is equivalent to <see cref="DataAccessTracingOptions.StackTraceExcludedNamespacePrefixes"/> of <see cref="DefaultOptions"/>.
         /// Types whose full names start with one of the specified prefixes are excluded (ordinal, case-sensitive).
         /// If this property is <see langword="null"/>, no namespace prefixes are excluded. The value is validated and copied when set.
+        /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
         /// </remarks>
         /// <exception cref="ArgumentException">The value contains a <see langword="null"/>.</exception>
+        /// <exception cref="InvalidOperationException">The property is set after <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/> has been called.</exception>
         public static IEnumerable<string>? StackTraceExcludedNamespacePrefixes
         {
             get => DefaultOptions.StackTraceExcludedNamespacePrefixes;
-            set => DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
+            set
+            {
+                if (s_replaced)
+                    throw new InvalidOperationException($"{nameof(StackTraceExcludedNamespacePrefixes)} must be set before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+                DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
+            }
+        }
+
+        // for Test
+        // 置換後は DefaultOptions を変更できないため、テストで一時的に置換前の状態に戻せるようにする。
+        internal static bool IsReplaced
+        {
+            get => s_replaced;
+            set => s_replaced = value;
         }
 
         // startFrameCount にはフレーム 0 (このメソッド) と フレーム 1 (呼び出し元。必ずこのアセンブリ内) を飛ばす 2 を指定する。
@@ -221,9 +233,8 @@ namespace DataAccessTracing
             if (!context.IsCallerMethodCaptureEnabled)
                 return null;
 
-            var useGlobalPrefixes = context.UseGlobalStackTracePrefixes;
-            var useDefaultPrefixes = useGlobalPrefixes ? !ExcludedPrefixesChanged : context.UseDefaultStackTracePrefixes;
-            var excludedPrefixes = useDefaultPrefixes ? null : useGlobalPrefixes ? StackTraceExcludedNamespacePrefixes : context.StackTraceExcludedNamespacePrefixes;
+            var useDefaultPrefixes = context.UseDefaultStackTracePrefixes;
+            var excludedPrefixes = context.StackTraceExcludedNamespacePrefixes;
 
             var thisAssembly = typeof(DataAccessTrace).Assembly;
             var trace = new StackTrace();

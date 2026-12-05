@@ -5,7 +5,7 @@ using DataAccessTracing.Diagnostics;
 namespace DataAccessTracing
 {
     internal sealed class TracingContext(DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
-        bool useGlobalStackTracePrefixes = true, bool useDefaultStackTracePrefixes = false, string[]? stackTraceExcludedNamespacePrefixes = null,
+        bool useDefaultStackTracePrefixes = true, string[]? stackTraceExcludedNamespacePrefixes = null,
         SensitiveParameterMasking? sensitiveParameterMasking = null, bool isCallerMethodCaptureEnabled = true)
     {
         private readonly SensitiveParameterMasking _sensitiveParameterMasking = sensitiveParameterMasking ?? DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
@@ -14,7 +14,6 @@ namespace DataAccessTracing
         internal DataAccessTraceHandler TraceHandler => traceHandler;
         internal bool IsParameterValidationEnabled => isParameterValidationEnabled;
         internal ParameterBindingMode ParameterBindingMode => parameterBindingMode;
-        internal bool UseGlobalStackTracePrefixes => useGlobalStackTracePrefixes;
         internal bool UseDefaultStackTracePrefixes => useDefaultStackTracePrefixes;
         internal string[]? StackTraceExcludedNamespacePrefixes => stackTraceExcludedNamespacePrefixes;
         internal bool IsCallerMethodCaptureEnabled => isCallerMethodCaptureEnabled;
@@ -33,7 +32,7 @@ namespace DataAccessTracing
             {
                 if (_current.IsParameterValidationEnabled != value)
                     _current = new TracingContext(_current.TraceHandler, value, _current.ParameterBindingMode,
-                        _current.UseGlobalStackTracePrefixes, _current.UseDefaultStackTracePrefixes, _current.StackTraceExcludedNamespacePrefixes,
+                        _current.UseDefaultStackTracePrefixes, _current.StackTraceExcludedNamespacePrefixes,
                         _current.SensitiveParameterMasking, _current.IsCallerMethodCaptureEnabled);
             }
         }
@@ -42,17 +41,20 @@ namespace DataAccessTracing
         {
             ArgumentNullException.ThrowIfNull(options);
             var useDefaultPrefixes = !options.StackTraceExcludedNamespacePrefixesSpecified;
-            var prefixes = useDefaultPrefixes ? null
-                : DataAccessTracingOptions.CopyNamespacePrefixes(options.StackTraceExcludedNamespacePrefixes, nameof(options));
+            var prefixes = useDefaultPrefixes ? null : options.GetNamespacePrefixes(nameof(options));
             var masking = options.GetSensitiveParameterMasking(nameof(options));
-            _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, false, useDefaultPrefixes, prefixes, masking,
+            _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, useDefaultPrefixes, prefixes, masking,
                 options.IsCallerMethodCaptureEnabled);
         }
 
         internal TracingContextStore(DataAccessTraceHandler traceHandler)
         {
             var defaults = DataAccessTrace.DefaultOptions;
+            // DefaultOptions のプレフィックスは設定時にコピー済みで変更されない配列のため、参照を渡すだけでよい。
+            // 初期値の場合は配列を使わず、既定のプレフィックスの判定を使う。
+            var useDefaultPrefixes = !defaults.StackTraceExcludedNamespacePrefixesSpecified;
             _current = new TracingContext(traceHandler, defaults.IsParameterValidationEnabled, defaults.ParameterBindingMode,
+                useDefaultPrefixes, useDefaultPrefixes ? null : defaults.GetNamespacePrefixes(nameof(defaults)),
                 isCallerMethodCaptureEnabled: defaults.IsCallerMethodCaptureEnabled);
         }
 

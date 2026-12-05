@@ -6,6 +6,11 @@ using DataAccessTracing.Tests.Mocks;
 namespace DataAccessTracing.Tests
 {
     public class TracingDataAdapterTest
+#if !NET35
+#pragma warning disable CS9113
+        (CallerMethodFixture fixture) : IClassFixture<CallerMethodFixture>
+#pragma warning restore CS9113
+#endif
     {
         [Fact]
         public void FillAndFillSchema()
@@ -756,7 +761,7 @@ namespace DataAccessTracing.Tests
                 CommandExecuting = info => callers.Add(info.CallerMethod?.Name),
                 CommandExecuted = _ => { },
             };
-            var context = new TracingContext(handler, false, useGlobalStackTracePrefixes: false, useDefaultStackTracePrefixes: true);
+            var context = new TracingContext(handler, false, useDefaultStackTracePrefixes: true);
             using var connection = new TestConnection(true);
             using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
             using var inner = new TestDataAdapter();

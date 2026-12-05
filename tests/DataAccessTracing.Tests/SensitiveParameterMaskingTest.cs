@@ -303,6 +303,38 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void FactoryReusesKeywordsInheritedFromDefaults()
+        {
+            var defaultMasking = DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
+
+            // キーワードもマスキング設定も変更していない場合は、DefaultOptions のマスキングをそのまま使う。
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions());
+            Assert.Same(defaultMasking, factory.ContextStore.Current.SensitiveParameterMasking);
+
+            // マスキング設定のみ変更した場合は、キーワードの配列をコピーせずに使う。
+            var maskingOptions = new DataAccessTracingOptions { IsParameterInfoValueMaskingEnabled = !defaultMasking.IsParameterInfoValueMaskingEnabled };
+            var maskingFactory = new TracingProviderFactory(TestProviderFactory.Instance, maskingOptions);
+            var masking = maskingFactory.ContextStore.Current.SensitiveParameterMasking;
+            Assert.NotSame(defaultMasking, masking);
+            Assert.Same(defaultMasking.Keywords, masking.Keywords);
+            Assert.Equal(maskingOptions.IsParameterInfoValueMaskingEnabled, masking.IsParameterInfoValueMaskingEnabled);
+        }
+
+        [Fact]
+        public void FactoryCopiesKeywordsChangedFromDefaults()
+        {
+            var defaultMasking = DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
+
+            // 同じ内容でも、キーワードを設定し直した場合は作成時にコピーする。
+            var options = new DataAccessTracingOptions();
+            options.SensitiveParameterNameKeywords = options.SensitiveParameterNameKeywords!.ToList();
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            var masking = factory.ContextStore.Current.SensitiveParameterMasking;
+            Assert.NotSame(defaultMasking.Keywords, masking.Keywords);
+            Assert.Equal(defaultMasking.Keywords, masking.Keywords);
+        }
+
+        [Fact]
         public void ContextWithoutOptionsUsesGlobalDefaults()
         {
             var context = new TracingContext(new EmptyTraceHandler(), false);
