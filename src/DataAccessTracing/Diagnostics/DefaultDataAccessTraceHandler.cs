@@ -60,7 +60,7 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
-        protected internal override void OnCommandException(CommandExecutionInfo info)
+        protected override void OnCommandException(CommandExecutionInfo info)
         {
         }
 

@@ -64,12 +64,18 @@ namespace DataAccessTracing.Tests.Mocks
         protected override DbDataReader GetDbDataReader(int ordinal)
             => NestedReaderFactory is null ? base.GetDbDataReader(ordinal) : NestedReaderFactory(ordinal);
 
+        // Dispose 時に throw する例外。破棄の失敗を確認するテストで使用する。
+        public Exception? DisposeException { get; set; }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
                 IsDisposed = true;
 
             base.Dispose(disposing);
+
+            if (disposing && DisposeException is not null)
+                throw DisposeException;
         }
     }
 }

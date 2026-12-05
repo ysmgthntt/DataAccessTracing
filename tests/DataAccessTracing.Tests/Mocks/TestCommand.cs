@@ -73,6 +73,12 @@ namespace DataAccessTracing.Tests.Mocks
 
         public DataTable? ExecuteReaderDataTable;
 
+        // 最後に作成した DataReader。破棄されたかどうかの確認に使用する。
+        public TestDataReader? LastReader { get; private set; }
+
+        // 作成する DataReader の Dispose 時に throw する例外。
+        public Exception? ReaderDisposeException;
+
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
         {
             Validate();
@@ -80,10 +86,10 @@ namespace DataAccessTracing.Tests.Mocks
             if (ThrowException is not null)
                 throw ThrowException;
             if (ExecuteReaderDataTable is null)
-                return new TestDataReader(null!, (TestConnection?)Connection, behavior);
+                return LastReader = new TestDataReader(null!, (TestConnection?)Connection, behavior) { DisposeException = ReaderDisposeException };
             else
 #pragma warning disable CA2000
-                return new TestDataReader(new DataTableReader(ExecuteReaderDataTable), (TestConnection?)Connection, behavior);
+                return LastReader = new TestDataReader(new DataTableReader(ExecuteReaderDataTable), (TestConnection?)Connection, behavior) { DisposeException = ReaderDisposeException };
 #pragma warning restore CA2000
         }
 
@@ -113,10 +119,10 @@ namespace DataAccessTracing.Tests.Mocks
             if (ThrowException is not null)
                 throw ThrowException;
             if (ExecuteReaderDataTable is null)
-                return new TestDataReader(null!, (TestConnection?)Connection, behavior);
+                return LastReader = new TestDataReader(null!, (TestConnection?)Connection, behavior) { DisposeException = ReaderDisposeException };
             else
 #pragma warning disable CA2000
-                return new TestDataReader(new DataTableReader(ExecuteReaderDataTable), (TestConnection?)Connection, behavior);
+                return LastReader = new TestDataReader(new DataTableReader(ExecuteReaderDataTable), (TestConnection?)Connection, behavior) { DisposeException = ReaderDisposeException };
 #pragma warning restore CA2000
         }
 #endif

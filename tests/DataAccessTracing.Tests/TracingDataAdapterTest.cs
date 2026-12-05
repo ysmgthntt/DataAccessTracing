@@ -786,6 +786,62 @@ namespace DataAccessTracing.Tests
         private static int UpdateFromSecondCaller(TracingDataAdapter adapter, DataSet dataSet) => adapter.Update(dataSet);
 
         [Fact]
+        public void FillThrowsOriginalExceptionWhenCommandExceptionHandlerThrows()
+        {
+            int exceptionCount = 0;
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = _ => { },
+                CommandException = _ =>
+                {
+                    exceptionCount++;
+                    throw new InvalidOperationException("handler failure");
+                },
+            };
+            var error = new NotSupportedException("execution failure");
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, ThrowException = error };
+            using var tracingCommand = new TracingCommand(command, handler);
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, handler) { SelectCommand = tracingCommand };
+            using var dataSet = new DataSet();
+
+            // ハンドラーの例外は無視され、元の例外が throw される。
+            Assert.Same(error, Assert.Throws<NotSupportedException>(() => adapter.Fill(dataSet)));
+            Assert.Equal(1, exceptionCount);
+        }
+
+        [Fact]
+        public void UpdateContinuesWhenCommandExceptionHandlerThrows()
+        {
+            int exceptionCount = 0;
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = _ => { },
+                CommandException = _ =>
+                {
+                    exceptionCount++;
+                    throw new InvalidOperationException("handler failure");
+                },
+            };
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, ThrowException = new NotSupportedException("update failed") };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command, ContinueUpdateOnError = true };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            // ハンドラーの例外は無視され、ContinueUpdateOnError により行のエラーとして扱われる。
+            Assert.Equal(0, adapter.Update(dataSet));
+            Assert.Equal(1, exceptionCount);
+            Assert.True(table.Rows[0].HasErrors);
+        }
+
+        [Fact]
         public void UpdateDataSetTracesCommandFailure()
         {
             int started = 0, succeeded = 0, failed = 0;

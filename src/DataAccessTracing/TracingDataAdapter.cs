@@ -131,7 +131,7 @@ namespace DataAccessTracing
                     if (e.Errors is not null)
                     {
                         info.Exception = e.Errors;
-                        _traceHandler.OnCommandException(info);
+                        _traceHandler.NotifyCommandException(info);
                     }
                     else
                     {
@@ -212,7 +212,7 @@ namespace DataAccessTracing
                 catch (Exception ex)
                 {
                     info.Exception = ex;
-                    _traceHandler.OnCommandException(info);
+                    _traceHandler.NotifyCommandException(info);
                     throw;
                 }
                 info.End();

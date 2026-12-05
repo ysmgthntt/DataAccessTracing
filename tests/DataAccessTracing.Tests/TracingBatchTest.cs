@@ -68,7 +68,7 @@ namespace DataAccessTracing.Tests
 
             protected internal override void OnBatchExecuting(BatchExecutionInfo info) => Executing?.Invoke(info);
             protected internal override void OnBatchExecuted(BatchExecutionInfo info) => Executed?.Invoke(info);
-            protected internal override void OnBatchException(BatchExecutionInfo info) => Exception?.Invoke(info);
+            protected override void OnBatchException(BatchExecutionInfo info) => Exception?.Invoke(info);
             protected internal override void OnDataReaderClosed(DataReaderInfo info) => ReaderClosed?.Invoke(info);
         }
 
@@ -258,7 +258,7 @@ namespace DataAccessTracing.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public async Task ExceptionIsClearedWhenBatchExceptionHandlerThrows(bool empty)
+        public async Task OriginalExceptionIsThrownWhenBatchExceptionHandlerThrows(bool empty)
         {
             var executionError = new InvalidOperationException("batch failure");
             var handlerError = new InvalidOperationException("handler failure");
@@ -277,11 +277,171 @@ namespace DataAccessTracing.Tests
             if (!empty)
                 AddCommands(batch);
 
+            // ハンドラーの例外は無視され、元の例外が throw される。
             var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(batch, 3, TestContext.Current.CancellationToken));
-            Assert.Same(handlerError, thrown);
+            Assert.Same(executionError, thrown);
+            Assert.Same(executionError, Assert.Throws<InvalidOperationException>(() => batch.ExecuteNonQuery()));
             Assert.NotNull(seen);
             Assert.Null(seen.Exception);
             Assert.All(seen.CommandExecutions, executionInfo => Assert.Null(executionInfo.GetPrivateFieldValue<object>("_parameterCollection")));
+        }
+
+        [Fact]
+        public async Task InnerReaderIsDisposedWhenBatchExecutedHandlerThrows()
+        {
+            var handlerError = new InvalidOperationException("handler failure");
+            var handler = new BatchTraceHandler { Executed = _ => throw handlerError };
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler);
+            AddCommands(batch);
+
+            // DataReader は呼び出し元に返らないため、内部の DataReader が破棄される。
+            Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => batch.ExecuteReader()));
+            var firstReader = inner.LastReader;
+            Assert.True(firstReader?.IsClosed);
+
+            Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => batch.ExecuteReaderAsync(TestContext.Current.CancellationToken)));
+            Assert.NotSame(firstReader, inner.LastReader);
+            Assert.True(inner.LastReader?.IsClosed);
+        }
+
+        [Fact]
+        public async Task HandlerExceptionIsKeptWhenInnerReaderDisposeThrows()
+        {
+            var handlerError = new InvalidOperationException("handler failure");
+            var handler = new BatchTraceHandler { Executed = _ => throw handlerError };
+            using var inner = new TestBatch { ReaderDisposeException = new NotSupportedException("dispose failure") };
+            using var batch = new TracingBatch(inner, handler);
+            AddCommands(batch);
+
+            // 破棄時の例外は無視され、きっかけとなったハンドラーの例外が throw される。
+            Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => batch.ExecuteReader()));
+            Assert.True(Assert.IsType<TestDataReader>(inner.LastReader).IsDisposed);
+
+            Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => batch.ExecuteReaderAsync(TestContext.Current.CancellationToken)));
+            Assert.True(Assert.IsType<TestDataReader>(inner.LastReader).IsDisposed);
+        }
+
+        [Fact]
+        public async Task ReaderUsesConnectionFromExecutionWhenConnectionChanges()
+        {
+            var leaks = new List<Guid>();
+            var handlerError = new InvalidOperationException("handler failure");
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            async Task<Guid> Execute(bool handlerThrows, bool asyncExecution)
+            {
+                var handler = new TestTraceHandler
+                {
+                    ConnectionOpened = _ => { },
+                    ConnectionClosed = _ => { },
+                    CommandExecuting = _ => { },
+                    DataReaderClosed = _ => { },
+                    DisposeLeakDetected = info => { if (info.Kind == DbObjectKind.Connection) leaks.Add(info.Id); },
+                };
+                using var originalInner = new TestConnection(true);
+                using var replacementInner = new TestConnection(true);
+#pragma warning disable CA2000
+                var original = new TracingConnection(originalInner, handler);
+                var replacement = new TracingConnection(replacementInner, handler);
+#pragma warning restore CA2000
+                using var inner = new TestBatch { Connection = originalInner };
+                using var batch = new TracingBatch(inner, handler, original);
+                AddCommands(batch);
+                inner.ExecuteAction = () =>
+                {
+                    batch.Connection = replacement;
+                    inner.Connection = originalInner;
+                };
+                handler.CommandExecuted = _ =>
+                {
+                    batch.Connection = replacement;
+                    if (handlerThrows)
+                        throw handlerError;
+                };
+
+                if (handlerThrows)
+                {
+                    if (asyncExecution)
+                        Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => batch.ExecuteReaderAsync(CommandBehavior.CloseConnection, TestContext.Current.CancellationToken)));
+                    else
+                        Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => batch.ExecuteReader(CommandBehavior.CloseConnection)));
+                }
+                else
+                {
+                    using var reader = asyncExecution
+                        ? await batch.ExecuteReaderAsync(CommandBehavior.CloseConnection, TestContext.Current.CancellationToken)
+                        : batch.ExecuteReader(CommandBehavior.CloseConnection);
+                    Assert.Same(original, reader.GetPrivateFieldValue<TracingConnection>("_connection"));
+                }
+                Assert.Equal(ConnectionState.Closed, originalInner.State);
+                Assert.Equal(ConnectionState.Open, replacementInner.State);
+                return replacement.Info.Id;
+            }
+
+            foreach (bool asyncExecution in new[] { false, true })
+            {
+                foreach (bool handlerThrows in new[] { false, true })
+                {
+                    leaks.Clear();
+                    var replacementId = await Execute(handlerThrows, asyncExecution);
+                    GC.Collect(2);
+                    GC.WaitForPendingFinalizers();
+                    Assert.Equal(replacementId, Assert.Single(leaks));
+                }
+            }
+        }
+
+        [Fact]
+        public async Task ReaderHandlerFailureWithCloseConnectionDoesNotReportConnectionLeak()
+        {
+            int leakCount = 0;
+            var handlerError = new InvalidOperationException("handler failure");
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = _ => throw handlerError,
+                DisposeLeakDetected = info => { if (info.Kind == DbObjectKind.Connection) leakCount++; },
+            };
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            async Task Execute(CommandBehavior behavior, bool disposeThrows, bool asyncExecution)
+            {
+                var innerConnection = new TestConnection(true);
+#pragma warning disable CA2000
+                var connection = new TracingConnection(innerConnection, handler);
+#pragma warning restore CA2000
+                using var inner = new TestBatch
+                {
+                    Connection = innerConnection,
+                    ReaderDisposeException = disposeThrows ? new NotSupportedException("dispose failure") : null,
+                };
+                using var batch = new TracingBatch(inner, handler, connection);
+                AddCommands(batch);
+                if (asyncExecution)
+                    Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(() => batch.ExecuteReaderAsync(behavior, TestContext.Current.CancellationToken)));
+                else
+                    Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => batch.ExecuteReader(behavior)));
+                Assert.True(Assert.IsType<TestDataReader>(inner.LastReader).IsDisposed);
+                Assert.Equal((behavior & CommandBehavior.CloseConnection) != 0 ? ConnectionState.Closed : ConnectionState.Open, innerConnection.State);
+            }
+
+            foreach (bool asyncExecution in new[] { false, true })
+            {
+                foreach (var behavior in new[] { CommandBehavior.CloseConnection, CommandBehavior.CloseConnection | CommandBehavior.SingleResult, CommandBehavior.Default })
+                {
+                    foreach (bool disposeThrows in new[] { false, true })
+                    {
+                        leakCount = 0;
+                        await Execute(behavior, disposeThrows, asyncExecution);
+                        GC.Collect(2);
+                        GC.WaitForPendingFinalizers();
+                        Assert.Equal(!disposeThrows && (behavior & CommandBehavior.CloseConnection) != 0 ? 0 : 1, leakCount);
+                    }
+                }
+            }
         }
 
         [Theory]
