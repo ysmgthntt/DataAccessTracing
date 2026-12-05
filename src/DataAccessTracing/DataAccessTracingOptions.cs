@@ -51,6 +51,7 @@ namespace DataAccessTracing
             StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
             StackTraceExcludedNamespacePrefixesSpecified = source.StackTraceExcludedNamespacePrefixesSpecified;
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
+            LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
 
             if (source._isDefault)
             {
@@ -76,6 +77,7 @@ namespace DataAccessTracing
             StackTraceExcludedNamespacePrefixes = new List<string>() { "System.", "Microsoft." }.AsReadOnly();
             StackTraceExcludedNamespacePrefixesSpecified = false;
             IsCallerMethodCaptureEnabled = true;
+            LongOpenConnectionThreshold = TimeSpan.Zero;
 
             _isDefault = true;
             _defaultSensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
@@ -221,6 +223,27 @@ namespace DataAccessTracing
             get;
             set
             {
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the time after which a connection that is still open is reported.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see cref="TimeSpan.Zero"/>, which disables detection.
+        /// When the threshold elapses after a connection is opened, <see cref="DataAccessTraceHandler.OnLongOpenConnectionDetected"/> is called.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or exceeds <see cref="int.MaxValue"/> milliseconds.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public TimeSpan LongOpenConnectionThreshold
+        {
+            get;
+            set
+            {
+                if (value < TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative and must not exceed Int32.MaxValue milliseconds.");
                 ThrowIfDefaultFrozen();
                 field = value;
             }

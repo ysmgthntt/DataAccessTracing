@@ -29,6 +29,7 @@
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestParameterCollection.cs" Link="Mocks\TestParameterCollection.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestProviderFactory.cs" Link="Mocks\TestProviderFactory.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestStopwatch.cs" Link="Mocks\TestStopwatch.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTimerScheduler.cs" Link="Mocks\TestTimerScheduler.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTraceHandler.cs" Link="Mocks\TestTraceHandler.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTransaction.cs" Link="Mocks\TestTransaction.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Polyfill.cs" Link="Polyfill.cs" />

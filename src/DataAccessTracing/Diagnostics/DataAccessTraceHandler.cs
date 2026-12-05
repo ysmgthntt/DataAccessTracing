@@ -181,6 +181,18 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
+        /// Called when a database connection remains open longer than <see cref="DataAccessTracingOptions.LongOpenConnectionThreshold"/>.
+        /// </summary>
+        /// <param name="info">Information about the connection. <see cref="ConnectionInfo.Duration"/> is the elapsed time so far.</param>
+        /// <remarks>
+        /// Called at most once per open, on a thread pool thread, while the connection is still open.
+        /// Exceptions thrown by this method are ignored.
+        /// </remarks>
+        protected internal virtual void OnLongOpenConnectionDetected(ConnectionInfo info)
+        {
+        }
+
+        /// <summary>
         /// Called when an invalid command parameter is detected.
         /// </summary>
         /// <param name="details">Details about the invalid parameter.</param>
