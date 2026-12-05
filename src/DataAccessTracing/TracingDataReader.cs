@@ -163,6 +163,9 @@ namespace DataAccessTracing
 
         //
 
+        // GetDbDataReader は GetData から呼ばれるため、 GetData を呼ぶ。
+        protected override DbDataReader GetDbDataReader(int ordinal) => _innerReader.GetData(ordinal);
+
         public override Type GetProviderSpecificFieldType(int ordinal) => _innerReader.GetProviderSpecificFieldType(ordinal);
 
         public override object GetProviderSpecificValue(int ordinal) => _innerReader.GetProviderSpecificValue(ordinal);

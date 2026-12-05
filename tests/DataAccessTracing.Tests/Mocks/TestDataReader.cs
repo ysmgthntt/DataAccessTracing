@@ -58,6 +58,12 @@ namespace DataAccessTracing.Tests.Mocks
 
         public bool IsDisposed { get; set; }
 
+        // GetData で返す入れ子の DataReader。null の場合は既定の動作 (NotSupportedException) となる。
+        public Func<int, DbDataReader>? NestedReaderFactory { get; set; }
+
+        protected override DbDataReader GetDbDataReader(int ordinal)
+            => NestedReaderFactory is null ? base.GetDbDataReader(ordinal) : NestedReaderFactory(ordinal);
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
