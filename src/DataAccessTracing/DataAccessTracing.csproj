@@ -14,7 +14,7 @@
 
   <PropertyGroup>
     <PackageId>DataAccessTracing</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>ysmgthntt</Authors>
     <Copyright>© 2026 ysmgthntt</Copyright>
     <Description>A tracing library for monitoring ADO.NET database access, including SQL command execution and database object lifecycle.</Description>
@@ -24,7 +24,19 @@
     <PackageTags>ADO.NET;Database</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReleaseNotes>
-      Added support for DbBatch and DbDataSource.
+      - Breaking change: DataAccessTrace.StackTraceExcludedNamespacePrefixes is now validated and copied when set, and is captured when a tracing object is created. Setting it after ReplaceDbProviderFactoriesWithTracingProviders() throws InvalidOperationException, and a value containing null throws ArgumentException. Setting it to null now throws ArgumentNullException; use an empty collection to exclude no prefixes.
+      - Breaking change: When a batch execution fails, OnCommandException is now called only for the first command instead of every command in the batch. Override OnBatchException to handle the batch exception as a whole.
+      - Added DataAccessTracingOptions and DataAccessTrace.DefaultOptions to configure tracing per provider factory or data source.
+      - Added ParameterBindingMode to support positional question mark and Oracle-style positional parameters.
+      - Added masking of sensitive parameter values (SensitiveParameterNameKeywords, IsParameterInfoValueMaskingEnabled). Masking is enabled by default, so values of parameters whose names contain keywords such as "password" or "token" are shown as '***' in the parameter-expanded command text.
+      - Added IsCallerMethodCaptureEnabled to disable capturing caller and creation methods from the stack trace.
+      - Added detection of long open connections (LongOpenConnectionThreshold, DataAccessTraceHandler.OnLongOpenConnectionDetected).
+      - Added ConnectionInfo.OpenMethod.
+      - Added batch-level trace callbacks (OnBatchExecuting, OnBatchExecuted, OnBatchException) and BatchExecutionInfo.
+      - Added DataAccessTraceHandler.OnDiagnosticMessage.
+      - Changed the parameter value format in the parameter-expanded command text: numbers are culture-invariant, dates use ISO 8601, single quotes in strings are escaped, GUIDs are quoted, and binary values are shown in 0x hexadecimal format (truncated after 32 bytes).
+      - Fixed an issue where an unused object detected during finalization could throw an exception and terminate the process. Unused objects are now reported only when disposed explicitly.
+      - Various bug fixes and robustness improvements.
     </PackageReleaseNotes>
   </PropertyGroup>
 
