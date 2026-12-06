@@ -35,7 +35,16 @@ namespace DataAccessTracing.Diagnostics
             _sw = stopwatch;
         }
 
-        internal void Begin() => _sw.Start();
+        private Guid _beginConnectionId;
+        // 開始時の接続が Close されずに Open のまま続いているか。
+        // Close されると、終了していないトランザクションはプロバイダーによってロールバックされる。
+        internal bool IsConnectionOpenSinceBegin => ConnectionInfo.IsOpen && ConnectionInfo.ConnectionId == _beginConnectionId;
+
+        internal void Begin()
+        {
+            _beginConnectionId = ConnectionInfo.ConnectionId;
+            _sw.Start();
+        }
 
         internal void End() => _sw.Stop();
     }

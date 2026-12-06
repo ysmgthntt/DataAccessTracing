@@ -10,10 +10,12 @@ namespace DataAccessTracing
         private readonly DataAccessTraceHandler _traceHandler;
         private readonly TracingConnection? _connection;
         private readonly TransactionInfo _info;
+        private readonly ThresholdWatch<TransactionInfo>? _longRunningWatch;
 
         internal TransactionInfo Info => _info;
 
-        internal TracingTransaction(DbTransaction innerTransaction, TracingContext context, TracingConnection? connection, IStopwatch stopwatch, bool beginTrans = true)
+        internal TracingTransaction(DbTransaction innerTransaction, TracingContext context, TracingConnection? connection, IStopwatch stopwatch, bool beginTrans = true,
+            ITimerScheduler? timerScheduler = null)
         {
             _innerTransaction = innerTransaction;
             _traceHandler = context.TraceHandler;
@@ -33,6 +35,19 @@ namespace DataAccessTracing
             if (beginTrans)
                 _traceHandler.OnBeginTransaction(_info);
             _info.Begin();
+
+            // Wrap で作成した場合は Commit / Rollback を捕捉できないため監視しない。
+            // TimeSpan.Zero の場合は長時間トランザクションの監視を行わない。
+            var threshold = context.LongRunningTransactionThreshold;
+            if (beginTrans && threshold != TimeSpan.Zero)
+            {
+                _longRunningWatch = ThresholdWatch<TransactionInfo>.Start(_traceHandler, _info, static (handler, info) =>
+                {
+                    // 終了しないまま接続が Close された場合は、ロールバックされているため通知しない。
+                    if (info.IsConnectionOpenSinceBegin)
+                        handler.OnLongRunningTransactionDetected(info);
+                }, threshold, timerScheduler ?? SystemTimerScheduler.Instance);
+            }
         }
 
         // For Test
@@ -65,14 +80,14 @@ namespace DataAccessTracing
         public override void Commit()
         {
             _innerTransaction.Commit();
-            _info.End();
+            EndTransaction();
             _traceHandler.OnCommitTransaction(_info);
         }
 
         public override void Rollback()
         {
             _innerTransaction.Rollback();
-            _info.End();
+            EndTransaction();
             _traceHandler.OnRollbackTransaction(_info);
         }
 
@@ -81,7 +96,7 @@ namespace DataAccessTracing
             if (disposing)
             {
                 _innerTransaction.Dispose();
-                _info.End();
+                EndTransaction();
             }
 
             base.Dispose(disposing);
@@ -103,14 +118,14 @@ namespace DataAccessTracing
         public override async Task CommitAsync(CancellationToken cancellationToken = default)
         {
             await _innerTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            _info.End();
+            EndTransaction();
             _traceHandler.OnCommitTransaction(_info);
         }
 
         public override async Task RollbackAsync(CancellationToken cancellationToken = default)
         {
             await _innerTransaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            _info.End();
+            EndTransaction();
             _traceHandler.OnRollbackTransaction(_info);
         }
 
@@ -118,7 +133,7 @@ namespace DataAccessTracing
         public override async ValueTask DisposeAsync()
         {
             await _innerTransaction.DisposeAsync().ConfigureAwait(false);
-            _info.End();
+            EndTransaction();
             // base.DisposeAsync() を呼ぶと base.Dispose() -> this.Dispose(true) が呼ばれるため、 base.Dispose(true) だけ呼んでおく。
             base.Dispose(true);
             // dispose check
@@ -146,9 +161,17 @@ namespace DataAccessTracing
 
         //
 
+        private void EndTransaction()
+        {
+            _longRunningWatch?.Stop();
+            _info.End();
+        }
+
         // dispose check
         ~TracingTransaction()
         {
+            // 終了しないまま回収された場合、 Dispose 漏れとして通知するため、長時間トランザクションの監視は停止する。
+            _longRunningWatch?.Stop();
             try
             {
                 _traceHandler.OnDisposeLeakDetected(_info);

@@ -1,24 +1,28 @@
 namespace DataAccessTracing.Diagnostics
 {
-    // 接続が Open されてから閾値を超えても Close されない場合に通知する。 Open ごとに作成する。
-    // TracingConnection を参照しないため、タイマーの待機中も TracingConnection の回収 (Dispose 漏れの検出) を妨げない。
-    internal sealed class OpenConnectionWatch
+    // 開始してから閾値を超えても停止されない場合に、一度だけ通知する。監視の開始ごとに作成する。
+    // 通知処理は監視対象 (TracingConnection など) を参照しない static ラムダで受け取るため、
+    // タイマーの待機中も監視対象の回収 (Dispose 漏れの検出) を妨げない。
+    internal sealed class ThresholdWatch<TInfo> where TInfo : DbObjectInfo
     {
         private readonly DataAccessTraceHandler _traceHandler;
-        private readonly ConnectionInfo _info;
+        private readonly TInfo _info;
+        private readonly Action<DataAccessTraceHandler, TInfo> _notify;
         private readonly object _lock = new();
         private IDisposable? _timer;
         private bool _stopped;
 
-        private OpenConnectionWatch(DataAccessTraceHandler traceHandler, ConnectionInfo info)
+        private ThresholdWatch(DataAccessTraceHandler traceHandler, TInfo info, Action<DataAccessTraceHandler, TInfo> notify)
         {
             _traceHandler = traceHandler;
             _info = info;
+            _notify = notify;
         }
 
-        internal static OpenConnectionWatch Start(DataAccessTraceHandler traceHandler, ConnectionInfo info, TimeSpan threshold, ITimerScheduler scheduler)
+        internal static ThresholdWatch<TInfo> Start(DataAccessTraceHandler traceHandler, TInfo info, Action<DataAccessTraceHandler, TInfo> notify,
+            TimeSpan threshold, ITimerScheduler scheduler)
         {
-            var watch = new OpenConnectionWatch(traceHandler, info);
+            var watch = new ThresholdWatch<TInfo>(traceHandler, info, notify);
             var timer = scheduler.Schedule(threshold, watch.OnElapsed);
             bool stopped;
             lock (watch._lock)
@@ -51,14 +55,14 @@ namespace DataAccessTracing.Diagnostics
 
         private void OnElapsed()
         {
-            // Close と同時に発生した場合は、先に Stop された方を優先する。
+            // 停止と同時に発生した場合は、先に停止された方を優先する。
             if (!TryStop())
                 return;
 
             // タイマーのスレッドで例外が発生するとプロセスが終了するため、ハンドラーで発生した例外は無視する。
             try
             {
-                _traceHandler.OnLongOpenConnectionDetected(_info);
+                _notify(_traceHandler, _info);
             }
             catch { }
         }

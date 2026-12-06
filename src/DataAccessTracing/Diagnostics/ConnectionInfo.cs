@@ -37,15 +37,24 @@ namespace DataAccessTracing.Diagnostics
             _sw = stopwatch;
         }
 
+        // 長時間トランザクションの監視で、タイマーのスレッドから参照される。
+        private volatile bool _isOpen;
+        internal bool IsOpen => _isOpen;
+
         internal void Open(MethodBase? openMethod)
         {
             ConnectionId = Guid.NewGuid();
             OpenMethod = openMethod;
             _sw.Reset();
+            _isOpen = true;
         }
 
         internal void Start() => _sw.Start();
 
-        internal void Close() => _sw.Stop();
+        internal void Close()
+        {
+            _isOpen = false;
+            _sw.Stop();
+        }
     }
 }

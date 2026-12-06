@@ -203,6 +203,46 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void LongRunningTransactionThresholdIsDisabledByDefault()
+        {
+            Assert.Equal(TimeSpan.Zero, DataAccessTrace.DefaultOptions.LongRunningTransactionThreshold);
+            Assert.Equal(TimeSpan.Zero, new DataAccessTracingOptions().LongRunningTransactionThreshold);
+            Assert.Equal(TimeSpan.Zero, new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.LongRunningTransactionThreshold);
+        }
+
+        [Fact]
+        public void LongRunningTransactionThresholdIsValidatedWhenSet()
+        {
+            var options = new DataAccessTracingOptions { LongRunningTransactionThreshold = TimeSpan.FromSeconds(30) };
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.LongRunningTransactionThreshold = TimeSpan.FromTicks(-1));
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.LongRunningTransactionThreshold = TimeSpan.FromMilliseconds(int.MaxValue + 1.0));
+            Assert.Equal(TimeSpan.FromSeconds(30), options.LongRunningTransactionThreshold);
+
+            options.LongRunningTransactionThreshold = TimeSpan.FromMilliseconds(int.MaxValue);
+            Assert.Equal(TimeSpan.FromMilliseconds(int.MaxValue), options.LongRunningTransactionThreshold);
+            options.LongRunningTransactionThreshold = TimeSpan.Zero;
+            Assert.Equal(TimeSpan.Zero, options.LongRunningTransactionThreshold);
+
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.LongRunningTransactionThreshold = TimeSpan.FromSeconds(-1));
+            Assert.Equal(TimeSpan.Zero, DataAccessTrace.DefaultOptions.LongRunningTransactionThreshold);
+        }
+
+        [Fact]
+        public void LongRunningTransactionThresholdIsCopiedWhenFactoryIsCreated()
+        {
+            var options = new DataAccessTracingOptions { LongRunningTransactionThreshold = TimeSpan.FromSeconds(30) };
+            var copied = new DataAccessTracingOptions(options);
+            Assert.Equal(TimeSpan.FromSeconds(30), copied.LongRunningTransactionThreshold);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.LongRunningTransactionThreshold = TimeSpan.Zero;
+            Assert.Equal(TimeSpan.FromSeconds(30), factory.ContextStore.Current.LongRunningTransactionThreshold);
+            // パラメーター検証の切り替えで TracingContext が作り直されても維持される。
+            factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
+            Assert.Equal(TimeSpan.FromSeconds(30), factory.ContextStore.Current.LongRunningTransactionThreshold);
+        }
+
+        [Fact]
         public void ParameterBindingModeIsValidatedWhenSet()
         {
             var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.Positional };
