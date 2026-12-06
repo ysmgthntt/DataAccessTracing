@@ -52,6 +52,7 @@ namespace DataAccessTracing
             StackTraceExcludedNamespacePrefixesSpecified = source.StackTraceExcludedNamespacePrefixesSpecified;
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
+            LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
 
             if (source._isDefault)
             {
@@ -78,6 +79,7 @@ namespace DataAccessTracing
             StackTraceExcludedNamespacePrefixesSpecified = false;
             IsCallerMethodCaptureEnabled = true;
             LongOpenConnectionThreshold = TimeSpan.Zero;
+            LongRunningTransactionThreshold = TimeSpan.Zero;
 
             _isDefault = true;
             _defaultSensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
@@ -246,8 +248,27 @@ namespace DataAccessTracing
             get;
             set
             {
-                if (value < TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue)
-                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative and must not exceed Int32.MaxValue milliseconds.");
+                ThrowIfInvalidThreshold(value);
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the time after which a transaction that has not been completed is reported.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see cref="TimeSpan.Zero"/>, which disables detection.
+        /// When the threshold elapses after a transaction begins, <see cref="DataAccessTraceHandler.OnLongRunningTransactionDetected"/> is called.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or exceeds <see cref="int.MaxValue"/> milliseconds.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public TimeSpan LongRunningTransactionThreshold
+        {
+            get;
+            set
+            {
+                ThrowIfInvalidThreshold(value);
                 ThrowIfDefaultFrozen();
                 field = value;
             }
@@ -327,6 +348,12 @@ namespace DataAccessTracing
             if (Array.Exists(copied, prefix => prefix is null))
                 throw new ArgumentException("Namespace prefixes must not contain null.", paramName);
             return copied;
+        }
+
+        private static void ThrowIfInvalidThreshold(TimeSpan value)
+        {
+            if (value < TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative and must not exceed Int32.MaxValue milliseconds.");
         }
 
         private void ThrowIfDefaultFrozen([CallerMemberName] string propertyName = "")

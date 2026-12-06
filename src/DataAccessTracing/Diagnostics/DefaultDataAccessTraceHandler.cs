@@ -96,6 +96,12 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
+        protected internal override void OnLongRunningTransactionDetected(TransactionInfo info)
+        {
+            Trace.WriteLine($"Long running transaction detected Id: {info.Id}, Connection Id: {info.ConnectionInfo.ConnectionId}, Duration: {info.Duration}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
+        }
+
+        /// <inheritdoc />
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details)
         {
             Trace.WriteLine($"Invalid parameter detected: {details.Reason}");

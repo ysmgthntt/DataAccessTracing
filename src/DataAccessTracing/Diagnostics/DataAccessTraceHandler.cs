@@ -196,6 +196,18 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
+        /// Called when a database transaction is not completed within <see cref="DataAccessTracingOptions.LongRunningTransactionThreshold"/>.
+        /// </summary>
+        /// <param name="info">Information about the transaction. <see cref="TransactionInfo.Duration"/> is the elapsed time so far.</param>
+        /// <remarks>
+        /// Called at most once per transaction, on a thread pool thread, while the transaction and its connection are still active.
+        /// Not called for transactions begun outside the tracing connection. Exceptions thrown by this method are ignored.
+        /// </remarks>
+        protected internal virtual void OnLongRunningTransactionDetected(TransactionInfo info)
+        {
+        }
+
+        /// <summary>
         /// Called when an invalid command parameter is detected.
         /// </summary>
         /// <param name="details">Details about the invalid parameter.</param>

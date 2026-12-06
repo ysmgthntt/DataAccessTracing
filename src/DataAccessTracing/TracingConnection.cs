@@ -17,7 +17,7 @@ namespace DataAccessTracing
         private readonly TracingContext _context;
         private readonly Func<IStopwatch> _stopwatchFactory;
         private readonly ITimerScheduler _timerScheduler;
-        private OpenConnectionWatch? _openWatch;
+        private ThresholdWatch<ConnectionInfo>? _openWatch;
         // Open 通知は内部の接続の StateChange から呼ばれ、そこではプロバイダーのフレームを呼び出し元と誤認するため、
         // Open / OpenAsync の入口で取得しておき、 Open 通知時に使う。 Open / OpenAsync の完了時に消す。
         private MethodBase? _openMethod;
@@ -150,7 +150,7 @@ namespace DataAccessTracing
         protected override DbTransaction BeginDbTransaction(System.Data.IsolationLevel isolationLevel)
         {
             var innerTransaction = _innerConnection.BeginTransaction(isolationLevel);
-            return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory());
+            return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory(), timerScheduler: _timerScheduler);
         }
 
         protected override DbCommand CreateDbCommand()
@@ -204,7 +204,7 @@ namespace DataAccessTracing
         protected override async ValueTask<DbTransaction> BeginDbTransactionAsync(System.Data.IsolationLevel isolationLevel, CancellationToken cancellationToken)
         {
             var innerTransaction = await _innerConnection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
-            return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory());
+            return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory(), timerScheduler: _timerScheduler);
         }
 
         public override Task ChangeDatabaseAsync(string databaseName, CancellationToken cancellationToken = default)
@@ -279,7 +279,7 @@ namespace DataAccessTracing
             if (threshold == TimeSpan.Zero)
                 return;
             // Close が通知されずに再度 Open が通知された場合は、前回の監視を停止して置き換える。
-            var watch = OpenConnectionWatch.Start(_traceHandler, _info, threshold, _timerScheduler);
+            var watch = ThresholdWatch<ConnectionInfo>.Start(_traceHandler, _info, static (handler, info) => handler.OnLongOpenConnectionDetected(info), threshold, _timerScheduler);
             Interlocked.Exchange(ref _openWatch, watch)?.Stop();
         }
 
