@@ -208,6 +208,20 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
+        /// Called when the number of simultaneously open connections reaches <see cref="DataAccessTracingOptions.OpenConnectionCountThreshold"/>.
+        /// </summary>
+        /// <param name="info">Information about the connection whose opening reached the threshold.</param>
+        /// <param name="openConnectionCount">The number of open connections, including this one.</param>
+        /// <remarks>
+        /// Called after <see cref="OnConnectionOpened"/>. Connections are counted per tracing provider factory instance or independently created data source, not process-wide.
+        /// Data sources created by a tracing factory share its count.
+        /// Connections wrapped from objects set directly on a command, and connections used internally by data source commands, are not counted.
+        /// </remarks>
+        protected internal virtual void OnTooManyOpenConnectionsDetected(ConnectionInfo info, int openConnectionCount)
+        {
+        }
+
+        /// <summary>
         /// Called when an invalid command parameter is detected.
         /// </summary>
         /// <param name="details">Details about the invalid parameter.</param>

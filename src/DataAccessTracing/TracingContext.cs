@@ -8,7 +8,8 @@ namespace DataAccessTracing
     internal sealed class TracingContext(DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
         bool useDefaultStackTracePrefixes = true, string[]? stackTraceExcludedNamespacePrefixes = null,
         SensitiveParameterMasking? sensitiveParameterMasking = null, bool isCallerMethodCaptureEnabled = true,
-        TimeSpan longOpenConnectionThreshold = default, TimeSpan longRunningTransactionThreshold = default)
+        TimeSpan longOpenConnectionThreshold = default, TimeSpan longRunningTransactionThreshold = default,
+        OpenConnectionCounter? openConnectionCounter = null)
     {
         private readonly SensitiveParameterMasking _sensitiveParameterMasking = sensitiveParameterMasking ?? DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
 
@@ -21,6 +22,7 @@ namespace DataAccessTracing
         internal bool IsCallerMethodCaptureEnabled => isCallerMethodCaptureEnabled;
         internal TimeSpan LongOpenConnectionThreshold => longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold => longRunningTransactionThreshold;
+        internal OpenConnectionCounter? OpenConnectionCounter => openConnectionCounter;
     }
 
     internal sealed class TracingContextStore
@@ -38,7 +40,7 @@ namespace DataAccessTracing
                     _current = new TracingContext(_current.TraceHandler, value, _current.ParameterBindingMode,
                         _current.UseDefaultStackTracePrefixes, _current.StackTraceExcludedNamespacePrefixes,
                         _current.SensitiveParameterMasking, _current.IsCallerMethodCaptureEnabled, _current.LongOpenConnectionThreshold,
-                        _current.LongRunningTransactionThreshold);
+                        _current.LongRunningTransactionThreshold, _current.OpenConnectionCounter);
             }
         }
 
@@ -49,7 +51,8 @@ namespace DataAccessTracing
             var prefixes = useDefaultPrefixes ? null : options.GetNamespacePrefixes(nameof(options));
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, useDefaultPrefixes, prefixes, masking,
-                options.IsCallerMethodCaptureEnabled, options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold);
+                options.IsCallerMethodCaptureEnabled, options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold,
+                CreateOpenConnectionCounter(options.OpenConnectionCountThreshold));
         }
 
         internal TracingContextStore(DataAccessTraceHandler traceHandler)
@@ -61,12 +64,17 @@ namespace DataAccessTracing
             _current = new TracingContext(traceHandler, defaults.IsParameterValidationEnabled, defaults.ParameterBindingMode,
                 useDefaultPrefixes, useDefaultPrefixes ? null : defaults.GetNamespacePrefixes(nameof(defaults)),
                 isCallerMethodCaptureEnabled: defaults.IsCallerMethodCaptureEnabled, longOpenConnectionThreshold: defaults.LongOpenConnectionThreshold,
-                longRunningTransactionThreshold: defaults.LongRunningTransactionThreshold);
+                longRunningTransactionThreshold: defaults.LongRunningTransactionThreshold,
+                openConnectionCounter: CreateOpenConnectionCounter(defaults.OpenConnectionCountThreshold));
         }
 
         internal TracingContextStore(TracingContext context)
         {
             _current = context;
         }
+
+        // 0 の場合は同時に開いている接続数の検出を行わない。
+        private static OpenConnectionCounter? CreateOpenConnectionCounter(int threshold)
+            => threshold == 0 ? null : new(threshold);
     }
 }

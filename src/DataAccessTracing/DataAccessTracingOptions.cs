@@ -53,6 +53,7 @@ namespace DataAccessTracing
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
+            OpenConnectionCountThreshold = source.OpenConnectionCountThreshold;
 
             if (source._isDefault)
             {
@@ -80,6 +81,7 @@ namespace DataAccessTracing
             IsCallerMethodCaptureEnabled = true;
             LongOpenConnectionThreshold = TimeSpan.Zero;
             LongRunningTransactionThreshold = TimeSpan.Zero;
+            OpenConnectionCountThreshold = 0;
 
             _isDefault = true;
             _defaultSensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
@@ -269,6 +271,29 @@ namespace DataAccessTracing
             set
             {
                 ThrowIfInvalidThreshold(value);
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the number of simultaneously open connections at which a notification is made.
+        /// </summary>
+        /// <remarks>
+        /// The default is 0, which disables detection. Connections are counted per tracing provider factory instance or independently created data source, not process-wide.
+        /// Data sources created by a tracing factory share its count. This count is a diagnostic aid for problems such as connection leaks, not an exact count of all connections.
+        /// When the count reaches the threshold, <see cref="DataAccessTraceHandler.OnTooManyOpenConnectionsDetected"/> is called.
+        /// Another notification is made when the count reaches the threshold again after dropping to half the threshold or below.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public int OpenConnectionCountThreshold
+        {
+            get;
+            set
+            {
+                if (value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative.");
                 ThrowIfDefaultFrozen();
                 field = value;
             }
