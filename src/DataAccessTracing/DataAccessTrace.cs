@@ -198,12 +198,13 @@ namespace DataAccessTracing
         /// <remarks>
         /// This is equivalent to <see cref="DataAccessTracingOptions.StackTraceExcludedNamespacePrefixes"/> of <see cref="DefaultOptions"/>.
         /// Types whose full names start with one of the specified prefixes are excluded (ordinal, case-sensitive).
-        /// If this property is <see langword="null"/>, no namespace prefixes are excluded. The value is validated and copied when set.
+        /// An empty collection excludes no prefixes. The value is validated and copied when set.
         /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
         /// </remarks>
+        /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">The value contains a <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">The property is set after <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/> has been called.</exception>
-        public static IEnumerable<string>? StackTraceExcludedNamespacePrefixes
+        public static IEnumerable<string> StackTraceExcludedNamespacePrefixes
         {
             get => DefaultOptions.StackTraceExcludedNamespacePrefixes;
             set
@@ -259,15 +260,12 @@ namespace DataAccessTracing
                 else
                 {
                     bool exclude = false;
-                    if (excludedPrefixes is not null)
+                    foreach (var excludePrefix in excludedPrefixes!)
                     {
-                        foreach (var excludePrefix in excludedPrefixes)
+                        if (typeName.StartsWith(excludePrefix, StringComparison.Ordinal))
                         {
-                            if (typeName.StartsWith(excludePrefix, StringComparison.Ordinal))
-                            {
-                                exclude = true;
-                                break;
-                            }
+                            exclude = true;
+                            break;
                         }
                     }
                     if (!exclude)

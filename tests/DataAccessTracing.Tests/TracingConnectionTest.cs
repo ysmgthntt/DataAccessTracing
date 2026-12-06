@@ -786,7 +786,7 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, traceHandler);
             connection.ConnectionString = "test";
-            await connection.OpenAsync();
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
 
             // 非同期メソッドの場合は、ステートマシンの型のメソッドになる。
             var fullName = Assert.Single(openMethods)?.DeclaringType?.FullName;
@@ -811,7 +811,7 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, traceHandler);
             // ConnectionString が未設定のため Open に失敗する。
-            await Assert.ThrowsAsync<InvalidOperationException>(() => connection.OpenAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => connection.OpenAsync(TestContext.Current.CancellationToken));
             Assert.Empty(openMethods);
 
             innerConnection.ConnectionString = "test";

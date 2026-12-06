@@ -4,6 +4,7 @@ using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing
 {
+    // stackTraceExcludedNamespacePrefixes は useDefaultStackTracePrefixes が false の場合のみ使用し、true の場合は null になる。
     internal sealed class TracingContext(DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
         bool useDefaultStackTracePrefixes = true, string[]? stackTraceExcludedNamespacePrefixes = null,
         SensitiveParameterMasking? sensitiveParameterMasking = null, bool isCallerMethodCaptureEnabled = true,

@@ -140,16 +140,18 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// A parameter is masked when its name contains any keyword (ordinal, case-insensitive).
-        /// A <see langword="null"/> value disables masking.
+        /// An empty collection disables masking.
         /// For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
         /// </remarks>
+        /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing a <see langword="null"/> or empty string is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
-        public IEnumerable<string>? SensitiveParameterNameKeywords
+        public IEnumerable<string> SensitiveParameterNameKeywords
         {
             get;
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 if (!_isDefault)
                 {
                     field = value;
@@ -158,7 +160,7 @@ namespace DataAccessTracing
 
                 var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
                 ThrowIfDefaultFrozen();
-                field = keywords is null ? null : Array.AsReadOnly(keywords);
+                field = Array.AsReadOnly(keywords);
                 _defaultSensitiveParameterMasking = new(keywords, IsParameterInfoValueMaskingEnabled);
             }
         }
@@ -187,22 +189,24 @@ namespace DataAccessTracing
         /// Gets or sets the namespace prefixes excluded from caller stack traces.
         /// </summary>
         /// <remarks>
-        /// Matching is ordinal and case-sensitive. A null value excludes no prefixes.
+        /// Matching is ordinal and case-sensitive. An empty collection excludes no prefixes.
         /// For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
         /// </remarks>
+        /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing a <see langword="null"/> is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
-        public IEnumerable<string>? StackTraceExcludedNamespacePrefixes
+        public IEnumerable<string> StackTraceExcludedNamespacePrefixes
         {
             get;
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var prefixes = CopyNamespacePrefixes(value, nameof(value));
                     ThrowIfDefaultFrozen();
                     _defaultNamespacePrefixes = prefixes;
-                    value = prefixes is null ? null : Array.AsReadOnly(prefixes);
+                    value = Array.AsReadOnly(prefixes);
                 }
                 field = value;
                 StackTraceExcludedNamespacePrefixesSpecified = true;
@@ -271,15 +275,15 @@ namespace DataAccessTracing
         }
 
         // StackTraceExcludedNamespacePrefixesSpecified が true の場合のみ使用する。
-        internal string[]? GetNamespacePrefixes(string paramName)
+        internal string[] GetNamespacePrefixes(string paramName)
         {
             Debug.Assert(StackTraceExcludedNamespacePrefixesSpecified);
             if (_isDefault)
-                return _defaultNamespacePrefixes;
+                return _defaultNamespacePrefixes!;
 
             // DefaultOptions から引き継いだプレフィックスが変更されていなければ、コピー済みの配列をそのまま使う。
             if (_hasInheritedNamespacePrefixes && ReferenceEquals(StackTraceExcludedNamespacePrefixes, _inheritedNamespacePrefixes))
-                return _inheritedNamespacePrefixArray;
+                return _inheritedNamespacePrefixArray!;
 
             return CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
         }
@@ -317,10 +321,8 @@ namespace DataAccessTracing
 
         // ---- ヘルパー ----
 
-        private static string[]? CopyNamespacePrefixes(IEnumerable<string>? prefixes, string paramName)
+        private static string[] CopyNamespacePrefixes(IEnumerable<string> prefixes, string paramName)
         {
-            if (prefixes is null)
-                return null;
             var copied = prefixes.ToArray();
             if (Array.Exists(copied, prefix => prefix is null))
                 throw new ArgumentException("Namespace prefixes must not contain null.", paramName);

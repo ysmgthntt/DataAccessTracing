@@ -20,6 +20,7 @@ namespace DataAccessTracing.Tests
         {
             // パラメータは実行後に解放されるため、ハンドラー内で取得しておく。
             public string ExpandedText { get; } = info.GetParameterExpandedCommandText();
+            [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0305")]
             public ParameterInfo[] Parameters { get; } = info.GetParameters().ToArray();
         }
 
@@ -65,7 +66,9 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DefaultKeywordsAreReadOnly()
         {
+#pragma warning disable xUnit2032
             var keywords = Assert.IsAssignableFrom<IList<string>>(DataAccessTrace.DefaultOptions.SensitiveParameterNameKeywords);
+#pragma warning restore xUnit2032
             Assert.True(keywords.IsReadOnly);
         }
 
@@ -207,13 +210,13 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void NullKeywordsDisableMasking()
+        public void EmptyKeywordsDisableMasking()
         {
             TestParameterCollection parameters =
             [
                 new TestParameter { ParameterName = "@Password", Value = "pw", DbType = DbType.String },
             ];
-            var info = CreateInfo("SELECT @Password", CommandType.Text, parameters, masking: new SensitiveParameterMasking(null, true));
+            var info = CreateInfo("SELECT @Password", CommandType.Text, parameters, masking: new SensitiveParameterMasking([], true));
 
             Assert.Equal("SELECT 'pw'", info.GetParameterExpandedCommandText());
             var parameter = Assert.Single(info.GetParameters());
@@ -236,10 +239,10 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FactoryOptionsWithNullKeywordsDisableMasking()
+        public void FactoryOptionsWithEmptyKeywordsDisableMasking()
         {
             var executions = new List<Execution>();
-            var factory = CreateFactory(new DataAccessTracingOptions { SensitiveParameterNameKeywords = null }, executions);
+            var factory = CreateFactory(new DataAccessTracingOptions { SensitiveParameterNameKeywords = [] }, executions);
 
             Execute(factory, "SELECT @Password", new TestParameter { ParameterName = "@Password", Value = "pw", DbType = DbType.String });
 
@@ -268,7 +271,7 @@ namespace DataAccessTracing.Tests
             var factory = CreateFactory(options, executions);
             keywords.Clear();
             keywords.Add("other");
-            options.SensitiveParameterNameKeywords = null;
+            options.SensitiveParameterNameKeywords = [];
             options.IsParameterInfoValueMaskingEnabled = true;
 
             Execute(factory, "SELECT @Custom, @Other",
@@ -289,7 +292,7 @@ namespace DataAccessTracing.Tests
             factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
 
             var masking = factory.ContextStore.Current.SensitiveParameterMasking;
-            Assert.Equal(new[] { "custom" }, masking.Keywords);
+            Assert.Equal(["custom"], masking.Keywords);
             Assert.True(masking.IsParameterInfoValueMaskingEnabled);
         }
 
@@ -327,7 +330,7 @@ namespace DataAccessTracing.Tests
 
             // 同じ内容でも、キーワードを設定し直した場合は作成時にコピーする。
             var options = new DataAccessTracingOptions();
-            options.SensitiveParameterNameKeywords = options.SensitiveParameterNameKeywords!.ToList();
+            options.SensitiveParameterNameKeywords = options.SensitiveParameterNameKeywords.ToList();
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
             var masking = factory.ContextStore.Current.SensitiveParameterMasking;
             Assert.NotSame(defaultMasking.Keywords, masking.Keywords);

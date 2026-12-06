@@ -65,6 +65,9 @@ namespace DataAccessTracing.Diagnostics
         /// Called after a database command has been executed successfully.
         /// </summary>
         /// <param name="info">Information about the command execution.</param>
+        /// <remarks>
+        /// For reader executions, this is called when the reader is returned, before it is read or closed.
+        /// </remarks>
         protected internal virtual void OnCommandExecuted(CommandExecutionInfo info)
         {
         }
