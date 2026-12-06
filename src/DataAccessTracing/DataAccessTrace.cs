@@ -25,7 +25,7 @@ namespace DataAccessTracing
         /// </remarks>
         public static void ReplaceDbProviderFactoriesWithTracingProviders()
         {
-            // DbProviderFactories.RegisterFactory で追加できるので、 何度でも実行できるように _replaced はチェックしない。
+            // DbProviderFactories.RegisterFactory で追加できるので、 何度でも実行できるように s_replaced はチェックしない。
 
 #if NETFRAMEWORK
             // Force Creation
@@ -232,8 +232,7 @@ namespace DataAccessTracing
             if (!context.IsCallerMethodCaptureEnabled)
                 return null;
 
-            var useDefaultPrefixes = context.UseDefaultStackTracePrefixes;
-            var excludedPrefixes = context.StackTraceExcludedNamespacePrefixes;
+            var excludedPrefixes = context.UseDefaultStackTracePrefixes ? null : context.StackTraceExcludedNamespacePrefixes;
 
             var thisAssembly = typeof(DataAccessTrace).Assembly;
             var trace = new StackTrace();
@@ -249,7 +248,7 @@ namespace DataAccessTracing
                 // lambda method, anonymous type method, etc. are skipped.
                 if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
                     continue;
-                if (useDefaultPrefixes)
+                if (excludedPrefixes is null)
                 {
                     if (!typeName.StartsWith("System.", StringComparison.Ordinal) &&
                         !typeName.StartsWith("Microsoft.", StringComparison.Ordinal))
@@ -260,7 +259,7 @@ namespace DataAccessTracing
                 else
                 {
                     bool exclude = false;
-                    foreach (var excludePrefix in excludedPrefixes!)
+                    foreach (var excludePrefix in excludedPrefixes)
                     {
                         if (typeName.StartsWith(excludePrefix, StringComparison.Ordinal))
                         {

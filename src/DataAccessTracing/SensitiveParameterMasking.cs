@@ -30,14 +30,14 @@ namespace DataAccessTracing
 
         internal bool IsSensitive(string? parameterName)
         {
-            if (string.IsNullOrEmpty(parameterName))
+            if (parameterName is null || parameterName.Length == 0)
                 return false;
             foreach (var keyword in keywords)
             {
 #if NET || NETSTANDARD2_1
-                if (parameterName!.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                if (parameterName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
 #else
-                if (parameterName!.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                if (parameterName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
 #endif
                     return true;
             }
