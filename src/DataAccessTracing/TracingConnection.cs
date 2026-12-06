@@ -21,6 +21,10 @@ namespace DataAccessTracing
         // Open 通知は内部の接続の StateChange から呼ばれ、そこではプロバイダーのフレームを呼び出し元と誤認するため、
         // Open / OpenAsync の入口で取得しておき、 Open 通知時に使う。 Open / OpenAsync の完了時に消す。
         private MethodBase? _openMethod;
+        // 同時に開いている接続数を数えない場合は null。
+        private readonly OpenConnectionCounter? _openConnectionCounter;
+        // 接続数に加えたか。 ConnectionInfo.IsOpen で代用すると _info.Open / Close の呼び出し順に依存するため、増減の対応を保証するために別に持つ。
+        private bool _isCountedAsOpen;
 
         private readonly ConnectionInfo _info;
 
@@ -30,7 +34,8 @@ namespace DataAccessTracing
             : this(innerConnection, context, factory, SystemStopwatch.Factory)
         { }
 
-        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory, Func<IStopwatch> stopwatchFactory, ITimerScheduler? timerScheduler = null)
+        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory, Func<IStopwatch> stopwatchFactory, ITimerScheduler? timerScheduler = null,
+            bool isWrapped = false)
         {
             _innerConnection = innerConnection;
             _traceHandler = context.TraceHandler;
@@ -39,6 +44,8 @@ namespace DataAccessTracing
             _stopwatchFactory = stopwatchFactory;
             _timerScheduler = timerScheduler ?? SystemTimerScheduler.Instance;
             _info = new(context, _stopwatchFactory());
+            // Wrap で作成した場合は、ファイナライザーが抑止され、同じ接続を何度も Wrap できるため、正しく数えられない。
+            _openConnectionCounter = isWrapped ? null : context.OpenConnectionCounter;
 
             if (innerConnection.State == ConnectionState.Open)
                 OpenConnection();
@@ -61,7 +68,7 @@ namespace DataAccessTracing
             // TracingConnection は innerConnection が回収されれば一緒に回収されるため、メモリリークにはならない。
             // Command.Connection / Transaction には基本的に TracingConnection 経由のオブジェクトがセットされる想定で、
             // Wrap は生のオブジェクトがセットされた場合の保険のため、通知の重複は許容して現状のままとする。
-            var connection = new TracingConnection(innerConnection, context, null, stopwatchFactory);
+            var connection = new TracingConnection(innerConnection, context, null, stopwatchFactory, isWrapped: true);
             // The caller owns the original connection and may dispose it without disposing this wrapper.
             GC.SuppressFinalize(connection);
             return connection;
@@ -260,14 +267,19 @@ namespace DataAccessTracing
         private void OpenConnection()
         {
             _info.Open(_openMethod);
+            // OnConnectionOpened で例外が発生しても接続は開いたままで、後の Close で接続数から外されるため、通知の前に数えておく。
+            bool tooMany = CountOpen(out int openCount);
             _traceHandler.OnConnectionOpened(_info);
             _info.Start();
             StartOpenWatch();
+            if (tooMany)
+                _traceHandler.OnTooManyOpenConnectionsDetected(_info, openCount);
         }
 
         private void CloseConnection()
         {
             StopOpenWatch();
+            UncountOpen();
             _info.Close();
             _traceHandler.OnConnectionClosed(_info);
         }
@@ -285,11 +297,32 @@ namespace DataAccessTracing
 
         private void StopOpenWatch() => Interlocked.Exchange(ref _openWatch, null)?.Stop();
 
+        // 閾値に達して通知が必要な場合は true を返す。
+        private bool CountOpen(out int openCount)
+        {
+            openCount = 0;
+            // Close が通知されずに再度 Open が通知された場合は、二重に数えない。
+            if (_openConnectionCounter is null || _isCountedAsOpen)
+                return false;
+            _isCountedAsOpen = true;
+            return _openConnectionCounter.Increment(out openCount);
+        }
+
+        private void UncountOpen()
+        {
+            if (!_isCountedAsOpen)
+                return;
+            _isCountedAsOpen = false;
+            _openConnectionCounter?.Decrement();
+        }
+
         // dispose check
         ~TracingConnection()
         {
             // 開いたまま回収された場合、 Dispose 漏れとして通知するため、長時間 Open の監視は停止する。
             StopOpenWatch();
+            // 開いたまま回収された場合は Close が通知されないため、ここで接続数から外す。
+            UncountOpen();
             try
             {
                 _traceHandler.OnDisposeLeakDetected(_info);

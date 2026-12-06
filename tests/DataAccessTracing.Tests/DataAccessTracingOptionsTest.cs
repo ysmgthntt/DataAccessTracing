@@ -243,6 +243,46 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void OpenConnectionCountThresholdIsDisabledByDefault()
+        {
+            Assert.Equal(0, DataAccessTrace.DefaultOptions.OpenConnectionCountThreshold);
+            Assert.Equal(0, new DataAccessTracingOptions().OpenConnectionCountThreshold);
+            Assert.Null(new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.OpenConnectionCounter);
+        }
+
+        [Fact]
+        public void OpenConnectionCountThresholdIsValidatedWhenSet()
+        {
+            var options = new DataAccessTracingOptions { OpenConnectionCountThreshold = 50 };
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.OpenConnectionCountThreshold = -1);
+            Assert.Equal(50, options.OpenConnectionCountThreshold);
+
+            options.OpenConnectionCountThreshold = int.MaxValue;
+            Assert.Equal(int.MaxValue, options.OpenConnectionCountThreshold);
+            options.OpenConnectionCountThreshold = 0;
+            Assert.Equal(0, options.OpenConnectionCountThreshold);
+
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.OpenConnectionCountThreshold = -1);
+            Assert.Equal(0, DataAccessTrace.DefaultOptions.OpenConnectionCountThreshold);
+        }
+
+        [Fact]
+        public void OpenConnectionCountThresholdIsCopiedWhenFactoryIsCreated()
+        {
+            var options = new DataAccessTracingOptions { OpenConnectionCountThreshold = 50 };
+            var copied = new DataAccessTracingOptions(options);
+            Assert.Equal(50, copied.OpenConnectionCountThreshold);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.OpenConnectionCountThreshold = 0;
+            var counter = Assert.IsType<OpenConnectionCounter>(factory.ContextStore.Current.OpenConnectionCounter);
+            Assert.Equal(50, counter.Threshold);
+            // パラメーター検証の切り替えで TracingContext が作り直されても、同じカウンターが引き継がれる。
+            factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
+            Assert.Same(counter, factory.ContextStore.Current.OpenConnectionCounter);
+        }
+
+        [Fact]
         public void ParameterBindingModeIsValidatedWhenSet()
         {
             var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.Positional };

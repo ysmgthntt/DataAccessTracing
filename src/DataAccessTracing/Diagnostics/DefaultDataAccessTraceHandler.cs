@@ -102,6 +102,13 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
+        protected internal override void OnTooManyOpenConnectionsDetected(ConnectionInfo info, int openConnectionCount)
+        {
+            string openMethod = info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
+            Trace.WriteLine($"Too many open connections detected Count: {openConnectionCount}, Id: {info.ConnectionId}{openMethod}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
+        }
+
+        /// <inheritdoc />
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details)
         {
             Trace.WriteLine($"Invalid parameter detected: {details.Reason}");

@@ -45,6 +45,9 @@ namespace DataAccessTracing.Tests.Mocks
         public Action<TransactionInfo>? LongRunningTransactionDetected;
         protected internal override void OnLongRunningTransactionDetected(TransactionInfo info) => LongRunningTransactionDetected!(info);
 
+        public Action<ConnectionInfo, int>? TooManyOpenConnectionsDetected;
+        protected internal override void OnTooManyOpenConnectionsDetected(ConnectionInfo info, int openConnectionCount) => TooManyOpenConnectionsDetected!(info, openConnectionCount);
+
         public Action<InvalidParameterDetails>? InvalidParameterDetected;
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details) => InvalidParameterDetected!(details);
     }
