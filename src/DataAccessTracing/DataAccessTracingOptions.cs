@@ -30,7 +30,9 @@ namespace DataAccessTracing
         private readonly SensitiveParameterMasking? _inheritedMasking;
 
         // DefaultOptions のプレフィックスが初期値の場合は、getter の値と配列 (null) が一致しないため保持しない。
-        private readonly bool _hasInheritedNamespacePrefixes;
+        // 保持するのは DefaultOptions の StackTraceExcludedNamespacePrefixesSpecified が true の場合のみで、
+        // そのとき DefaultOptions の _defaultNamespacePrefixes は必ず非 null のため、
+        // _inheritedNamespacePrefixArray が非 null であることを、引き継いだプレフィックスがあることの判定に使う。
         private readonly IEnumerable<string>? _inheritedNamespacePrefixes;
         private readonly string[]? _inheritedNamespacePrefixArray;
 
@@ -61,7 +63,6 @@ namespace DataAccessTracing
                 _inheritedMasking = source._defaultSensitiveParameterMasking;
                 if (source.StackTraceExcludedNamespacePrefixesSpecified)
                 {
-                    _hasInheritedNamespacePrefixes = true;
                     _inheritedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
                     _inheritedNamespacePrefixArray = source._defaultNamespacePrefixes;
                 }
@@ -184,8 +185,9 @@ namespace DataAccessTracing
             {
                 ThrowIfDefaultFrozen();
                 field = value;
-                if (_isDefault)
-                    _defaultSensitiveParameterMasking = new(_defaultSensitiveParameterMasking!.Keywords, value);
+                // _defaultSensitiveParameterMasking は DefaultOptions の場合のみ非 null のため、DefaultOptions の場合のみ置き換える。
+                if (_defaultSensitiveParameterMasking is not null)
+                    _defaultSensitiveParameterMasking = new(_defaultSensitiveParameterMasking.Keywords, value);
             }
         }
 
@@ -324,12 +326,13 @@ namespace DataAccessTracing
         internal string[] GetNamespacePrefixes(string paramName)
         {
             Debug.Assert(StackTraceExcludedNamespacePrefixesSpecified);
-            if (_isDefault)
-                return _defaultNamespacePrefixes!;
+            // _defaultNamespacePrefixes は DefaultOptions の場合のみ非 null のため、DefaultOptions の場合はコピー済みの配列を使う。
+            if (_defaultNamespacePrefixes is not null)
+                return _defaultNamespacePrefixes;
 
             // DefaultOptions から引き継いだプレフィックスが変更されていなければ、コピー済みの配列をそのまま使う。
-            if (_hasInheritedNamespacePrefixes && ReferenceEquals(StackTraceExcludedNamespacePrefixes, _inheritedNamespacePrefixes))
-                return _inheritedNamespacePrefixArray!;
+            if (_inheritedNamespacePrefixArray is not null && ReferenceEquals(StackTraceExcludedNamespacePrefixes, _inheritedNamespacePrefixes))
+                return _inheritedNamespacePrefixArray;
 
             return CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
         }
@@ -341,7 +344,7 @@ namespace DataAccessTracing
             get
             {
                 Debug.Assert(_isDefault);
-                return _defaultSensitiveParameterMasking!;
+                return _defaultSensitiveParameterMasking ?? throw new InvalidOperationException("SensitiveParameterMasking is available only for DefaultOptions.");
             }
         }
 
