@@ -212,12 +212,31 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void SensitiveParameterNameKeywordsRejectsNull()
+        {
+            var options = new DataAccessTracingOptions();
+            var keywords = options.SensitiveParameterNameKeywords;
+            Assert.Throws<ArgumentNullException>("value", () => options.SensitiveParameterNameKeywords = null!);
+            Assert.Same(keywords, options.SensitiveParameterNameKeywords);
+        }
+
+        [Fact]
+        public void StackTraceExcludedNamespacePrefixesRejectsNull()
+        {
+            var options = new DataAccessTracingOptions();
+            var prefixes = options.StackTraceExcludedNamespacePrefixes;
+            Assert.Throws<ArgumentNullException>("value", () => options.StackTraceExcludedNamespacePrefixes = null!);
+            Assert.Same(prefixes, options.StackTraceExcludedNamespacePrefixes);
+        }
+
+        [Fact]
         public void DefaultOptionsValidateValuesWithoutChangingThem()
         {
             var defaults = DataAccessTrace.DefaultOptions;
             var keywords = defaults.SensitiveParameterNameKeywords;
             Assert.Throws<ArgumentNullException>("value", () => defaults.TraceHandler = null!);
             Assert.Throws<ArgumentOutOfRangeException>("value", () => defaults.ParameterBindingMode = (ParameterBindingMode)999);
+            Assert.Throws<ArgumentNullException>("value", () => defaults.SensitiveParameterNameKeywords = null!);
             Assert.Throws<ArgumentException>("value", () => defaults.SensitiveParameterNameKeywords = new string[] { null! });
             Assert.Throws<ArgumentException>("value", () => defaults.SensitiveParameterNameKeywords = [""]);
             Assert.NotNull(defaults.TraceHandler);
@@ -228,9 +247,9 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void HandlerAndOptionsConstructorIsNotPublic()
         {
-            Assert.Null(typeof(TracingProviderFactory).GetConstructor(new[] { typeof(DbProviderFactory), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions) }));
+            Assert.Null(typeof(TracingProviderFactory).GetConstructor([typeof(DbProviderFactory), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions)]));
 #if NET
-            Assert.Null(typeof(TracingDataSource).GetConstructor(new[] { typeof(DbDataSource), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions) }));
+            Assert.Null(typeof(TracingDataSource).GetConstructor([typeof(DbDataSource), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions)]));
 #endif
         }
 
@@ -273,7 +292,7 @@ namespace DataAccessTracing.Tests
             prefixes.Clear();
             options.IsParameterValidationEnabled = false;
             options.ParameterBindingMode = ParameterBindingMode.Named;
-            options.StackTraceExcludedNamespacePrefixes = null;
+            options.StackTraceExcludedNamespacePrefixes = [];
 
             Assert.True(excluded.IsParameterValidationEnabled);
             Assert.Equal(ParameterBindingMode.Positional, excluded.ContextStore.Current.ParameterBindingMode);
@@ -336,7 +355,7 @@ namespace DataAccessTracing.Tests
             Assert.Throws<ArgumentNullException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance, (DataAccessTracingOptions)null!));
             Assert.Throws<ArgumentNullException>("innerFactory", () => new TracingProviderFactory(null!, new DataAccessTracingOptions()));
             Assert.Throws<ArgumentException>(() => new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = new string[] { null! } }));
-            var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = null });
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { StackTraceExcludedNamespacePrefixes = [] });
             using var connection = TracingOptionsExcluded.Caller.CreateConnection(factory);
             Assert.Equal(nameof(TracingOptionsExcluded.Caller.CreateConnection), ((TracingConnection)connection).Info.CreationMethod?.Name);
         }

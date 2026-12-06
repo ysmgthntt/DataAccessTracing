@@ -86,14 +86,14 @@ namespace DataAccessTracing.Tests
                 Assert.Equal(nameof(StackTraceExcludedNamespacePrefixesTest), callerMethod?.DeclaringType?.Name);
                 Assert.Equal(nameof(StackTraceExcludedNamespacePrefixes), callerMethod?.Name);
 
-                DataAccessTrace.StackTraceExcludedNamespacePrefixes = null;
-                var nullContext = new TracingContextStore(handler).Current;
-                Assert.False(nullContext.UseDefaultStackTracePrefixes);
-                Assert.Null(nullContext.StackTraceExcludedNamespacePrefixes);
-                callerMethod = System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(nullContext);
+                DataAccessTrace.StackTraceExcludedNamespacePrefixes = [];
+                var emptyContext = new TracingContextStore(handler).Current;
+                Assert.False(emptyContext.UseDefaultStackTracePrefixes);
+                Assert.Empty(emptyContext.StackTraceExcludedNamespacePrefixes!);
+                callerMethod = System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(emptyContext);
                 Assert.Equal("DataAccessTraceTestInSystemNamespace", callerMethod?.DeclaringType?.Name);
                 Assert.Equal("GetCallerMethodInSystem", callerMethod?.Name);
-                callerMethod = Microsoft.Tests.DataAccessTraceTestInMicrosoftNamespace.GetCallerMethod(nullContext);
+                callerMethod = Microsoft.Tests.DataAccessTraceTestInMicrosoftNamespace.GetCallerMethod(emptyContext);
                 Assert.Equal("DataAccessTraceTestInMicrosoftNamespace", callerMethod?.DeclaringType?.Name);
                 Assert.Equal("GetCallerMethodInMicrosoft", callerMethod?.Name);
                 // 先に作成したコンテキストは作成時の値のまま。
@@ -120,7 +120,7 @@ namespace DataAccessTracing.Tests
         }
 
         // setter で設定し直すと Specified が true になるため、元が初期値の場合は初期状態に戻す。
-        private static void RestorePrefixes(IEnumerable<string>? originalPrefixes, bool originalSpecified)
+        private static void RestorePrefixes(IEnumerable<string> originalPrefixes, bool originalSpecified)
         {
             if (originalSpecified)
                 DataAccessTrace.StackTraceExcludedNamespacePrefixes = originalPrefixes;
@@ -148,7 +148,7 @@ namespace DataAccessTracing.Tests
             var explicitFactory = new TracingProviderFactory(TestProviderFactory.Instance, explicitOptions);
             Assert.False(explicitFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
             Assert.Equal(nameof(StackTraceExcludedNamespacePrefixes2), System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(explicitFactory.ContextStore.Current)?.Name);
-            var emptyFactory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { TraceHandler = handler, StackTraceExcludedNamespacePrefixes = null });
+            var emptyFactory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { TraceHandler = handler, StackTraceExcludedNamespacePrefixes = [] });
             Assert.False(emptyFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
             Assert.Equal("GetCallerMethodInSystem", System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(emptyFactory.ContextStore.Current)?.Name);
 
@@ -178,8 +178,9 @@ namespace DataAccessTracing.Tests
                 Assert.NotSame(customPrefixes, DataAccessTrace.StackTraceExcludedNamespacePrefixes);
                 customPrefixes.Add("Microsoft.");
                 Assert.Equal(new[] { "System." }, DataAccessTrace.StackTraceExcludedNamespacePrefixes);
-                // null を含む値は設定時に例外となり、値は変わらない。
+                // null や null を含む値は設定時に例外となり、値は変わらない。
                 var currentPrefixes = DataAccessTrace.StackTraceExcludedNamespacePrefixes;
+                Assert.Throws<ArgumentNullException>("value", () => DataAccessTrace.StackTraceExcludedNamespacePrefixes = null!);
                 Assert.Throws<ArgumentException>("value", () => DataAccessTrace.StackTraceExcludedNamespacePrefixes = new string[] { "Tests", null! });
                 Assert.Same(currentPrefixes, DataAccessTrace.StackTraceExcludedNamespacePrefixes);
                 var customOptions = new DataAccessTracingOptions { TraceHandler = handler };
@@ -187,10 +188,10 @@ namespace DataAccessTracing.Tests
                 Assert.False(sameReferenceFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
                 Assert.Equal(nameof(StackTraceExcludedNamespacePrefixes2), System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(sameReferenceFactory.ContextStore.Current)?.Name);
                 Assert.Equal("GetCallerMethodInMicrosoft", Microsoft.Tests.DataAccessTraceTestInMicrosoftNamespace.GetCallerMethod(sameReferenceFactory.ContextStore.Current)?.Name);
-                DataAccessTrace.StackTraceExcludedNamespacePrefixes = null;
-                var nullDefaultFactory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { TraceHandler = handler });
-                Assert.False(nullDefaultFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
-                Assert.Equal("GetCallerMethodInSystem", System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(nullDefaultFactory.ContextStore.Current)?.Name);
+                DataAccessTrace.StackTraceExcludedNamespacePrefixes = [];
+                var emptyDefaultFactory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions { TraceHandler = handler });
+                Assert.False(emptyDefaultFactory.ContextStore.Current.UseDefaultStackTracePrefixes);
+                Assert.Equal("GetCallerMethodInSystem", System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(emptyDefaultFactory.ContextStore.Current)?.Name);
                 var customFactory = new TracingProviderFactory(TestProviderFactory.Instance, customOptions);
                 var customContext = customFactory.ContextStore.Current;
                 Assert.False(customContext.UseDefaultStackTracePrefixes);

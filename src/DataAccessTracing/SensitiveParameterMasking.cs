@@ -1,6 +1,6 @@
 namespace DataAccessTracing
 {
-    internal sealed class SensitiveParameterMasking(string[]? keywords, bool isParameterInfoValueMaskingEnabled)
+    internal sealed class SensitiveParameterMasking(string[] keywords, bool isParameterInfoValueMaskingEnabled)
     {
         internal const string MaskedValue = "'***'";
 
@@ -24,13 +24,13 @@ namespace DataAccessTracing
             "cvv",
         ];
 
-        internal string[]? Keywords => keywords;
+        internal string[] Keywords => keywords;
 
         internal bool IsParameterInfoValueMaskingEnabled => isParameterInfoValueMaskingEnabled;
 
         internal bool IsSensitive(string? parameterName)
         {
-            if (keywords is null || string.IsNullOrEmpty(parameterName))
+            if (string.IsNullOrEmpty(parameterName))
                 return false;
             foreach (var keyword in keywords)
             {
@@ -44,10 +44,8 @@ namespace DataAccessTracing
             return false;
         }
 
-        internal static string[]? CopyKeywords(IEnumerable<string>? keywords, string paramName)
+        internal static string[] CopyKeywords(IEnumerable<string> keywords, string paramName)
         {
-            if (keywords is null)
-                return null;
             var array = keywords.ToArray();
             if (Array.Exists(array, keyword => string.IsNullOrEmpty(keyword)))
                 throw new ArgumentException("Sensitive parameter name keywords must not contain null or empty strings.", paramName);
