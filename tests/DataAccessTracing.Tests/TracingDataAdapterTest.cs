@@ -761,7 +761,7 @@ namespace DataAccessTracing.Tests
                 CommandExecuting = info => callers.Add(info.CallerMethod?.Name),
                 CommandExecuted = _ => { },
             };
-            var context = new TracingContext(handler, false, useDefaultStackTracePrefixes: true);
+            var context = new TracingContext(handler, false);
             using var connection = new TestConnection(true);
             using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
             using var inner = new TestDataAdapter();
