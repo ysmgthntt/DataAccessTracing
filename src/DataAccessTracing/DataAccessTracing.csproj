@@ -52,6 +52,7 @@
   <ItemGroup>
     <InternalsVisibleTo Condition="'$(TargetFramework)' != 'net35'" Include="DataAccessTracing.Tests" />
     <InternalsVisibleTo Condition="'$(TargetFramework)' == 'net35'" Include="DataAccessTracing.Tests.Net35" />
+    <InternalsVisibleTo Condition="'$(TargetFramework)' != 'net35'" Include="DataAccessTracing.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>
