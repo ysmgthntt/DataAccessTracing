@@ -81,8 +81,17 @@ namespace DataAccessTracing
             ArgumentNullException.ThrowIfNull(options);
             _innerDataSource = innerDataSource;
             _traceHandler = options.TraceHandler;
-            _contextStore = new TracingContextStore(_traceHandler, options);
-            _info = new(_contextStore.Current);
+            try
+            {
+                _contextStore = new TracingContextStore(_traceHandler, options);
+                _info = new(_contextStore.Current);
+            }
+            catch
+            {
+                // オプションが不正な場合。呼び出し元はインスタンスを受け取れず Dispose できないため、Dispose 漏れとして通知しない。
+                GC.SuppressFinalize(this);
+                throw;
+            }
         }
 
         internal TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler traceHandler, TracingProviderFactory factory)

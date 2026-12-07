@@ -48,7 +48,21 @@ namespace DataAccessTracing
             _openConnectionCounter = isWrapped ? null : context.OpenConnectionCounter;
 
             if (innerConnection.State == ConnectionState.Open)
-                OpenConnection();
+            {
+                try
+                {
+                    OpenConnection();
+                }
+                catch
+                {
+                    // OnConnectionOpened などで例外が発生した場合。呼び出し元はインスタンスを受け取れず Dispose できないため、
+                    // Dispose 漏れとして通知せず、ファイナライザーの代わりに監視の停止と接続数の戻しを行う。
+                    StopOpenWatch();
+                    UncountOpen();
+                    GC.SuppressFinalize(this);
+                    throw;
+                }
+            }
 
             innerConnection.StateChange += InnerConnection_StateChange;
         }

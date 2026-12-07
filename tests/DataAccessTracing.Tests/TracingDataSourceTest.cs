@@ -146,6 +146,23 @@ namespace DataAccessTracing.Tests
             Assert.Equal(DataAccessTrace.IsParameterValidationEnabledDefault, source.IsParameterValidationEnabled);
         }
 
+        [Fact]
+        public void DisposeLeakIsNotDetectedWhenConstructorFails()
+        {
+            int leakCount = 0;
+            var handler = new TestTraceHandler { DisposeLeakDetected = _ => leakCount++ };
+            using var inner = new TestDataSource();
+            void Test()
+            {
+                var options = new DataAccessTracingOptions { TraceHandler = handler, StackTraceExcludedNamespacePrefixes = [null!] };
+                Assert.Throws<ArgumentException>(() => new TracingDataSource(inner, options));
+            }
+            Test();
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(0, leakCount);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

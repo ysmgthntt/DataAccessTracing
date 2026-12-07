@@ -967,6 +967,30 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DisposeLeakIsNotDetectedWhenConstructorFails()
+        {
+            // 接続数を数えた後の通知で例外を発生させる。
+            var traceHandler = CreateOpenCountTraceHandler((_, _) => throw new InvalidOperationException());
+            var context = new TracingContext(traceHandler, false, openConnectionCounter: new OpenConnectionCounter(1));
+
+            int leakCount = 0;
+            traceHandler.DisposeLeakDetected = (_) => leakCount++;
+            using var innerConnection = new TestConnection() { ConnectionString = "test" };
+            innerConnection.Open();
+            void Test()
+            {
+#pragma warning disable CA2000
+                Assert.Throws<InvalidOperationException>(() => new TracingConnection(innerConnection, context, null));
+#pragma warning restore CA2000
+            }
+            Test();
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(0, leakCount);
+            Assert.Equal(0, GetOpenConnectionCount(context));
+        }
+
+        [Fact]
         public void OpenConnectionCountIsNotCountedWhenWrapped()
         {
             var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());

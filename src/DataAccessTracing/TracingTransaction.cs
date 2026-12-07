@@ -21,19 +21,29 @@ namespace DataAccessTracing
             _traceHandler = context.TraceHandler;
             _connection = connection;
 
+            try
+            {
 #if !NETFRAMEWORK
-            var isolationLevel = _innerTransaction.IsolationLevel;
+                var isolationLevel = _innerTransaction.IsolationLevel;
 #else
-            // OracleTransaction の IsolationLevel を取得すると NullReferenceException が発生する。
-            var isolationLevel
-                = _innerTransaction.GetType().FullName == "System.Data.OracleClient.OracleTransaction" ? IsolationLevel.ReadCommitted
-                : _innerTransaction.IsolationLevel;
+                // OracleTransaction の IsolationLevel を取得すると NullReferenceException が発生する。
+                var isolationLevel
+                    = _innerTransaction.GetType().FullName == "System.Data.OracleClient.OracleTransaction" ? IsolationLevel.ReadCommitted
+                    : _innerTransaction.IsolationLevel;
 #endif
 
-            _info = new TransactionInfo(context, connection?.Info ?? new ConnectionInfo(context, stopwatch), isolationLevel, stopwatch);
+                _info = new TransactionInfo(context, connection?.Info ?? new ConnectionInfo(context, stopwatch), isolationLevel, stopwatch);
 
-            if (beginTrans)
-                _traceHandler.OnBeginTransaction(_info);
+                if (beginTrans)
+                    _traceHandler.OnBeginTransaction(_info);
+            }
+            catch
+            {
+                // IsolationLevel の取得や OnBeginTransaction で例外が発生した場合。
+                // 呼び出し元はインスタンスを受け取れず Dispose できないため、Dispose 漏れとして通知しない。
+                GC.SuppressFinalize(this);
+                throw;
+            }
             _info.Begin();
 
             // Wrap で作成した場合は Commit / Rollback を捕捉できないため監視しない。
