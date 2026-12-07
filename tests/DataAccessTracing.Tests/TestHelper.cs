@@ -33,6 +33,6 @@ namespace DataAccessTracing.Tests
 
         // DefaultOptions が保持するプレフィックスの配列 (初期値、または StackTraceExcludedNamespacePrefixes の設定時にコピーした配列)。
         public static string[]? GetDefaultOptionsNamespacePrefixes()
-            => DataAccessTrace.DefaultOptions.GetPrivateFieldValue<string[]>("_defaultNamespacePrefixes");
+            => DataAccessTrace.DefaultOptions.GetPrivateFieldValue<string[]>("_namespacePrefixArray");
     }
 }

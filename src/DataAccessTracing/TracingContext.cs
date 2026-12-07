@@ -59,7 +59,7 @@ namespace DataAccessTracing
         internal TracingContextStore(DataAccessTraceHandler traceHandler, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(options);
-            // DefaultOptions の場合、プレフィックスとマスキングは設定時にコピー済みで変更されないため、参照がそのまま返る。
+            // プレフィックスとキーワードが DefaultOptions で設定した値から変更されていなければ、コピー済みの値の参照がそのまま返る。
             var prefixes = options.GetNamespacePrefixes(nameof(options));
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, prefixes, masking,
