@@ -401,6 +401,32 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, leakCount);
         }
 
+        [Fact]
+        public void DisposeLeakIsNotDetectedWhenConstructorFails()
+        {
+            int leakCount = 0;
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                ConnectionClosed = (_) => { },
+                BeginTransaction = (_) => throw new InvalidOperationException(),
+                DisposeLeakDetected = (_) => leakCount++,
+            };
+            void Test()
+            {
+                using var innerConnection = new TestConnection();
+                using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
+                tracingConnection.ConnectionString = "test";
+                tracingConnection.Open();
+                Assert.Throws<InvalidOperationException>(() => tracingConnection.BeginTransaction());
+                tracingConnection.Close();
+            }
+            Test();
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(0, leakCount);
+        }
+
         //
 
         private static TestTraceHandler CreateLongRunningTraceHandler(Action<TransactionInfo> detected)
