@@ -5,14 +5,13 @@ using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing.Benchmarks
 {
-    // 既定のプレフィックスの固定の判定と、同じ内容のプレフィックスを配列で指定した場合の判定のコストを比較する。
+    // 呼び出し元のメソッドを取得するコストを計測する (除外プレフィックスは既定値)。
     // StackTraceOnly はスタックトレースの取得だけのコストで、GetCallerMethod との差がフレームを走査するコストになる。
     [MemoryDiagnoser]
     public class GetCallerMethodBenchmarks
     {
         private readonly TracingContext _captureDisabled = new(new DefaultDataAccessTraceHandler(), false, isCallerMethodCaptureEnabled: false);
-        private readonly TracingContext _defaultPrefixes = new(new DefaultDataAccessTraceHandler(), false);
-        private readonly TracingContext _arrayPrefixes = new(new DefaultDataAccessTraceHandler(), false, stackTraceExcludedNamespacePrefixes: ["System.", "Microsoft."]);
+        private readonly TracingContext _captureEnabled = new(new DefaultDataAccessTraceHandler(), false);
 
         // ライブラリと利用者のコードの間にある、除外対象 (System.*) のフレーム数。
         [Params(0, 10)]
@@ -25,9 +24,6 @@ namespace DataAccessTracing.Benchmarks
         public StackTrace StackTraceOnly() => System.Benchmarks.FrameNester.CaptureStackTrace(ExcludedFrameCount);
 
         [Benchmark]
-        public MethodBase? DefaultPrefixes() => System.Benchmarks.FrameNester.Call(ExcludedFrameCount, _defaultPrefixes);
-
-        [Benchmark]
-        public MethodBase? ArrayPrefixes() => System.Benchmarks.FrameNester.Call(ExcludedFrameCount, _arrayPrefixes);
+        public MethodBase? GetCallerMethod() => System.Benchmarks.FrameNester.Call(ExcludedFrameCount, _captureEnabled);
     }
 }
