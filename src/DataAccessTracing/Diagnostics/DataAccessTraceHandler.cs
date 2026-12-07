@@ -68,7 +68,7 @@ namespace DataAccessTracing.Diagnostics
         /// <remarks>
         /// For reader executions, this is called when the reader is returned, before it is read or closed.
         /// </remarks>
-        protected internal virtual void OnCommandExecuted(CommandExecutionInfo info)
+        protected virtual void OnCommandExecuted(CommandExecutionInfo info)
         {
         }
 
@@ -117,7 +117,7 @@ namespace DataAccessTracing.Diagnostics
         /// Override this method to handle the batch as a whole instead.
         /// For reader executions, this is called when the reader is returned, before it is read or closed.
         /// </remarks>
-        protected internal virtual void OnBatchExecuted(BatchExecutionInfo info)
+        protected virtual void OnBatchExecuted(BatchExecutionInfo info)
         {
             foreach (var executionInfo in info.CommandExecutions)
                 OnCommandExecuted(executionInfo);
@@ -143,53 +143,7 @@ namespace DataAccessTracing.Diagnostics
                 OnCommandException(executionInfo);
             }
         }
-
-        internal void NotifyBatchExecuted(BatchExecutionInfo info)
-        {
-            info.End();
-            OnBatchExecuted(info);
-        }
-
-        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
-        internal void NotifyBatchException(BatchExecutionInfo info, Exception exception)
-        {
-            info.Fail(exception);
-            try
-            {
-                OnBatchException(info);
-            }
-            catch { }
-        }
 #endif
-
-        internal void NotifyCommandExecuted(CommandExecutionInfo info)
-        {
-            info.End();
-            OnCommandExecuted(info);
-        }
-
-        // ファイナライザーから呼ばれる。ファイナライザーで例外が発生するとプロセスが終了するため、発生した例外は無視する。
-        // コンストラクタの途中で例外が発生した場合もファイナライザーは呼ばれ、そのときは traceHandler が未設定 (null) のことがあるため、
-        // インスタンスメソッドにせず、null の traceHandler も try の中で扱う。
-        internal static void NotifyDisposeLeak(DataAccessTraceHandler? traceHandler, DbObjectInfo info)
-        {
-            try
-            {
-                traceHandler?.OnDisposeLeakDetected(info);
-            }
-            catch { }
-        }
-
-        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
-        internal void NotifyCommandException(CommandExecutionInfo info, Exception exception)
-        {
-            info.Fail(exception);
-            try
-            {
-                OnCommandException(info);
-            }
-            catch { }
-        }
 
         //
 
@@ -205,7 +159,7 @@ namespace DataAccessTracing.Diagnostics
         /// Called when a database object that was not properly disposed is detected by its finalizer.
         /// </summary>
         /// <param name="info">Information about the database object.</param>
-        protected internal virtual void OnDisposeLeakDetected(DbObjectInfo info)
+        protected virtual void OnDisposeLeakDetected(DbObjectInfo info)
         {
         }
 
@@ -287,5 +241,55 @@ namespace DataAccessTracing.Diagnostics
                 { DeclaringType: null or { FullName: null or "" } } => method.Name,
                 _ => $"{method.DeclaringType.FullName}.{method.Name}"
             };
+
+        // ---- ライブラリ内部から呼び出す ----
+
+        internal void NotifyCommandExecuted(CommandExecutionInfo info)
+        {
+            info.End();
+            OnCommandExecuted(info);
+        }
+
+        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
+        internal void NotifyCommandException(CommandExecutionInfo info, Exception exception)
+        {
+            info.Fail(exception);
+            try
+            {
+                OnCommandException(info);
+            }
+            catch { }
+        }
+
+#if NET
+        internal void NotifyBatchExecuted(BatchExecutionInfo info)
+        {
+            info.End();
+            OnBatchExecuted(info);
+        }
+
+        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
+        internal void NotifyBatchException(BatchExecutionInfo info, Exception exception)
+        {
+            info.Fail(exception);
+            try
+            {
+                OnBatchException(info);
+            }
+            catch { }
+        }
+#endif
+
+        // ファイナライザーから呼ばれる。ファイナライザーで例外が発生するとプロセスが終了するため、発生した例外は無視する。
+        // コンストラクタの途中で例外が発生した場合もファイナライザーは呼ばれ、そのときは traceHandler が未設定 (null) のことがあるため、
+        // インスタンスメソッドにせず、null の traceHandler も try の中で扱う。
+        internal static void NotifyDisposeLeak(DataAccessTraceHandler? traceHandler, DbObjectInfo info)
+        {
+            try
+            {
+                traceHandler?.OnDisposeLeakDetected(info);
+            }
+            catch { }
+        }
     }
 }

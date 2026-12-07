@@ -23,7 +23,7 @@ namespace DataAccessTracing.Tests.Mocks
         protected internal override void OnCommandExecuting(CommandExecutionInfo info) => CommandExecuting!(info);
 
         public Action<CommandExecutionInfo>? CommandExecuted;
-        protected internal override void OnCommandExecuted(CommandExecutionInfo info) => CommandExecuted!(info);
+        protected override void OnCommandExecuted(CommandExecutionInfo info) => CommandExecuted!(info);
 
         public Action<CommandExecutionInfo> CommandException = (_) => { };
         protected override void OnCommandException(CommandExecutionInfo info) => CommandException!(info);
@@ -37,7 +37,7 @@ namespace DataAccessTracing.Tests.Mocks
         protected internal override void OnUnusedObjectDetected(DbObjectInfo info) => UnusedObjectDetected(info);
 
         public Action<DbObjectInfo>? DisposeLeakDetected;
-        protected internal override void OnDisposeLeakDetected(DbObjectInfo info) => DisposeLeakDetected!(info);
+        protected override void OnDisposeLeakDetected(DbObjectInfo info) => DisposeLeakDetected!(info);
 
         public Action<ConnectionInfo>? LongOpenConnectionDetected;
         protected internal override void OnLongOpenConnectionDetected(ConnectionInfo info) => LongOpenConnectionDetected!(info);
