@@ -200,11 +200,7 @@ namespace DataAccessTracing
 
         //
 
-        private TDelegate CreateInnerBuilderMethodDelegate<TDelegate>([CallerMemberName] string methodName = "")
-            where TDelegate : Delegate
-            => CreateInnerBuilderMethodDelegate<TDelegate>(null, methodName);
-
-        private TDelegate CreateInnerBuilderMethodDelegate<TDelegate>(Type[]? types, [CallerMemberName] string methodName = "")
+        private TDelegate CreateInnerBuilderMethodDelegate<TDelegate>(Type[]? types = null, [CallerMemberName] string methodName = "")
             where TDelegate : Delegate
         {
             MethodInfo mi = types is null
