@@ -124,15 +124,17 @@ namespace DataAccessTracing.Diagnostics
                 CommandExecutions[i].RecordsAffected = commands[i].RecordsAffected;
         }
 
+        private void Dispose()
+        {
+            Exception = null;
+            _sw.Stop();
+            foreach (var executionInfo in CommandExecutions)
+                executionInfo.Dispose();
+        }
+
         internal struct Disposer(BatchExecutionInfo info) : IDisposable
         {
-            public readonly void Dispose()
-            {
-                info.Exception = null;
-                info._sw.Stop();
-                foreach (var executionInfo in info.CommandExecutions)
-                    executionInfo.Dispose();
-            }
+            public readonly void Dispose() => info.Dispose();
         }
 
         internal Disposer GetDisposer() => new(this);
