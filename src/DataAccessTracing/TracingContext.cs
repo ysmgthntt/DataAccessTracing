@@ -4,6 +4,8 @@ using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing
 {
+    // 引数の既定値 (null の場合の DefaultOptions の値などへの置き換えを含む) は、テストで省略して作成するためのもの。
+    // ライブラリでは TracingContextStore がオプションからすべての値を指定して作成する。
     internal sealed class TracingContext(DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
         string[]? stackTraceExcludedNamespacePrefixes = null,
         SensitiveParameterMasking? sensitiveParameterMasking = null, bool isCallerMethodCaptureEnabled = true,
@@ -14,8 +16,7 @@ namespace DataAccessTracing
         internal DataAccessTraceHandler TraceHandler { get; } = traceHandler;
         internal bool IsParameterValidationEnabled { get; private set; } = isParameterValidationEnabled;
         internal ParameterBindingMode ParameterBindingMode { get; } = parameterBindingMode;
-        // null の場合は配列を使わず、既定のプレフィックス ("System.", "Microsoft.") の固定の判定を使う。
-        internal string[]? StackTraceExcludedNamespacePrefixes { get; } = stackTraceExcludedNamespacePrefixes;
+        internal string[] StackTraceExcludedNamespacePrefixes { get; } = stackTraceExcludedNamespacePrefixes ?? DataAccessTracingOptions.DefaultNamespacePrefixes;
         internal bool IsCallerMethodCaptureEnabled { get; } = isCallerMethodCaptureEnabled;
         internal TimeSpan LongOpenConnectionThreshold { get; } = longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
@@ -54,7 +55,7 @@ namespace DataAccessTracing
         {
             ArgumentNullException.ThrowIfNull(options);
             // DefaultOptions の場合、プレフィックスとマスキングは設定時にコピー済みで変更されないため、参照がそのまま返る。
-            var prefixes = options.StackTraceExcludedNamespacePrefixesSpecified ? options.GetNamespacePrefixes(nameof(options)) : null;
+            var prefixes = options.GetNamespacePrefixes(nameof(options));
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, prefixes, masking,
                 options.IsCallerMethodCaptureEnabled, options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold,
