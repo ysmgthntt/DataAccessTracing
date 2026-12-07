@@ -16,6 +16,8 @@ namespace DataAccessTracing.Tests.Mocks
         public CancellationToken CancellationToken { get; private set; }
         public string? CommandText { get; private set; }
         public Exception? Error { get; set; }
+        public TestConnection? LastConnection { get; private set; }
+        public Exception? ConnectionDisposeException { get; set; }
 
         private void ThrowIfRequested()
         {
@@ -27,14 +29,14 @@ namespace DataAccessTracing.Tests.Mocks
         {
             CreateConnectionCount++;
             ThrowIfRequested();
-            return new TestConnection();
+            return LastConnection = new TestConnection();
         }
 
         protected override DbConnection OpenDbConnection()
         {
             OpenConnectionCount++;
             ThrowIfRequested();
-            return new TestConnection(true);
+            return LastConnection = new TestConnection(true) { DisposeException = ConnectionDisposeException };
         }
 
         protected override ValueTask<DbConnection> OpenDbConnectionAsync(CancellationToken cancellationToken = default)
@@ -44,7 +46,7 @@ namespace DataAccessTracing.Tests.Mocks
             cancellationToken.ThrowIfCancellationRequested();
             ThrowIfRequested();
 #pragma warning disable CA2000
-            return ValueTask.FromResult<DbConnection>(new TestConnection(true));
+            return ValueTask.FromResult<DbConnection>(LastConnection = new TestConnection(true) { DisposeException = ConnectionDisposeException });
 #pragma warning restore CA2000
         }
 

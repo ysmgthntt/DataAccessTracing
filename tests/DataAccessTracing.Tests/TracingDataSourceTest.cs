@@ -420,6 +420,38 @@ namespace DataAccessTracing.Tests
             Assert.Equal(cancellation.Token, inner.CancellationToken);
         }
 
+        [Fact]
+        public async Task InnerConnectionIsDisposedWhenWrappingFails()
+        {
+            var handler = new TestTraceHandler { ConnectionOpened = _ => throw new InvalidOperationException() };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
+            using var inner = new TestDataSource();
+            using var source = new TracingDataSource(inner, handler, factory);
+
+            Assert.Throws<InvalidOperationException>(() => source.OpenConnection());
+            Assert.True(inner.LastConnection!.IsDisposed);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.OpenConnectionAsync(TestContext.Current.CancellationToken));
+            Assert.True(inner.LastConnection!.IsDisposed);
+        }
+
+        [Fact]
+        public async Task HandlerExceptionIsKeptWhenInnerConnectionDisposeThrows()
+        {
+            var handlerError = new InvalidOperationException("handler failure");
+            var handler = new TestTraceHandler { ConnectionOpened = _ => throw handlerError };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
+            using var inner = new TestDataSource { ConnectionDisposeException = new NotSupportedException("dispose failure") };
+            using var source = new TracingDataSource(inner, handler, factory);
+
+            // 破棄時の例外は無視され、きっかけとなったハンドラーの例外が throw される。
+            Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => source.OpenConnection()));
+            Assert.True(inner.LastConnection!.IsDisposed);
+
+            Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.OpenConnectionAsync(TestContext.Current.CancellationToken)));
+            Assert.True(inner.LastConnection!.IsDisposed);
+        }
+
         [Theory]
         [InlineData(false, false)]
         [InlineData(false, true)]

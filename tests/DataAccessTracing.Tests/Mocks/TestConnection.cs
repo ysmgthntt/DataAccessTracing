@@ -56,8 +56,12 @@ namespace DataAccessTracing.Tests.Mocks
             if (_state != ConnectionState.Open)
                 throw new InvalidOperationException();
 
-            return new TestTransaction(this, isolationLevel);
+            return LastTransaction = new TestTransaction(this, isolationLevel) { DisposeException = TransactionDisposeException };
         }
+
+        public TestTransaction? LastTransaction { get; private set; }
+
+        public Exception? TransactionDisposeException { get; set; }
 
         public DataTable? ExecuteReaderDataTable;
 
@@ -112,6 +116,8 @@ namespace DataAccessTracing.Tests.Mocks
 
         public bool IsDisposed { get; private set; }
 
+        public Exception? DisposeException { get; set; }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -121,6 +127,9 @@ namespace DataAccessTracing.Tests.Mocks
             }
 
             base.Dispose(disposing);
+
+            if (disposing && DisposeException is not null)
+                throw DisposeException;
         }
     }
 }

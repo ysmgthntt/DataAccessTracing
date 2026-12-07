@@ -427,6 +427,67 @@ namespace DataAccessTracing.Tests
             Assert.Equal(0, leakCount);
         }
 
+        [Fact]
+        public void InnerTransactionIsDisposedWhenWrappingFails()
+        {
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                ConnectionClosed = (_) => { },
+                BeginTransaction = (_) => throw new InvalidOperationException(),
+            };
+            using var innerConnection = new TestConnection() { ConnectionString = "test" };
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
+            tracingConnection.Open();
+            Assert.Throws<InvalidOperationException>(() => tracingConnection.BeginTransaction());
+            Assert.True(innerConnection.LastTransaction!.IsDisposed);
+        }
+
+#if NET
+        [Fact]
+        public async Task InnerTransactionIsDisposedWhenWrappingFailsAsync()
+        {
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                ConnectionClosed = (_) => { },
+                BeginTransaction = (_) => throw new InvalidOperationException(),
+            };
+            using var innerConnection = new TestConnection() { ConnectionString = "test" };
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
+            tracingConnection.Open();
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken));
+            Assert.True(innerConnection.LastTransaction!.IsDisposed);
+        }
+#endif
+
+        [Fact]
+#if NET
+        public async Task HandlerExceptionIsKeptWhenInnerTransactionDisposeThrows()
+#else
+        public void HandlerExceptionIsKeptWhenInnerTransactionDisposeThrows()
+#endif
+        {
+            var handlerError = new InvalidOperationException("handler failure");
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                ConnectionClosed = (_) => { },
+                BeginTransaction = (_) => throw handlerError,
+            };
+            using var innerConnection = new TestConnection() { ConnectionString = "test", TransactionDisposeException = new NotSupportedException("dispose failure") };
+            using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
+            tracingConnection.Open();
+
+            // 破棄時の例外は無視され、きっかけとなったハンドラーの例外が throw される。
+            Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => tracingConnection.BeginTransaction()));
+            Assert.True(innerConnection.LastTransaction!.IsDisposed);
+#if NET
+            Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(async () => await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken)));
+            Assert.True(innerConnection.LastTransaction!.IsDisposed);
+#endif
+        }
+
         //
 
         private static TestTraceHandler CreateLongRunningTraceHandler(Action<TransactionInfo> detected)
