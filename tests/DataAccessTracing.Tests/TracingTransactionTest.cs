@@ -22,7 +22,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var tracingConnection = new TracingConnection(connection, traceHandler);
             using var oracleTrans = new System.Data.OracleClient.OracleTransaction(connection, IsolationLevel.Unspecified);
-            using var tracingTrans = new TracingTransaction(oracleTrans, new TracingContext(traceHandler, false), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTrans = new TracingTransaction(oracleTrans, new TracingContext(traceHandler), tracingConnection, SystemStopwatch.Factory());
             Assert.Equal(IsolationLevel.ReadCommitted, tracingTrans.Info.IsolationLevel);
         }
 #else
@@ -37,7 +37,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var otherConnection = new TestConnection();
             using var existing = new TracingConnection(connection, handler);
-            var context = new TracingContext(handler, false);
+            var context = new TracingContext(handler);
             using var matchingTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var matching = TracingTransaction.Wrap(matchingTransaction, context, existing, SystemStopwatch.Factory);
             Assert.Same(existing, matching.Connection);
@@ -444,7 +444,7 @@ namespace DataAccessTracing.Tests
         private static TracingConnection CreateOpenedConnection(TestConnection innerConnection, DataAccessTraceHandler traceHandler,
             TimeSpan threshold, ITimerScheduler scheduler)
         {
-            var context = new TracingContext(traceHandler, false, longRunningTransactionThreshold: threshold);
+            var context = new TracingContext(traceHandler, longRunningTransactionThreshold: threshold);
             var connection = new TracingConnection(innerConnection, context, null, SystemStopwatch.Factory, scheduler);
             connection.ConnectionString = "test";
             connection.Open();
@@ -538,7 +538,7 @@ namespace DataAccessTracing.Tests
         public void LongRunningTransactionNotMonitoredWhenWrapped()
         {
             var traceHandler = CreateLongRunningTraceHandler((_) => Assert.Fail());
-            var context = new TracingContext(traceHandler, false, longRunningTransactionThreshold: TimeSpan.FromSeconds(30));
+            var context = new TracingContext(traceHandler, longRunningTransactionThreshold: TimeSpan.FromSeconds(30));
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, context, null);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
@@ -593,7 +593,7 @@ namespace DataAccessTracing.Tests
                 detectedEvent.Set();
             });
 
-            var context = new TracingContext(traceHandler, false, longRunningTransactionThreshold: TimeSpan.FromMilliseconds(50));
+            var context = new TracingContext(traceHandler, longRunningTransactionThreshold: TimeSpan.FromMilliseconds(50));
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, context, null);
             connection.ConnectionString = "test";

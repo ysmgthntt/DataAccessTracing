@@ -197,7 +197,7 @@ namespace DataAccessTracing.Tests
             var values = new List<int>();
             var closed = new List<DataReaderInfo>();
             var handler = new TestTraceHandler { DataReaderClosed = info => closed.Add(info) };
-            var context = new TracingContext(handler, false);
+            var context = new TracingContext(handler);
             var executionId = Guid.NewGuid();
 
             using (var reader = new TracingDataReader(table.CreateDataReader(), context, executionId, null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
@@ -231,7 +231,7 @@ namespace DataAccessTracing.Tests
                     return nestedReader;
                 },
             };
-            var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } }, false);
+            var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } });
 
             using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
             {
@@ -249,7 +249,7 @@ namespace DataAccessTracing.Tests
             using var table = new DataTable();
             table.Columns.Add("value", typeof(int));
             table.Rows.Add(10);
-            var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } }, false);
+            var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } });
             using var innerReader = new TestDataReader(table.CreateDataReader(), null, CommandBehavior.Default);
 
             using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
@@ -275,7 +275,7 @@ namespace DataAccessTracing.Tests
                     DataReaderClosed = _ => { },
                     UnusedObjectDetected = info => unused.Add(info),
                 };
-                var context = new TracingContext(handler, false);
+                var context = new TracingContext(handler);
                 int rowsRead = 0;
 
                 using (var reader = new TracingDataReader(table.CreateDataReader(), context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
@@ -315,7 +315,7 @@ namespace DataAccessTracing.Tests
                         DataReaderClosed = info => closed.Add(info),
                         UnusedObjectDetected = info => unused.Add(info),
                     };
-                    var context = new TracingContext(handler, false);
+                    var context = new TracingContext(handler);
                     using var innerReader = new TestDataReader(table.CreateDataReader(), connection, behavior);
                     bool closesOnCompletion = (behavior & CommandBehavior.CloseConnection) != 0 && !earlyExit;
                     int rowsRead = 0;

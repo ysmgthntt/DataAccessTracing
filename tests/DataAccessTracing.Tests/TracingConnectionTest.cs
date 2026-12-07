@@ -20,7 +20,7 @@ namespace DataAccessTracing.Tests
         {
             // for CallerMethod
             Func<DbConnection, DataAccessTraceHandler, TracingProviderFactory?, TracingConnection> CreateTracingConnection = (innerConnection, traceHandler, factory)
-               => new(innerConnection, new TracingContext(traceHandler, false), factory);
+               => new(innerConnection, new TracingContext(traceHandler), factory);
 
             int openCount = 0;
             var traceHandler = new TestTraceHandler
@@ -466,7 +466,7 @@ namespace DataAccessTracing.Tests
         private static TracingConnection CreateLongOpenMonitoredConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler,
             TimeSpan threshold, TestTimerScheduler scheduler, TestStopwatch? stopwatch = null)
         {
-            var context = new TracingContext(traceHandler, false, longOpenConnectionThreshold: threshold);
+            var context = new TracingContext(traceHandler, longOpenConnectionThreshold: threshold);
             var sw = stopwatch ?? new TestStopwatch();
             return new TracingConnection(innerConnection, context, null, () => sw, scheduler);
         }
@@ -666,7 +666,7 @@ namespace DataAccessTracing.Tests
                 },
             };
 
-            var context = new TracingContext(traceHandler, false, longOpenConnectionThreshold: TimeSpan.FromMilliseconds(50));
+            var context = new TracingContext(traceHandler, longOpenConnectionThreshold: TimeSpan.FromMilliseconds(50));
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, context, null);
             connection.ConnectionString = "test";
@@ -764,7 +764,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
             };
 
-            var context = new TracingContext(traceHandler, false, isCallerMethodCaptureEnabled: false);
+            var context = new TracingContext(traceHandler, isCallerMethodCaptureEnabled: false);
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, context, null);
             connection.ConnectionString = "test";
@@ -851,7 +851,7 @@ namespace DataAccessTracing.Tests
                 detectedCounts.Add(count);
             });
             traceHandler.ConnectionOpened = (_) => events.Add("Opened");
-            var context = new TracingContext(traceHandler, false, openConnectionCounter: new OpenConnectionCounter(3));
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(3));
 
             using var inner1 = new TestConnection();
             using var inner2 = new TestConnection();
@@ -876,7 +876,7 @@ namespace DataAccessTracing.Tests
         {
             var detected = new List<int>();
             var traceHandler = CreateOpenCountTraceHandler((_, count) => detected.Add(count));
-            var context = new TracingContext(traceHandler, false, openConnectionCounter: new OpenConnectionCounter(4));
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(4));
 
             var innerConnections = new TestConnection[5];
             var connections = new TracingConnection[5];
@@ -920,7 +920,7 @@ namespace DataAccessTracing.Tests
         public void OpenConnectionCountIsDecrementedWhenClosedOrDisposed()
         {
             var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());
-            var context = new TracingContext(traceHandler, false, openConnectionCounter: new OpenConnectionCounter(2));
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(2));
 
             using var inner1 = new TestConnection();
             using var inner2 = new TestConnection();
@@ -945,7 +945,7 @@ namespace DataAccessTracing.Tests
         public void OpenConnectionCountIsDecrementedWhenFinalized()
         {
             var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());
-            var context = new TracingContext(traceHandler, false, openConnectionCounter: new OpenConnectionCounter(2));
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(2));
 
             int leakCount = 0;
             traceHandler.DisposeLeakDetected = (_) => leakCount++;
@@ -971,7 +971,7 @@ namespace DataAccessTracing.Tests
         {
             // 接続数を数えた後の通知で例外を発生させる。
             var traceHandler = CreateOpenCountTraceHandler((_, _) => throw new InvalidOperationException());
-            var context = new TracingContext(traceHandler, false, openConnectionCounter: new OpenConnectionCounter(1));
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(1));
 
             int leakCount = 0;
             traceHandler.DisposeLeakDetected = (_) => leakCount++;
@@ -994,7 +994,7 @@ namespace DataAccessTracing.Tests
         public void OpenConnectionCountIsNotCountedWhenWrapped()
         {
             var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());
-            var context = new TracingContext(traceHandler, false, openConnectionCounter: new OpenConnectionCounter(1));
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(1));
 
             using var innerConnection = new TestConnection() { ConnectionString = "test" };
             innerConnection.Open();
@@ -1008,7 +1008,7 @@ namespace DataAccessTracing.Tests
         public void OpenConnectionCountIsNotMonitoredWithoutThreshold()
         {
             var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());
-            var context = new TracingContext(traceHandler, false);
+            var context = new TracingContext(traceHandler);
 
             using var innerConnection = new TestConnection();
             using var connection = CreateOpenCountedConnection(innerConnection, context);

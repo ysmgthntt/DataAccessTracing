@@ -340,7 +340,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ContextWithoutOptionsUsesGlobalDefaults()
         {
-            var context = new TracingContext(new EmptyTraceHandler(), false);
+            var context = new TracingContext(new EmptyTraceHandler());
             Assert.Same(DataAccessTrace.DefaultOptions.SensitiveParameterMasking, context.SensitiveParameterMasking);
 
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, new EmptyTraceHandler());
