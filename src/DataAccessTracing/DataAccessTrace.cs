@@ -224,7 +224,7 @@ namespace DataAccessTracing
             if (!context.IsCallerMethodCaptureEnabled)
                 return null;
 
-            var excludedPrefixes = context.UseDefaultStackTracePrefixes ? null : context.StackTraceExcludedNamespacePrefixes;
+            var excludedPrefixes = context.StackTraceExcludedNamespacePrefixes;
 
             var thisAssembly = typeof(DataAccessTrace).Assembly;
             var trace = new StackTrace();
