@@ -96,12 +96,10 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                info.Exception = ex;
-                _traceHandler.NotifyBatchException(info);
+                _traceHandler.NotifyBatchException(info, ex);
                 throw;
             }
-            info.End();
-            _traceHandler.OnBatchExecuted(info);
+            _traceHandler.NotifyBatchExecuted(info);
             return recordsAffected;
         }
 
@@ -115,12 +113,10 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                info.Exception = ex;
-                _traceHandler.NotifyBatchException(info);
+                _traceHandler.NotifyBatchException(info, ex);
                 throw;
             }
-            info.End();
-            _traceHandler.OnBatchExecuted(info);
+            _traceHandler.NotifyBatchExecuted(info);
             return result;
         }
 
@@ -135,11 +131,9 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                info.Exception = ex;
-                _traceHandler.NotifyBatchException(info);
+                _traceHandler.NotifyBatchException(info, ex);
                 throw;
             }
-            info.End();
             NotifyReaderExecuted(info, innerReader, behavior, connection);
             return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
         }
@@ -156,12 +150,10 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                info.Exception = ex;
-                _traceHandler.NotifyBatchException(info);
+                _traceHandler.NotifyBatchException(info, ex);
                 throw;
             }
-            info.End();
-            _traceHandler.OnBatchExecuted(info);
+            _traceHandler.NotifyBatchExecuted(info);
             return recordsAffected;
         }
 
@@ -175,12 +167,10 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                info.Exception = ex;
-                _traceHandler.NotifyBatchException(info);
+                _traceHandler.NotifyBatchException(info, ex);
                 throw;
             }
-            info.End();
-            _traceHandler.OnBatchExecuted(info);
+            _traceHandler.NotifyBatchExecuted(info);
             return result;
         }
 
@@ -195,11 +185,9 @@ namespace DataAccessTracing
             }
             catch (Exception ex)
             {
-                info.Exception = ex;
-                _traceHandler.NotifyBatchException(info);
+                _traceHandler.NotifyBatchException(info, ex);
                 throw;
             }
-            info.End();
             NotifyReaderExecuted(info, innerReader, behavior, connection);
             return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
         }
@@ -285,7 +273,7 @@ namespace DataAccessTracing
         {
             try
             {
-                _traceHandler.OnBatchExecuted(info);
+                _traceHandler.NotifyBatchExecuted(info);
             }
             catch
             {

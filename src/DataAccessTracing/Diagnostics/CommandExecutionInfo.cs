@@ -104,15 +104,7 @@ namespace DataAccessTracing.Diagnostics
         /// This property is populated only when <see cref="DataAccessTraceHandler.OnCommandException"/>
         /// is invoked. It is <see langword="null" /> in other cases.
         /// </remarks>
-        public Exception? Exception
-        {
-            get;
-            internal set
-            {
-                field = value;
-                _sw.Stop();
-            }
-        }
+        public Exception? Exception { get; internal set; }
 
         private IDataParameterCollection? _parameterCollection;
 
@@ -217,6 +209,12 @@ namespace DataAccessTracing.Diagnostics
         }
 
         internal void End() => _sw.Stop();
+
+        internal void Fail(Exception exception)
+        {
+            Exception = exception;
+            _sw.Stop();
+        }
 
         private List<ParameterInfo>? _missingParametersInCommandText;
 
