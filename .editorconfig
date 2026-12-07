@@ -202,7 +202,7 @@ indent_size = 2
 [*.cs]
 
 # IDE1006: 命名スタイル
-dotnet_diagnostic.IDE1006.severity = suggestion
+dotnet_diagnostic.IDE1006.severity = warning
 
 # IDE0065: using ディレクティブが正しく配置されていません
 dotnet_diagnostic.IDE0065.severity = error
