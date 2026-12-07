@@ -19,21 +19,15 @@ namespace DataAccessTracing
 
         private readonly bool _isDefault;
 
-        // ---- DefaultOptions のみで使用する ----
-        // 設定時に値を検証・コピーして保持し、以降は変更しない (変更時はオブジェクトや配列ごと置き換える)。
-        // そのため TracingContext には参照を渡すだけで、作成時点の値を保持できる。
-
-        private SensitiveParameterMasking? _defaultSensitiveParameterMasking;
-        private string[]? _defaultNamespacePrefixes;
-
-        // ---- DefaultOptions 以外で使用する ----
-        // DefaultOptions からコピーした時点の公開プロパティの値と、DefaultOptions がコピー済みの値を保持する。
+        // 検証・コピー済みの値と、その元になった公開プロパティの値の組。
+        // DefaultOptions は設定時に組を作り、それ以外は DefaultOptions の組を引き継ぐ。
         // 公開プロパティが変更されていなければ (参照が同じなら)、TracingContext 作成時のコピーを避けてコピー済みの値を使う。
+        // コピー済みの値は変更せず (変更時はオブジェクトや配列ごと置き換える)、TracingContext には参照を渡すだけで作成時点の値を保持できる。
 
-        private readonly IEnumerable<string>? _inheritedKeywords;
-        private readonly SensitiveParameterMasking? _inheritedMasking;
-        private readonly IEnumerable<string>? _inheritedNamespacePrefixes;
-        private readonly string[]? _inheritedNamespacePrefixArray;
+        private SensitiveParameterMasking _sensitiveParameterMasking;
+        private IEnumerable<string> _sensitiveParameterMaskingSource;
+        private string[] _namespacePrefixArray;
+        private IEnumerable<string> _namespacePrefixArraySource;
 
         /// <summary>
         /// Initializes a new instance with the current values of <see cref="DataAccessTrace.DefaultOptions"/>.
@@ -44,6 +38,12 @@ namespace DataAccessTracing
 
         internal DataAccessTracingOptions(DataAccessTracingOptions source)
         {
+            // IsParameterInfoValueMaskingEnabled の setter がマスキングを作り直すため、プロパティより先に設定する。
+            _sensitiveParameterMasking = source._sensitiveParameterMasking;
+            _sensitiveParameterMaskingSource = source._sensitiveParameterMaskingSource;
+            _namespacePrefixArray = source._namespacePrefixArray;
+            _namespacePrefixArraySource = source._namespacePrefixArraySource;
+
             TraceHandler = source.TraceHandler;
             IsParameterValidationEnabled = source.IsParameterValidationEnabled;
             ParameterBindingMode = source.ParameterBindingMode;
@@ -54,18 +54,14 @@ namespace DataAccessTracing
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
             OpenConnectionCountThreshold = source.OpenConnectionCountThreshold;
-
-            if (source._isDefault)
-            {
-                _inheritedKeywords = source.SensitiveParameterNameKeywords;
-                _inheritedMasking = source._defaultSensitiveParameterMasking;
-                _inheritedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
-                _inheritedNamespacePrefixArray = source._defaultNamespacePrefixes;
-            }
         }
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
         {
+            // IsParameterInfoValueMaskingEnabled の setter がマスキングを作り直すため、プロパティより先に設定する。
+            _sensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
+            _namespacePrefixArray = DefaultNamespacePrefixes;
+
             // _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
             TraceHandler = traceHandler;
             IsParameterValidationEnabled = false;
@@ -78,9 +74,9 @@ namespace DataAccessTracing
             LongRunningTransactionThreshold = TimeSpan.Zero;
             OpenConnectionCountThreshold = 0;
 
+            _sensitiveParameterMaskingSource = SensitiveParameterNameKeywords;
+            _namespacePrefixArraySource = StackTraceExcludedNamespacePrefixes;
             _isDefault = true;
-            _defaultSensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
-            _defaultNamespacePrefixes = DefaultNamespacePrefixes;
         }
 
         internal static DataAccessTracingOptions CreateDefault() => new(new DefaultDataAccessTraceHandler());
@@ -152,16 +148,15 @@ namespace DataAccessTracing
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                if (!_isDefault)
+                if (_isDefault)
                 {
-                    field = value;
-                    return;
+                    var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
+                    ThrowIfDefaultFrozen();
+                    value = Array.AsReadOnly(keywords);
+                    _sensitiveParameterMasking = new(keywords, IsParameterInfoValueMaskingEnabled);
+                    _sensitiveParameterMaskingSource = value;
                 }
-
-                var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
-                ThrowIfDefaultFrozen();
-                field = Array.AsReadOnly(keywords);
-                _defaultSensitiveParameterMasking = new(keywords, IsParameterInfoValueMaskingEnabled);
+                field = value;
             }
         }
 
@@ -180,9 +175,9 @@ namespace DataAccessTracing
             {
                 ThrowIfDefaultFrozen();
                 field = value;
-                // _defaultSensitiveParameterMasking は DefaultOptions の場合のみ非 null のため、DefaultOptions の場合のみ置き換える。
-                if (_defaultSensitiveParameterMasking is not null)
-                    _defaultSensitiveParameterMasking = new(_defaultSensitiveParameterMasking.Keywords, value);
+                // コピー済みのマスキングを常に現在の値に合わせ、TracingContext 作成時に作り直さずに使えるようにする。
+                if (_sensitiveParameterMasking.IsParameterInfoValueMaskingEnabled != value)
+                    _sensitiveParameterMasking = new(_sensitiveParameterMasking.Keywords, value);
             }
         }
 
@@ -206,8 +201,9 @@ namespace DataAccessTracing
                 {
                     var prefixes = CopyNamespacePrefixes(value, nameof(value));
                     ThrowIfDefaultFrozen();
-                    _defaultNamespacePrefixes = prefixes;
                     value = Array.AsReadOnly(prefixes);
+                    _namespacePrefixArray = prefixes;
+                    _namespacePrefixArraySource = value;
                 }
                 field = value;
             }
@@ -297,34 +293,17 @@ namespace DataAccessTracing
 
         // ---- TracingContext 作成時に使用する ----
 
+        // キーワードが変更されていなければ、コピー済みのマスキングをそのまま使う。
         internal SensitiveParameterMasking GetSensitiveParameterMasking(string paramName)
-        {
-            if (_isDefault)
-                return SensitiveParameterMasking;
+            => ReferenceEquals(SensitiveParameterNameKeywords, _sensitiveParameterMaskingSource)
+                ? _sensitiveParameterMasking
+                : new(SensitiveParameterMasking.CopyKeywords(SensitiveParameterNameKeywords, paramName), IsParameterInfoValueMaskingEnabled);
 
-            // DefaultOptions から引き継いだキーワードが変更されていなければ、コピー済みの配列をそのまま使う。
-            if (_inheritedMasking is not null && ReferenceEquals(SensitiveParameterNameKeywords, _inheritedKeywords))
-            {
-                return _inheritedMasking.IsParameterInfoValueMaskingEnabled == IsParameterInfoValueMaskingEnabled
-                    ? _inheritedMasking
-                    : new(_inheritedMasking.Keywords, IsParameterInfoValueMaskingEnabled);
-            }
-
-            return new(SensitiveParameterMasking.CopyKeywords(SensitiveParameterNameKeywords, paramName), IsParameterInfoValueMaskingEnabled);
-        }
-
+        // プレフィックスが変更されていなければ、コピー済みの配列をそのまま使う。
         internal string[] GetNamespacePrefixes(string paramName)
-        {
-            // _defaultNamespacePrefixes は DefaultOptions の場合のみ非 null のため、DefaultOptions の場合はコピー済みの配列を使う。
-            if (_defaultNamespacePrefixes is not null)
-                return _defaultNamespacePrefixes;
-
-            // DefaultOptions から引き継いだプレフィックスが変更されていなければ、コピー済みの配列をそのまま使う。
-            if (_inheritedNamespacePrefixArray is not null && ReferenceEquals(StackTraceExcludedNamespacePrefixes, _inheritedNamespacePrefixes))
-                return _inheritedNamespacePrefixArray;
-
-            return CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
-        }
+            => ReferenceEquals(StackTraceExcludedNamespacePrefixes, _namespacePrefixArraySource)
+                ? _namespacePrefixArray
+                : CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
 
         // ---- DefaultOptions のみで使用する ----
 
@@ -333,7 +312,7 @@ namespace DataAccessTracing
             get
             {
                 Debug.Assert(_isDefault);
-                return _defaultSensitiveParameterMasking ?? throw new InvalidOperationException("SensitiveParameterMasking is available only for DefaultOptions.");
+                return _sensitiveParameterMasking;
             }
         }
 
