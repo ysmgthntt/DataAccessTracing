@@ -181,7 +181,7 @@ namespace DataAccessTracing.Tests
             using var cnn = new TestConnection();
             using var tracingConnection = new TracingConnection(cnn, traceHandler);
             using var trans = new TestTransaction(cnn, IsolationLevel.Chaos);
-            using var tracingTrans = new TracingTransaction(trans, traceHandler, tracingConnection, SystemStopwatch.Factory());
+            using var tracingTrans = new TracingTransaction(trans, new TracingContext(traceHandler, false), tracingConnection, SystemStopwatch.Factory());
             Assert.Null(tracingCommand.Transaction);
             Assert.Null(cmd.Transaction);
             tracingCommand.Transaction = tracingTrans;
@@ -201,8 +201,8 @@ namespace DataAccessTracing.Tests
             using var otherTracingConnection = new TracingConnection(otherConnection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
-            using var otherTracingTransaction = new TracingTransaction(otherTransaction, handler, tracingConnection, SystemStopwatch.Factory());
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler, false), tracingConnection, SystemStopwatch.Factory());
+            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler, false), tracingConnection, SystemStopwatch.Factory());
             command.Connection = tracingConnection;
             command.Transaction = tracingTransaction;
 
@@ -244,7 +244,7 @@ namespace DataAccessTracing.Tests
             using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, handler, tracingConnection, SystemStopwatch.Factory());
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler, false), tracingConnection, SystemStopwatch.Factory());
             command.Connection = tracingConnection;
             command.Transaction = tracingTransaction;
 

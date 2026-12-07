@@ -214,14 +214,6 @@ namespace DataAccessTracing
             }
         }
 
-        // for Test
-        // 置換後は DefaultOptions を変更できないため、テストで一時的に置換前の状態に戻せるようにする。
-        internal static bool IsReplaced
-        {
-            get => s_replaced;
-            set => s_replaced = value;
-        }
-
         // startFrameCount にはフレーム 0 (このメソッド) と フレーム 1 (呼び出し元。必ずこのアセンブリ内) を飛ばす 2 を指定する。
         // 呼び出し元がインライン化されてフレーム数が変わっても、このアセンブリのフレームはループ内で読み飛ばされるため、
         // 2 であれば利用者のフレームを飛ばしてしまうことはない。

@@ -50,11 +50,6 @@ namespace DataAccessTracing
             }
         }
 
-        // For Test
-        internal TracingTransaction(DbTransaction innerTransaction, DataAccessTraceHandler traceHandler, TracingConnection? connection, IStopwatch stopwatch)
-            : this(innerTransaction, new TracingContext(traceHandler, false), connection, stopwatch, true)
-        { }
-
         internal DbTransaction InnerTransaction => _innerTransaction;
 
         internal static TracingTransaction Wrap(DbTransaction innerTransaction, TracingContext context,
