@@ -26,9 +26,9 @@ namespace DataAccessTracing.Tests
             using var cmd = new TestCommand();
             using var tracingCommand = new TracingCommand(cmd, traceHandler);
             using var da = new TestDataAdapter();
-            using var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false));
+            using var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler));
             using var cb = new TestCommandBuilder();
-            using var tracingCommandBuilder = new TracingCommandBuilder(cb, new TracingContext(traceHandler, false));
+            using var tracingCommandBuilder = new TracingCommandBuilder(cb, new TracingContext(traceHandler));
 
             var dt = new DataTable();
             dt.Columns.Add("Id", typeof(int));
@@ -56,7 +56,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var cb = new TestCommandBuilder();
 #pragma warning restore CA2000
-            var tracingCommandBuilder = new TracingCommandBuilder(cb, new TracingContext(traceHandler, false));
+            var tracingCommandBuilder = new TracingCommandBuilder(cb, new TracingContext(traceHandler));
             Assert.False(cb.IsDisposed);
             tracingCommandBuilder.Dispose();
             Assert.True(cb.IsDisposed);
@@ -82,7 +82,7 @@ namespace DataAccessTracing.Tests
                 };
 #pragma warning disable CA2000
                 var cb = new TestCommandBuilder();
-                var tracingCommandBuilder = new TracingCommandBuilder(cb, new TracingContext(traceHandler, false));
+                var tracingCommandBuilder = new TracingCommandBuilder(cb, new TracingContext(traceHandler));
 #pragma warning restore CA2000
                 var info = tracingCommandBuilder.GetPrivateFieldValue<CommandBuilderInfo>("_info");
                 id = info?.Id ?? default;
@@ -111,7 +111,7 @@ namespace DataAccessTracing.Tests
                 },
             };
 #pragma warning disable CA2000
-            TracingCommandBuilder CreateTracingCommandBuilder() => new(new TestCommandBuilder(), new TracingContext(traceHandler, false));
+            TracingCommandBuilder CreateTracingCommandBuilder() => new(new TestCommandBuilder(), new TracingContext(traceHandler));
 #pragma warning restore CA2000
             using (var tracingCommandBuilder = CreateTracingCommandBuilder())
             {

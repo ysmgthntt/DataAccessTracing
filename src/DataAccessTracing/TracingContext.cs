@@ -6,10 +6,15 @@ namespace DataAccessTracing
 {
     // 引数の既定値 (null の場合の DefaultOptions の値などへの置き換えを含む) は、テストで省略して作成するためのもの。
     // ライブラリでは TracingContextStore がオプションからすべての値を指定して作成する。
-    internal sealed class TracingContext(DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
+    internal sealed class TracingContext(
+        DataAccessTraceHandler traceHandler,
+        bool isParameterValidationEnabled = false,
+        ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
         string[]? stackTraceExcludedNamespacePrefixes = null,
-        SensitiveParameterMasking? sensitiveParameterMasking = null, bool isCallerMethodCaptureEnabled = true,
-        TimeSpan longOpenConnectionThreshold = default, TimeSpan longRunningTransactionThreshold = default,
+        SensitiveParameterMasking? sensitiveParameterMasking = null,
+        bool isCallerMethodCaptureEnabled = true,
+        TimeSpan longOpenConnectionThreshold = default,
+        TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null)
     {
         internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? DataAccessTrace.DefaultOptions.SensitiveParameterMasking;

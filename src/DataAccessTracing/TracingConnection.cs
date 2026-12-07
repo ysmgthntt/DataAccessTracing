@@ -69,7 +69,7 @@ namespace DataAccessTracing
 
         // for Test
         internal TracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, Func<IStopwatch>? stopwatchFactory = null)
-            : this(innerConnection, new TracingContext(traceHandler, false), null, stopwatchFactory ?? SystemStopwatch.Factory)
+            : this(innerConnection, new TracingContext(traceHandler), null, stopwatchFactory ?? SystemStopwatch.Factory)
         { }
 
         internal DbConnection InnerConnection => _innerConnection;

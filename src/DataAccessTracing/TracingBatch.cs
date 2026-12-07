@@ -33,7 +33,7 @@ namespace DataAccessTracing
 
         // for Test
         internal TracingBatch(DbBatch innerBatch, DataAccessTraceHandler traceHandler, TracingConnection? connection = null, Func<IStopwatch>? stopwatchFactory = null)
-            : this(innerBatch, new TracingContext(traceHandler, false), connection, stopwatchFactory ?? SystemStopwatch.Factory)
+            : this(innerBatch, new TracingContext(traceHandler), connection, stopwatchFactory ?? SystemStopwatch.Factory)
         { }
 
         public override int Timeout

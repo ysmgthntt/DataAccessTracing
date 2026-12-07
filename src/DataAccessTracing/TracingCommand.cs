@@ -34,7 +34,7 @@ namespace DataAccessTracing
 
         // for Test
         internal TracingCommand(DbCommand innerCommand, DataAccessTraceHandler traceHandler, TracingConnection? connection = null, Func<IStopwatch>? stopwatchFactory = null)
-            : this(innerCommand, new TracingContext(traceHandler, false), connection, stopwatchFactory ?? SystemStopwatch.Factory)
+            : this(innerCommand, new TracingContext(traceHandler), connection, stopwatchFactory ?? SystemStopwatch.Factory)
         { }
 
         //
