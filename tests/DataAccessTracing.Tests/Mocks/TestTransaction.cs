@@ -38,12 +38,17 @@ namespace DataAccessTracing.Tests.Mocks
 
         public bool IsDisposed { get; set; }
 
+        public Exception? DisposeException { get; set; }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
                 IsDisposed = true;
 
             base.Dispose(disposing);
+
+            if (disposing && DisposeException is not null)
+                throw DisposeException;
         }
     }
 

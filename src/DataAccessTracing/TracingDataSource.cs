@@ -110,21 +110,40 @@ namespace DataAccessTracing
         protected override DbConnection CreateDbConnection()
         {
             var innerConnection = CreateInnerConnection(_innerDataSource);
-            return new TracingConnection(innerConnection, _contextStore.Current, _factory);
+            return WrapConnection(innerConnection);
         }
 
         /// <inheritdoc />
         protected override DbConnection OpenDbConnection()
         {
             var innerConnection = OpenInnerConnection(_innerDataSource);
-            return new TracingConnection(innerConnection, _contextStore.Current, _factory);
+            return WrapConnection(innerConnection);
         }
 
         /// <inheritdoc />
         protected override async ValueTask<DbConnection> OpenDbConnectionAsync(CancellationToken cancellationToken)
         {
             var innerConnection = await OpenInnerConnectionAsync(_innerDataSource, cancellationToken).ConfigureAwait(false);
-            return new TracingConnection(innerConnection, _contextStore.Current, _factory);
+            return WrapConnection(innerConnection);
+        }
+
+        // Open 済みの接続で OnConnectionOpened などで例外が発生した場合、呼び出し元は内部の接続を受け取れず破棄できないため、ここで破棄する。
+        // 破棄時の例外は無視し、きっかけとなった例外を伝える。
+        private TracingConnection WrapConnection(DbConnection innerConnection)
+        {
+            try
+            {
+                return new TracingConnection(innerConnection, _contextStore.Current, _factory);
+            }
+            catch
+            {
+                try
+                {
+                    innerConnection.Dispose();
+                }
+                catch { }
+                throw;
+            }
         }
 
         /// <inheritdoc />
