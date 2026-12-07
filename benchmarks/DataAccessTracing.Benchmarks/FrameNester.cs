@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using DataAccessTracing;
 
@@ -20,5 +21,20 @@ namespace System.Benchmarks
             GC.KeepAlive(context);
             return method;
         }
+
+        // Call と同じ深さで、スタックトレースの取得だけを行う。
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static StackTrace CaptureStackTrace(int depth)
+        {
+            if (depth == 0)
+                return CaptureStackTraceCore();
+            var trace = CaptureStackTrace(depth - 1);
+            GC.KeepAlive(trace);
+            return trace;
+        }
+
+        // GetCallerMethod の呼び出しとフレーム数をそろえるため、別のメソッドで取得する。
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static StackTrace CaptureStackTraceCore() => new();
     }
 }
