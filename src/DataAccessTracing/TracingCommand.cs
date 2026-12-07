@@ -231,19 +231,13 @@ namespace DataAccessTracing
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2215")]
         public override async ValueTask DisposeAsync()
         {
-            bool anyparam = false;
-            if (!_info.IsUsed)
-            {
-                anyparam = _innerCommand.Parameters.Cast<object>().Any();
-                if (!anyparam)
-                    _info.CommandText = _innerCommand.CommandText;
-            }
+            bool unused = PrepareUnusedNotification();
             await _innerCommand.DisposeAsync().ConfigureAwait(false);
             // base.DisposeAsync() を呼ぶと base.Dispose() -> this.Dispose(true) が呼ばれるため、 base.Dispose(true) だけ呼んでおく。
             base.Dispose(true);
             // dispose check
             GC.SuppressFinalize(this);
-            if (!_info.IsUsed && !anyparam)
+            if (unused)
                 _traceHandler.OnUnusedObjectDetected(_info);
         }
 #endif
@@ -251,17 +245,10 @@ namespace DataAccessTracing
 
         protected override void Dispose(bool disposing)
         {
-            // ループの外側で複数コマンドを定義し、ループ内で対象データがなく使用されないことがある。
-            // パラメータがあれば使用されたこととする。
-            bool anyparam = false;
+            bool unused = false;
             if (disposing)
             {
-                if (!_info.IsUsed)
-                {
-                    anyparam = _innerCommand.Parameters.Cast<object>().Any();
-                    if (!anyparam)
-                        _info.CommandText = _innerCommand.CommandText;
-                }
+                unused = PrepareUnusedNotification();
                 _innerCommand.Dispose();
             }
 
@@ -272,9 +259,20 @@ namespace DataAccessTracing
                 // dispose check
                 GC.SuppressFinalize(this);
                 // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
-                if (!_info.IsUsed && !anyparam)
+                if (unused)
                     _traceHandler.OnUnusedObjectDetected(_info);
             }
+        }
+
+        private bool PrepareUnusedNotification()
+        {
+            // 未使用なら、通知用に Dispose 前の CommandText を保存して true を返す。
+            // ループの外側で複数コマンドを定義し、ループ内で対象データがなく使用されないことがある。
+            // パラメータがあれば使用されたこととする。
+            if (_info.IsUsed || _innerCommand.Parameters.Count > 0)
+                return false;
+            _info.CommandText = _innerCommand.CommandText;
+            return true;
         }
 
         //
