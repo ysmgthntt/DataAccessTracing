@@ -15,7 +15,8 @@ namespace DataAccessTracing
         bool isCallerMethodCaptureEnabled = true,
         TimeSpan longOpenConnectionThreshold = default,
         TimeSpan longRunningTransactionThreshold = default,
-        OpenConnectionCounter? openConnectionCounter = null)
+        OpenConnectionCounter? openConnectionCounter = null,
+        bool isAsyncCallerMethodResolutionEnabled = false)
     {
         internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
         internal DataAccessTraceHandler TraceHandler { get; } = traceHandler;
@@ -26,6 +27,7 @@ namespace DataAccessTracing
         internal TimeSpan LongOpenConnectionThreshold { get; } = longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
+        internal bool IsAsyncCallerMethodResolutionEnabled { get; } = isAsyncCallerMethodResolutionEnabled;
 
         // 作成済みのオブジェクトは作成時の TracingContext を保持し続けるため、変更せずに複製を作る。
         internal TracingContext WithParameterValidation(bool enabled)
@@ -64,7 +66,7 @@ namespace DataAccessTracing
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, prefixes, masking,
                 options.IsCallerMethodCaptureEnabled, options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold,
-                CreateOpenConnectionCounter(options.OpenConnectionCountThreshold));
+                CreateOpenConnectionCounter(options.OpenConnectionCountThreshold), options.IsAsyncCallerMethodResolutionEnabled);
         }
 
         internal TracingContextStore(TracingContext context)

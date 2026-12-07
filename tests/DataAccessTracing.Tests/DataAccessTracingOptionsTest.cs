@@ -132,6 +132,62 @@ namespace DataAccessTracing.Tests
             Assert.False(factory.ContextStore.Current.IsCallerMethodCaptureEnabled);
         }
 
+        [Fact]
+        public void AsyncCallerMethodResolutionIsDisabledByDefault()
+        {
+            Assert.False(DataAccessTrace.DefaultOptions.IsAsyncCallerMethodResolutionEnabled);
+            Assert.False(new DataAccessTracingOptions().IsAsyncCallerMethodResolutionEnabled);
+            Assert.False(new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.IsAsyncCallerMethodResolutionEnabled);
+        }
+
+        [Fact]
+        public void AsyncCallerMethodResolutionIsCopiedWhenFactoryIsCreated()
+        {
+            var options = new DataAccessTracingOptions { IsAsyncCallerMethodResolutionEnabled = true };
+            Assert.True(new DataAccessTracingOptions(options).IsAsyncCallerMethodResolutionEnabled);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.IsAsyncCallerMethodResolutionEnabled = false;
+            Assert.True(factory.ContextStore.Current.IsAsyncCallerMethodResolutionEnabled);
+            // パラメーター検証の切り替えで TracingContext が作り直されても維持される。
+            factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
+            Assert.True(factory.ContextStore.Current.IsAsyncCallerMethodResolutionEnabled);
+            // 既定値には影響しない。
+            Assert.False(DataAccessTrace.DefaultOptions.IsAsyncCallerMethodResolutionEnabled);
+        }
+
+#if !NET35
+        [Fact]
+        public async Task AsyncCallerMethodResolutionResolvesCommandCallerMethod()
+        {
+            var expected = typeof(DataAccessTracingOptionsTest).GetMethod(nameof(ExecuteCommandAsync), BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.Equal("MoveNext", (await ExecuteCommandAsync(new DataAccessTracingOptions()))?.Name);
+            Assert.Equal(expected, await ExecuteCommandAsync(new DataAccessTracingOptions { IsAsyncCallerMethodResolutionEnabled = true }));
+        }
+
+        // await の後にコマンドを実行し、元の async メソッドのフレームがない状態で取得する。
+        private static async Task<MethodBase?> ExecuteCommandAsync(DataAccessTracingOptions options)
+        {
+            MethodBase? callerMethod = null;
+            options.TraceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = info => callerMethod = info.CallerMethod,
+                CommandExecuted = _ => { },
+            };
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            using var connection = factory.CreateConnection()!;
+            connection.ConnectionString = "test";
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+            await Task.Delay(1).ConfigureAwait(false);
+            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            return callerMethod;
+        }
+#endif
+
         private static void ExecuteWithCallerMethodCapture(DataAccessTracingOptions options,
             out MethodBase? callerMethod, out MethodBase? connectionCreationMethod, out MethodBase? commandCreationMethod)
         {
