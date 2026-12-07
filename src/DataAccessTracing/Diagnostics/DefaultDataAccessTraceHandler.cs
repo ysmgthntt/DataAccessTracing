@@ -54,7 +54,7 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
-        protected internal override void OnCommandExecuted(CommandExecutionInfo info)
+        protected override void OnCommandExecuted(CommandExecutionInfo info)
         {
             string batch = info.IsInBatch ? $", Batch Id: {info.BatchExecutionId}" : "";
             Trace.WriteLine($"Command Executed: {info.ExecutionMethodName}, Duration: {info.Duration}, RecordsAffected: {info.RecordsAffected}, Execution Id: {info.ExecutionId}{batch}");
@@ -83,7 +83,7 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
-        protected internal override void OnDisposeLeakDetected(DbObjectInfo info)
+        protected override void OnDisposeLeakDetected(DbObjectInfo info)
         {
             Trace.WriteLine($"Dispose leak detected {info.Kind} Id: {info.Id}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
         }
