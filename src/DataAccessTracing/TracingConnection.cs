@@ -323,11 +323,7 @@ namespace DataAccessTracing
             StopOpenWatch();
             // 開いたまま回収された場合は Close が通知されないため、ここで接続数から外す。
             UncountOpen();
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
+            DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
         }
     }
 }

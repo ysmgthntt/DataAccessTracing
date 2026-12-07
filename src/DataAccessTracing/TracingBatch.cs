@@ -288,14 +288,7 @@ namespace DataAccessTracing
         }
 
         // dispose check
-        ~TracingBatch()
-        {
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
-        }
+        ~TracingBatch() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
     }
 }
 #endif

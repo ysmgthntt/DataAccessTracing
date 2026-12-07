@@ -168,6 +168,18 @@ namespace DataAccessTracing.Diagnostics
             OnCommandExecuted(info);
         }
 
+        // ファイナライザーから呼ばれる。ファイナライザーで例外が発生するとプロセスが終了するため、発生した例外は無視する。
+        // コンストラクタの途中で例外が発生した場合もファイナライザーは呼ばれ、そのときは traceHandler が未設定 (null) のことがあるため、
+        // インスタンスメソッドにせず、null の traceHandler も try の中で扱う。
+        internal static void NotifyDisposeLeak(DataAccessTraceHandler? traceHandler, DbObjectInfo info)
+        {
+            try
+            {
+                traceHandler?.OnDisposeLeakDetected(info);
+            }
+            catch { }
+        }
+
         // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
         internal void NotifyCommandException(CommandExecutionInfo info, Exception exception)
         {
