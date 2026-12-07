@@ -70,10 +70,10 @@ namespace DataAccessTracing.Tests
             var unusedObjects = new List<DbObjectInfo>();
             var handler = CreateHandler(unusedObjects);
             using var inner = new TestDataAdapter();
-            AssertNotNotifiedWhenNotDisposing(new TracingDataAdapter(inner, handler), unusedObjects);
+            AssertNotNotifiedWhenNotDisposing(new TracingDataAdapter(inner, new TracingContext(handler, false)), unusedObjects);
 
             using var inner2 = new TestDataAdapter();
-            var adapter = new TracingDataAdapter(inner2, handler);
+            var adapter = new TracingDataAdapter(inner2, new TracingContext(handler, false));
             Assert.Throws<InvalidOperationException>(() => adapter.Dispose());
             Assert.Single(unusedObjects);
         }

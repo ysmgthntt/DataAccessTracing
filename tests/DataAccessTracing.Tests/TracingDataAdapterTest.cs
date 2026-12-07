@@ -68,7 +68,7 @@ namespace DataAccessTracing.Tests
                 using (var cmd = new TestCommand())
                 using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, () => stopwatch))
                 using (var da = new TestDataAdapter())
-                using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
+                using (var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false)))
                 {
                     tracingConnection.ConnectionString = "test";
                     tracingConnection.Open();
@@ -154,7 +154,7 @@ namespace DataAccessTracing.Tests
                 using (var tracingConnection = new TracingConnection(c, traceHandler))
                 using (var cmd = new TestCommand())
                 using (var da = new TestDataAdapter())
-                using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
+                using (var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false)))
                 {
                     tracingConnection.ConnectionString = "test";
                     tracingConnection.Open();
@@ -271,7 +271,7 @@ namespace DataAccessTracing.Tests
                 using (var cmd = new TestCommand())
                 using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection, () => stopwatch))
                 using (var da = new TestDataAdapter())
-                using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
+                using (var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false)))
                 {
                     tracingConnection.ConnectionString = "test";
                     tracingConnection.Open();
@@ -332,7 +332,7 @@ namespace DataAccessTracing.Tests
                 using (var cmd = new TestCommand())
                 using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection))
                 using (var da = new TestDataAdapter())
-                using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
+                using (var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false)))
                 {
                     tracingConnection.ConnectionString = "test";
                     tracingConnection.Open();
@@ -400,7 +400,7 @@ namespace DataAccessTracing.Tests
             using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
             using var tracingCommand = new TracingCommand(command, traceHandler);
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, traceHandler) { SelectCommand = tracingCommand };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(traceHandler, false)) { SelectCommand = tracingCommand };
             using var dataSet = new DataSet();
             var table = dataSet.Tables.Add("Table");
             table.Columns.Add("Value", typeof(int));
@@ -438,7 +438,7 @@ namespace DataAccessTracing.Tests
             source.Rows.Add("invalid");
             using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler()) { SelectCommand = command };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler(), false)) { SelectCommand = command };
             using var dataSet = new DataSet();
             var table = dataSet.Tables.Add("Table");
             table.Columns.Add("Value", typeof(int));
@@ -465,7 +465,7 @@ namespace DataAccessTracing.Tests
             source.Rows.Add("42");
             using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler()) { SelectCommand = command };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler(), false)) { SelectCommand = command };
             using var table = new DataTable("Table");
             table.Columns.Add("Value", typeof(int));
             int errorCount = 0;
@@ -491,7 +491,7 @@ namespace DataAccessTracing.Tests
             source.Rows.Add("first");
             using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
             using var inner = new TestDataAdapter { FillLoadOption = LoadOption.Upsert };
-            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler())
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler(), false))
             {
                 SelectCommand = command,
                 AcceptChangesDuringFill = false,
@@ -532,7 +532,7 @@ namespace DataAccessTracing.Tests
             source.Rows.Add("first");
             using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler()) { SelectCommand = command };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler(), false)) { SelectCommand = command };
             using var dataSet = new DataSet();
 
             adapter.MissingMappingAction = MissingMappingAction.Error;
@@ -558,7 +558,7 @@ namespace DataAccessTracing.Tests
             source.Columns.Add("Value", typeof(string));
             using var command = new TestCommand { Connection = connection, ExecuteReaderDataTable = source };
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler())
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler(), false))
             {
                 SelectCommand = command,
                 MissingMappingAction = MissingMappingAction.Error,
@@ -583,7 +583,7 @@ namespace DataAccessTracing.Tests
             using var second = new TestCommand { Connection = connection };
             using var wrapped = new TracingCommand(second, new TestTraceHandler());
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, new TestTraceHandler());
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler(), false));
             using var dataSet = new DataSet();
             dataSet.Tables.Add("Table");
 
@@ -607,7 +607,7 @@ namespace DataAccessTracing.Tests
             using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
             using var inner = new TestDataAdapter();
             var handler = new TestTraceHandler { CommandExecuting = _ => { }, CommandExecuted = _ => { } };
-            using var adapter = new TracingDataAdapter(inner, handler)
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler, false))
             {
                 InsertCommand = command,
                 AcceptChangesDuringUpdate = false,
@@ -663,7 +663,7 @@ namespace DataAccessTracing.Tests
                 using (var cmd = new TestCommand())
                 using (var tracingCommand = new TracingCommand(cmd, traceHandler, tracingConnection))
                 using (var da = new TestDataAdapter())
-                using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
+                using (var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false)))
                 {
                     tracingConnection.ConnectionString = "test";
                     tracingConnection.Open();
@@ -730,7 +730,7 @@ namespace DataAccessTracing.Tests
             using var command = new TestCommand { Connection = connection, CommandText = "INSERT test", ExecuteNonQueryResult = 1 };
             command.ExecuteAction = () => events.Add("execute");
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler, false)) { InsertCommand = command };
             using var dataSet = new DataSet();
             var table = dataSet.Tables.Add("Table");
             table.Columns.Add("Value", typeof(string));
@@ -805,7 +805,7 @@ namespace DataAccessTracing.Tests
             using var command = new TestCommand { Connection = connection, ThrowException = error };
             using var tracingCommand = new TracingCommand(command, handler);
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, handler) { SelectCommand = tracingCommand };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler, false)) { SelectCommand = tracingCommand };
             using var dataSet = new DataSet();
 
             // ハンドラーの例外は無視され、元の例外が throw される。
@@ -829,7 +829,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection(true);
             using var command = new TestCommand { Connection = connection, ThrowException = new NotSupportedException("update failed") };
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command, ContinueUpdateOnError = true };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler, false)) { InsertCommand = command, ContinueUpdateOnError = true };
             using var dataSet = new DataSet();
             var table = dataSet.Tables.Add("Table");
             table.Columns.Add("Value", typeof(string));
@@ -861,7 +861,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection(true);
             using var command = new TestCommand { Connection = connection, ThrowException = error };
             using var inner = new TestDataAdapter();
-            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command, ContinueUpdateOnError = true };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler, false)) { InsertCommand = command, ContinueUpdateOnError = true };
             using var dataSet = new DataSet();
             var table = dataSet.Tables.Add("Table");
             table.Columns.Add("Value", typeof(string));
@@ -883,7 +883,7 @@ namespace DataAccessTracing.Tests
             using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
             using var inner = new TestDataAdapter();
             inner.RowUpdating += (sender, e) => e.Status = UpdateStatus.SkipCurrentRow;
-            using var adapter = new TracingDataAdapter(inner, handler) { InsertCommand = command };
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler, false)) { InsertCommand = command };
             using var dataSet = new DataSet();
             var table = dataSet.Tables.Add("Table");
             table.Columns.Add("Value", typeof(string));
@@ -909,7 +909,7 @@ namespace DataAccessTracing.Tests
             command.Parameters.Add(new TestParameter { ParameterName = "@value", DbType = DbType.String, Value = "generated" });
             using var inner = new TestDataAdapter();
             inner.RowUpdating += (sender, e) => e.Command = command;
-            using var adapter = new TracingDataAdapter(inner, handler);
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler, false));
             using var dataSet = new DataSet();
             var table = dataSet.Tables.Add("Table");
             table.Columns.Add("Value", typeof(string));
@@ -948,7 +948,7 @@ namespace DataAccessTracing.Tests
                 using (var updateCommand = new TracingCommand(updateCmd, traceHandler, tracingConnection))
                 using (var deleteCommand = new TracingCommand(deleteCmd, traceHandler, tracingConnection))
                 using (var da = new TestDataAdapter())
-                using (var tracingDataAdapter = new TracingDataAdapter(da, traceHandler))
+                using (var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false)))
                 {
                     tracingConnection.ConnectionString = "test";
                     tracingConnection.Open();
@@ -1016,7 +1016,7 @@ namespace DataAccessTracing.Tests
 #pragma warning disable CA2000
             var da = new TestDataAdapter();
 #pragma warning restore CA2000
-            var tracingDataAdapter = new TracingDataAdapter(da, traceHandler);
+            var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false));
             Assert.False(da.IsDisposed);
             tracingDataAdapter.Dispose();
             Assert.True(da.IsDisposed);
@@ -1042,7 +1042,7 @@ namespace DataAccessTracing.Tests
                 };
 #pragma warning disable CA2000
                 var da = new TestDataAdapter();
-                var tracingDataAdapter = new TracingDataAdapter(da, traceHandler);
+                var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false));
 #pragma warning restore CA2000
                 var info = tracingDataAdapter.GetPrivateFieldValue<DataAdapterInfo>("_info");
                 id = info?.Id ?? default;
@@ -1071,7 +1071,7 @@ namespace DataAccessTracing.Tests
                 },
             };
 #pragma warning disable CA2000
-            TracingDataAdapter CreateTracingDataAdapter() => new(new TestDataAdapter(), traceHandler);
+            TracingDataAdapter CreateTracingDataAdapter() => new(new TestDataAdapter(), new TracingContext(traceHandler, false));
 #pragma warning restore CA2000
             using (var tracingDataAdapter = CreateTracingDataAdapter())
             {
@@ -1090,7 +1090,7 @@ namespace DataAccessTracing.Tests
             using var cmd = new TestCommand();
             using var tracingCommand = new TracingCommand(cmd, traceHandler);
             using var da = new TestDataAdapter();
-            using var tracingDataAdapter = new TracingDataAdapter(da, traceHandler);
+            using var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false));
             using var dt = new DataTable();
             var row = dt.NewRow();
             var tm = new DataTableMapping();
@@ -1121,7 +1121,7 @@ namespace DataAccessTracing.Tests
             using var cmd = new TestCommand();
             using var tracingCommand = new TracingCommand(cmd, traceHandler);
             using var da = new TestDataAdapter();
-            using var tracingDataAdapter = new TracingDataAdapter(da, traceHandler);
+            using var tracingDataAdapter = new TracingDataAdapter(da, new TracingContext(traceHandler, false));
             using var dt = new DataTable();
             var row = dt.NewRow();
             var tm = new DataTableMapping();

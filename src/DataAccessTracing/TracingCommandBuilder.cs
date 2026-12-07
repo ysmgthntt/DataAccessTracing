@@ -23,11 +23,6 @@ namespace DataAccessTracing
             _info = new(context);
         }
 
-        // for Test
-        internal TracingCommandBuilder(DbCommandBuilder innerBuilder, DataAccessTraceHandler traceHandler)
-            : this(innerBuilder, new TracingContext(traceHandler, false))
-        { }
-
         private Action<DbParameter, DataRow, StatementType, bool>? _applyParameterInfo;
 
         protected override void ApplyParameterInfo(DbParameter parameter, DataRow row, StatementType statementType, bool whereClause)

@@ -29,11 +29,6 @@ namespace DataAccessTracing
             GC.ReRegisterForFinalize(this);
         }
 
-        // for Test
-        internal TracingDataAdapter(DbDataAdapter innerAdapter, DataAccessTraceHandler traceHandler)
-            : this(innerAdapter, new TracingContext(traceHandler, false))
-        { }
-
         public override bool ReturnProviderSpecificTypes
         {
             get => _innerAdapter.ReturnProviderSpecificTypes;

@@ -348,26 +348,6 @@ namespace DataAccessTracing
             }
         }
 
-        // StackTraceExcludedNamespacePrefixesSpecified が false の場合は使用しない。
-        internal string[]? DefaultNamespacePrefixes
-        {
-            get
-            {
-                Debug.Assert(_isDefault);
-                return _defaultNamespacePrefixes;
-            }
-        }
-
-        // for Test
-        // setter では StackTraceExcludedNamespacePrefixesSpecified が true になるため、テストで初期状態に戻せるようにする。
-        internal void ResetStackTraceExcludedNamespacePrefixes()
-        {
-            Debug.Assert(_isDefault);
-            StackTraceExcludedNamespacePrefixes = ["System.", "Microsoft."];
-            _defaultNamespacePrefixes = null;
-            StackTraceExcludedNamespacePrefixesSpecified = false;
-        }
-
         // ---- ヘルパー ----
 
         private static string[] CopyNamespacePrefixes(IEnumerable<string> prefixes, string paramName)

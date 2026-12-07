@@ -22,7 +22,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var tracingConnection = new TracingConnection(connection, traceHandler);
             using var oracleTrans = new System.Data.OracleClient.OracleTransaction(connection, IsolationLevel.Unspecified);
-            using var tracingTrans = new TracingTransaction(oracleTrans, traceHandler, tracingConnection, SystemStopwatch.Factory());
+            using var tracingTrans = new TracingTransaction(oracleTrans, new TracingContext(traceHandler, false), tracingConnection, SystemStopwatch.Factory());
             Assert.Equal(IsolationLevel.ReadCommitted, tracingTrans.Info.IsolationLevel);
         }
 #else
