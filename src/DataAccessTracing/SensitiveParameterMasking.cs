@@ -4,7 +4,7 @@ namespace DataAccessTracing
     {
         internal const string MaskedValue = "'***'";
 
-        internal static readonly string[] DefaultKeywords =
+        internal static string[] DefaultKeywords { get; } =
         [
             "password",
             "passwd",
