@@ -83,15 +83,7 @@ namespace DataAccessTracing.Diagnostics
         /// is invoked and cleared after the execution finishes. It is <see langword="null" />
         /// when execution succeeds.
         /// </remarks>
-        public Exception? Exception
-        {
-            get;
-            internal set
-            {
-                field = value;
-                _sw.Stop();
-            }
-        }
+        public Exception? Exception { get; internal set; }
 
         private readonly IStopwatch _sw;
 
@@ -120,6 +112,12 @@ namespace DataAccessTracing.Diagnostics
 
         internal void End() => _sw.Stop();
 
+        internal void Fail(Exception exception)
+        {
+            Exception = exception;
+            _sw.Stop();
+        }
+
         internal void SetRecordsAffected(DbBatchCommandCollection commands)
         {
             for (int i = 0; i < CommandExecutions.Count; i++)
@@ -131,6 +129,7 @@ namespace DataAccessTracing.Diagnostics
             public readonly void Dispose()
             {
                 info.Exception = null;
+                info._sw.Stop();
                 foreach (var executionInfo in info.CommandExecutions)
                     executionInfo.Dispose();
             }

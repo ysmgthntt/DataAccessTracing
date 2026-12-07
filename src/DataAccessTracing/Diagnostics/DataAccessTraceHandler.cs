@@ -144,9 +144,16 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
-        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
-        internal void NotifyBatchException(BatchExecutionInfo info)
+        internal void NotifyBatchExecuted(BatchExecutionInfo info)
         {
+            info.End();
+            OnBatchExecuted(info);
+        }
+
+        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
+        internal void NotifyBatchException(BatchExecutionInfo info, Exception exception)
+        {
+            info.Fail(exception);
             try
             {
                 OnBatchException(info);
@@ -155,9 +162,16 @@ namespace DataAccessTracing.Diagnostics
         }
 #endif
 
-        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
-        internal void NotifyCommandException(CommandExecutionInfo info)
+        internal void NotifyCommandExecuted(CommandExecutionInfo info)
         {
+            info.End();
+            OnCommandExecuted(info);
+        }
+
+        // 元の例外を上書きしないよう、ハンドラーで発生した例外は無視する。
+        internal void NotifyCommandException(CommandExecutionInfo info, Exception exception)
+        {
+            info.Fail(exception);
             try
             {
                 OnCommandException(info);

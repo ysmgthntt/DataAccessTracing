@@ -125,14 +125,12 @@ namespace DataAccessTracing
                 {
                     if (e.Errors is not null)
                     {
-                        info.Exception = e.Errors;
-                        _traceHandler.NotifyCommandException(info);
+                        _traceHandler.NotifyCommandException(info, e.Errors);
                     }
                     else
                     {
                         info.RecordsAffected = e.RecordsAffected;
-                        info.End();
-                        _traceHandler.OnCommandExecuted(info);
+                        _traceHandler.NotifyCommandExecuted(info);
                     }
                 }
                 finally
@@ -206,12 +204,10 @@ namespace DataAccessTracing
                 }
                 catch (Exception ex)
                 {
-                    info.Exception = ex;
-                    _traceHandler.NotifyCommandException(info);
+                    _traceHandler.NotifyCommandException(info, ex);
                     throw;
                 }
-                info.End();
-                _traceHandler.OnCommandExecuted(info);
+                _traceHandler.NotifyCommandExecuted(info);
                 return result;
             }
             else
