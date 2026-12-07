@@ -51,6 +51,7 @@ namespace DataAccessTracing
             IsParameterInfoValueMaskingEnabled = source.IsParameterInfoValueMaskingEnabled;
             StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
+            IsAsyncCallerMethodResolutionEnabled = source.IsAsyncCallerMethodResolutionEnabled;
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
             OpenConnectionCountThreshold = source.OpenConnectionCountThreshold;
@@ -70,6 +71,7 @@ namespace DataAccessTracing
             IsParameterInfoValueMaskingEnabled = false;
             StackTraceExcludedNamespacePrefixes = Array.AsReadOnly(DefaultNamespacePrefixes);
             IsCallerMethodCaptureEnabled = true;
+            IsAsyncCallerMethodResolutionEnabled = false;
             LongOpenConnectionThreshold = TimeSpan.Zero;
             LongRunningTransactionThreshold = TimeSpan.Zero;
             OpenConnectionCountThreshold = 0;
@@ -219,6 +221,26 @@ namespace DataAccessTracing
         /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public bool IsCallerMethodCaptureEnabled
+        {
+            get;
+            set
+            {
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets whether caller and creation methods captured in async methods are resolved to the async methods themselves.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see langword="false"/>, which returns the compiler-generated <c>MoveNext</c> method of the state machine.
+        /// When this is <see langword="true"/>, the async method is looked up by reflection once per state machine type and cached. Async lambdas are not resolved.
+        /// The exact caller is not guaranteed: when captured after an asynchronous operation of the provider resumes, the caller's frames are no longer on the stack.
+        /// This has no effect on .NET Framework 3.5.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public bool IsAsyncCallerMethodResolutionEnabled
         {
             get;
             set

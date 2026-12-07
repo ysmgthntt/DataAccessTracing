@@ -250,8 +250,13 @@ namespace DataAccessTracing
                 // lambda method, anonymous type method, etc. are skipped.
                 if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
                     continue;
-                if (!StartsWithAny(typeName, excludedPrefixes))
-                    return method;
+                if (StartsWithAny(typeName, excludedPrefixes))
+                    continue;
+#if !NET35
+                if (context.IsAsyncCallerMethodResolutionEnabled)
+                    return AsyncCallerMethodResolver.Resolve(method);
+#endif
+                return method;
             }
             return null;
         }
