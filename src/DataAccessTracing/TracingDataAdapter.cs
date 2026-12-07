@@ -362,14 +362,7 @@ namespace DataAccessTracing
         }
 
         // dispose check
-        ~TracingDataAdapter()
-        {
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
-        }
+        ~TracingDataAdapter() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
     }
 
     internal sealed class TracingRowUpdatingEventArgs(DataRow row, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)

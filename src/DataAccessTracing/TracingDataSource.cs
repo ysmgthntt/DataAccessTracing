@@ -155,14 +155,7 @@ namespace DataAccessTracing
         }
 
         /// <inheritdoc />
-        ~TracingDataSource()
-        {
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
-        }
+        ~TracingDataSource() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(CreateDbConnection))]
         private static extern DbConnection CreateInnerConnection(DbDataSource dataSource);

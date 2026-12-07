@@ -270,13 +270,6 @@ namespace DataAccessTracing
         }
 
         // dispose check
-        ~TracingDataReader()
-        {
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
-        }
+        ~TracingDataReader() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
     }
 }

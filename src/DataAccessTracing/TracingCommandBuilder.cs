@@ -235,14 +235,7 @@ namespace DataAccessTracing
         }
 
         // dispose check
-        ~TracingCommandBuilder()
-        {
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
-        }
+        ~TracingCommandBuilder() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
     }
 
     internal sealed class TracingCommandBuilder<TDbProviderFactory> : TracingCommandBuilder

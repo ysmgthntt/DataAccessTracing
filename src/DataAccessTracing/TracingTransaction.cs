@@ -167,11 +167,7 @@ namespace DataAccessTracing
         {
             // 終了しないまま回収された場合、 Dispose 漏れとして通知するため、長時間トランザクションの監視は停止する。
             _longRunningWatch?.Stop();
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
+            DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
         }
     }
 }

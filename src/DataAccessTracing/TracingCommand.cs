@@ -333,13 +333,6 @@ namespace DataAccessTracing
         }
 
         // dispose check
-        ~TracingCommand()
-        {
-            try
-            {
-                _traceHandler.OnDisposeLeakDetected(_info);
-            }
-            catch { }
-        }
+        ~TracingCommand() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
     }
 }
