@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/DataAccessTracing.Benchmarks/DataAccessTracing.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/sandbox/">
     <Project Path="sandbox/ConsoleAppNet10/ConsoleAppNet10.csproj" />
     <Project Path="sandbox/ConsoleAppNet35/ConsoleAppNet35.csproj" />
