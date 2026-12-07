@@ -182,21 +182,17 @@ namespace DataAccessTracing
         /// <inheritdoc />
         public override DbDataSource CreateDataSource(string connectionString)
         {
-            if (_customDataSource is null)
+            if (_customDataSource != false)
             {
                 var innerDataSource = _innerFactory.CreateDataSource(connectionString);
-                if (innerDataSource.GetType().FullName != "System.Data.Common.DefaultDataSource")
+                // 初回のみ型で判定し、以降は判定結果に従う。
+                if (_customDataSource == true || innerDataSource.GetType().FullName != "System.Data.Common.DefaultDataSource")
                 {
                     _customDataSource = true;
                     return new TracingDataSource(innerDataSource, TraceHandler, this);
                 }
                 _customDataSource = false;
                 innerDataSource.Dispose();
-            }
-            else if (_customDataSource.Value)
-            {
-                var innerDataSource = _innerFactory.CreateDataSource(connectionString);
-                return new TracingDataSource(innerDataSource, TraceHandler, this);
             }
             // DefaultDataSource は CreateDataSource を呼び出されたインスタンスの DbProviderFactory を使って動作する。
             // _innerFactory.CreateDataSource だと _innerFactory を使用した DefaultDataSource が作成されるため、
