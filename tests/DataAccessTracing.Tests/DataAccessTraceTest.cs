@@ -317,7 +317,6 @@ namespace DataAccessTracing.Tests
             var prefixes = defaults.StackTraceExcludedNamespacePrefixes;
             Assert.Contains("DefaultOptions.StackTraceExcludedNamespacePrefixes", Assert.Throws<InvalidOperationException>(() => defaults.StackTraceExcludedNamespacePrefixes = ["Custom."]).Message);
             Assert.Same(prefixes, defaults.StackTraceExcludedNamespacePrefixes);
-            Assert.False(defaults.StackTraceExcludedNamespacePrefixesSpecified);
         }
 
 #if NETFRAMEWORK

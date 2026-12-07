@@ -13,6 +13,10 @@ namespace DataAccessTracing
     /// </remarks>
     public sealed class DataAccessTracingOptions
     {
+        // 既定の除外プレフィックス。DefaultOptions の初期値として使用する。
+        // テストでプレフィックスを省略して TracingContext を作成した場合の既定値にも使用する。
+        internal static string[] DefaultNamespacePrefixes { get; } = ["System.", "Microsoft."];
+
         private readonly bool _isDefault;
 
         // ---- DefaultOptions のみで使用する ----
@@ -28,11 +32,6 @@ namespace DataAccessTracing
 
         private readonly IEnumerable<string>? _inheritedKeywords;
         private readonly SensitiveParameterMasking? _inheritedMasking;
-
-        // DefaultOptions のプレフィックスが初期値の場合は、getter の値と配列 (null) が一致しないため保持しない。
-        // 保持するのは DefaultOptions の StackTraceExcludedNamespacePrefixesSpecified が true の場合のみで、
-        // そのとき DefaultOptions の _defaultNamespacePrefixes は必ず非 null のため、
-        // _inheritedNamespacePrefixArray が非 null であることを、引き継いだプレフィックスがあることの判定に使う。
         private readonly IEnumerable<string>? _inheritedNamespacePrefixes;
         private readonly string[]? _inheritedNamespacePrefixArray;
 
@@ -51,7 +50,6 @@ namespace DataAccessTracing
             SensitiveParameterNameKeywords = source.SensitiveParameterNameKeywords;
             IsParameterInfoValueMaskingEnabled = source.IsParameterInfoValueMaskingEnabled;
             StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
-            StackTraceExcludedNamespacePrefixesSpecified = source.StackTraceExcludedNamespacePrefixesSpecified;
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
@@ -61,11 +59,8 @@ namespace DataAccessTracing
             {
                 _inheritedKeywords = source.SensitiveParameterNameKeywords;
                 _inheritedMasking = source._defaultSensitiveParameterMasking;
-                if (source.StackTraceExcludedNamespacePrefixesSpecified)
-                {
-                    _inheritedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
-                    _inheritedNamespacePrefixArray = source._defaultNamespacePrefixes;
-                }
+                _inheritedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
+                _inheritedNamespacePrefixArray = source._defaultNamespacePrefixes;
             }
         }
 
@@ -77,8 +72,7 @@ namespace DataAccessTracing
             ParameterBindingMode = ParameterBindingMode.Named;
             SensitiveParameterNameKeywords = Array.AsReadOnly(SensitiveParameterMasking.DefaultKeywords);
             IsParameterInfoValueMaskingEnabled = false;
-            StackTraceExcludedNamespacePrefixes = new List<string>() { "System.", "Microsoft." }.AsReadOnly();
-            StackTraceExcludedNamespacePrefixesSpecified = false;
+            StackTraceExcludedNamespacePrefixes = Array.AsReadOnly(DefaultNamespacePrefixes);
             IsCallerMethodCaptureEnabled = true;
             LongOpenConnectionThreshold = TimeSpan.Zero;
             LongRunningTransactionThreshold = TimeSpan.Zero;
@@ -86,6 +80,7 @@ namespace DataAccessTracing
 
             _isDefault = true;
             _defaultSensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
+            _defaultNamespacePrefixes = DefaultNamespacePrefixes;
         }
 
         internal static DataAccessTracingOptions CreateDefault() => new(new DefaultDataAccessTraceHandler());
@@ -215,7 +210,6 @@ namespace DataAccessTracing
                     value = Array.AsReadOnly(prefixes);
                 }
                 field = value;
-                StackTraceExcludedNamespacePrefixesSpecified = true;
             }
         }
 
@@ -301,9 +295,6 @@ namespace DataAccessTracing
             }
         }
 
-        // false の場合はプレフィックスの配列を使わず、既定のプレフィックス ("System.", "Microsoft.") の固定の判定を使う。
-        internal bool StackTraceExcludedNamespacePrefixesSpecified { get; private set; }
-
         // ---- TracingContext 作成時に使用する ----
 
         internal SensitiveParameterMasking GetSensitiveParameterMasking(string paramName)
@@ -322,10 +313,8 @@ namespace DataAccessTracing
             return new(SensitiveParameterMasking.CopyKeywords(SensitiveParameterNameKeywords, paramName), IsParameterInfoValueMaskingEnabled);
         }
 
-        // StackTraceExcludedNamespacePrefixesSpecified が true の場合のみ使用する。
         internal string[] GetNamespacePrefixes(string paramName)
         {
-            Debug.Assert(StackTraceExcludedNamespacePrefixesSpecified);
             // _defaultNamespacePrefixes は DefaultOptions の場合のみ非 null のため、DefaultOptions の場合はコピー済みの配列を使う。
             if (_defaultNamespacePrefixes is not null)
                 return _defaultNamespacePrefixes;

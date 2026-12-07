@@ -221,6 +221,16 @@ namespace DataAccessTracing
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static MethodBase? GetCallerMethod(int startFrameCount, TracingContext context)
         {
+            static bool StartsWithAny(string value, string[] prefixes)
+            {
+                foreach (var prefix in prefixes)
+                {
+                    if (value.StartsWith(prefix, StringComparison.Ordinal))
+                        return true;
+                }
+                return false;
+            }
+
             if (!context.IsCallerMethodCaptureEnabled)
                 return null;
 
@@ -240,28 +250,8 @@ namespace DataAccessTracing
                 // lambda method, anonymous type method, etc. are skipped.
                 if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
                     continue;
-                if (excludedPrefixes is null)
-                {
-                    if (!typeName.StartsWith("System.", StringComparison.Ordinal) &&
-                        !typeName.StartsWith("Microsoft.", StringComparison.Ordinal))
-                    {
-                        return method;
-                    }
-                }
-                else
-                {
-                    bool exclude = false;
-                    foreach (var excludePrefix in excludedPrefixes)
-                    {
-                        if (typeName.StartsWith(excludePrefix, StringComparison.Ordinal))
-                        {
-                            exclude = true;
-                            break;
-                        }
-                    }
-                    if (!exclude)
-                        return method;
-                }
+                if (!StartsWithAny(typeName, excludedPrefixes))
+                    return method;
             }
             return null;
         }
