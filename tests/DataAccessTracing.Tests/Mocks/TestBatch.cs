@@ -94,12 +94,19 @@ namespace DataAccessTracing.Tests.Mocks
             return Task.FromResult(ScalarResult);
         }
 
-        protected override Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+        protected override async Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
         {
             ReaderBehavior = behavior;
             Execute(cancellationToken);
-            return Task.FromResult(CreateReader());
+            if (DelaysExecuteReaderAsync)
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+            return CreateReader();
         }
+
+        // true の場合、ExecuteReaderAsync は中断してから完了する (再開後は呼び出し元のフレームがスタックにない)。
+        // 中断すると、再開後の続きの処理がタイマーのスレッド上で実行され、GC の時点でも MoveNext のフレームが残ってオブジェクトが回収されない。
+        // ファイナライザーで漏れを検出するテストが失敗するため、既定では中断しない。
+        public bool DelaysExecuteReaderAsync { get; set; }
 
         // 最後に作成した DataReader。破棄されたかどうかの確認に使用する。
         public DbDataReader? LastReader { get; private set; }

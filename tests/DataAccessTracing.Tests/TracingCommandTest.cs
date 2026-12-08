@@ -181,7 +181,7 @@ namespace DataAccessTracing.Tests
             using var cnn = new TestConnection();
             using var tracingConnection = new TracingConnection(cnn, traceHandler);
             using var trans = new TestTransaction(cnn, IsolationLevel.Chaos);
-            using var tracingTrans = new TracingTransaction(trans, new TracingContext(traceHandler), tracingConnection);
+            using var tracingTrans = new TracingTransaction(trans, new TracingContext(traceHandler), null, tracingConnection);
             Assert.Null(tracingCommand.Transaction);
             Assert.Null(cmd.Transaction);
             tracingCommand.Transaction = tracingTrans;
@@ -201,8 +201,8 @@ namespace DataAccessTracing.Tests
             using var otherTracingConnection = new TracingConnection(otherConnection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
-            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), tracingConnection);
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), null, tracingConnection);
+            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), null, tracingConnection);
             command.Connection = tracingConnection;
             command.Transaction = tracingTransaction;
 
@@ -244,7 +244,7 @@ namespace DataAccessTracing.Tests
             using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), null, tracingConnection);
             command.Connection = tracingConnection;
             command.Transaction = tracingTransaction;
 
@@ -762,6 +762,36 @@ namespace DataAccessTracing.Tests
         }
 #else
         public void ExecuteReaderAsyncTest() { }
+#endif
+
+        [Fact]
+#if !NET35
+        public async Task ExecuteReaderAsyncCapturesCreationMethodBeforeAwait()
+        {
+            // 内部のコマンドの ExecuteReaderAsync が中断しても、await の前に取得した呼び出し元になる。
+            DataReaderInfo? readerInfo = null;
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                ConnectionClosed = (_) => { },
+                CommandExecuting = (_) => { },
+                CommandExecuted = (_) => { },
+                DataReaderClosed = info => readerInfo = info,
+            };
+            using var cnn = new TestConnection();
+            using var tracingConnection = new TracingConnection(cnn, traceHandler);
+            using var tracingCommand = tracingConnection.CreateCommand();
+            ((TestCommand)((TracingCommand)tracingCommand).GetInnerCommand()).DelaysExecuteReaderAsync = true;
+            tracingConnection.ConnectionString = "test";
+            tracingConnection.Open();
+            using (var reader = await tracingCommand.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+                reader.Close();
+            var fullName = readerInfo?.CreationMethod?.DeclaringType?.FullName;
+            Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false, fullName ?? "(null)");
+            Assert.True(fullName?.Contains(nameof(ExecuteReaderAsyncCapturesCreationMethodBeforeAwait)) ?? false, fullName ?? "(null)");
+        }
+#else
+        public void ExecuteReaderAsyncCapturesCreationMethodBeforeAwait() { }
 #endif
 
         // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
@@ -1322,17 +1352,10 @@ namespace DataAccessTracing.Tests
                 UnusedObjectDetected = (info) =>
                 {
                     Assert.Equal(kind, info.Kind);
+                    // トランザクションも、内部の接続の BeginDbTransactionAsync が中断する前に取得した呼び出し元になる。
                     var fullName = info.CreationMethod?.DeclaringType?.FullName;
-                    if (kind != DbObjectKind.Transaction)
-                    {
-                        Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false, fullName ?? "(null)");
-                        Assert.True(fullName?.Contains(nameof(UnusedAsync)) ?? false, fullName ?? "(null)");
-                    }
-                    else
-                    {
-                        Assert.True(fullName?.Contains(nameof(TestConnection)) ?? false, fullName ?? "(null)");
-                        Assert.True(fullName?.Contains("BeginDbTransactionAsync") ?? false, fullName ?? "(null)");
-                    }
+                    Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false, fullName ?? "(null)");
+                    Assert.True(fullName?.Contains(nameof(UnusedAsync)) ?? false, fullName ?? "(null)");
                     unusedCount++;
                 },
             };

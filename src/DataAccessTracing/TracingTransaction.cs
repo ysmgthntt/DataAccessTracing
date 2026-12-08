@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using System.Data.Common;
+using System.Reflection;
 using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing
@@ -14,7 +15,7 @@ namespace DataAccessTracing
 
         internal TransactionInfo Info => _info;
 
-        internal TracingTransaction(DbTransaction innerTransaction, TracingContext context, TracingConnection? connection, bool beginTrans = true)
+        internal TracingTransaction(DbTransaction innerTransaction, TracingContext context, MethodBase? creationMethod, TracingConnection? connection, bool beginTrans = true)
         {
             _innerTransaction = innerTransaction;
             _traceHandler = context.TraceHandler;
@@ -32,7 +33,7 @@ namespace DataAccessTracing
                     : _innerTransaction.IsolationLevel;
 #endif
 
-                _info = new TransactionInfo(context, connection?.Info ?? new ConnectionInfo(context, stopwatch), isolationLevel, stopwatch);
+                _info = new TransactionInfo(creationMethod, connection?.Info ?? new ConnectionInfo(context, stopwatch), isolationLevel, stopwatch);
 
                 if (beginTrans)
                     _traceHandler.OnBeginTransaction(_info);
@@ -68,7 +69,7 @@ namespace DataAccessTracing
             var tracingConnection = innerConnection is null ? null
                 : assignedConnection?.InnerConnection == innerConnection ? assignedConnection
                 : TracingConnection.Wrap(innerConnection, context);
-            var tracingTransaction = new TracingTransaction(innerTransaction, context, tracingConnection, beginTrans: false);
+            var tracingTransaction = new TracingTransaction(innerTransaction, context, DataAccessTrace.GetCallerMethod(2, context), tracingConnection, beginTrans: false);
             // 自動生成した TracingTransaction は、元の Transaction を利用者が Dispose しても、その TracingTransaction 自体は Dispose されない。
             // そのため、実際には元の Transaction を適切に破棄していても、 Dispose 漏れと検出してしまう。
             GC.SuppressFinalize(tracingTransaction);

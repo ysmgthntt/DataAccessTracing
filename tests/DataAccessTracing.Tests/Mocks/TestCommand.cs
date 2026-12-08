@@ -73,6 +73,11 @@ namespace DataAccessTracing.Tests.Mocks
 
         public DataTable? ExecuteReaderDataTable;
 
+        // true の場合、ExecuteReaderAsync は中断してから完了する (再開後は呼び出し元のフレームがスタックにない)。
+        // 中断すると、再開後の続きの処理がタイマーのスレッド上で実行され、GC の時点でも MoveNext のフレームが残ってオブジェクトが回収されない。
+        // ファイナライザーで漏れを検出するテストが失敗するため、既定では中断しない。
+        public bool DelaysExecuteReaderAsync { get; set; }
+
         // 最後に作成した DataReader。破棄されたかどうかの確認に使用する。
         public TestDataReader? LastReader { get; private set; }
 
@@ -118,6 +123,8 @@ namespace DataAccessTracing.Tests.Mocks
             ExecuteAction?.Invoke();
             if (ThrowException is not null)
                 throw ThrowException;
+            if (DelaysExecuteReaderAsync)
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
             if (ExecuteReaderDataTable is null)
                 return LastReader = new TestDataReader(null!, (TestConnection?)Connection, behavior) { DisposeException = ReaderDisposeException };
             else
