@@ -253,6 +253,8 @@ namespace DataAccessTracing
 
         private static Action<DbCommand>? CreateDeriveParametersMethodProxy()
         {
+            // DeriveParameters は static で、ビルダーのインスタンスを作成せずに呼ばれることもあるため、
+            // 内部のビルダーの型を知るために一時的にビルダーを作成する。
             var innerFactory = TracingProviderFactory<TDbProviderFactory>.Instance.InnerFactory;
             using var cb = innerFactory.CreateCommandBuilder();
             if (cb is null)
