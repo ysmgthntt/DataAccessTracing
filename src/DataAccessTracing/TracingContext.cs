@@ -10,26 +10,35 @@ namespace DataAccessTracing
         DataAccessTraceHandler traceHandler,
         bool isParameterValidationEnabled = false,
         ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
-        string[]? stackTraceExcludedNamespacePrefixes = null,
         SensitiveParameterMasking? sensitiveParameterMasking = null,
         bool isCallerMethodCaptureEnabled = true,
+        string[]? stackTraceExcludedNamespacePrefixes = null,
+        bool isAsyncCallerMethodResolutionEnabled = false,
         TimeSpan longOpenConnectionThreshold = default,
         TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null,
-        bool isAsyncCallerMethodResolutionEnabled = false,
         Func<IStopwatch>? stopwatchFactory = null,
         ITimerScheduler? timerScheduler = null)
     {
-        internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? new(SensitiveParameterMasking.DefaultKeywords, false);
+        // ハンドラー
         internal DataAccessTraceHandler TraceHandler { get; } = traceHandler;
+
+        // パラメーター
         internal bool IsParameterValidationEnabled { get; private set; } = isParameterValidationEnabled;
         internal ParameterBindingMode ParameterBindingMode { get; } = parameterBindingMode;
-        internal string[] StackTraceExcludedNamespacePrefixes { get; } = stackTraceExcludedNamespacePrefixes ?? DataAccessTracingOptions.DefaultNamespacePrefixes;
+        internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? new(SensitiveParameterMasking.DefaultKeywords, false);
+
+        // 呼び出し元メソッドの取得
         internal bool IsCallerMethodCaptureEnabled { get; } = isCallerMethodCaptureEnabled;
+        internal string[] StackTraceExcludedNamespacePrefixes { get; } = stackTraceExcludedNamespacePrefixes ?? DataAccessTracingOptions.DefaultNamespacePrefixes;
+        internal bool IsAsyncCallerMethodResolutionEnabled { get; } = isAsyncCallerMethodResolutionEnabled;
+
+        // 検出のしきい値
         internal TimeSpan LongOpenConnectionThreshold { get; } = longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
-        internal bool IsAsyncCallerMethodResolutionEnabled { get; } = isAsyncCallerMethodResolutionEnabled;
+
+        // テスト用の差し替え
         internal Func<IStopwatch> StopwatchFactory { get; } = stopwatchFactory ?? SystemStopwatch.Factory;
         internal ITimerScheduler TimerScheduler { get; } = timerScheduler ?? SystemTimerScheduler.Instance;
 
@@ -66,11 +75,11 @@ namespace DataAccessTracing
         {
             ArgumentNullException.ThrowIfNull(options);
             // プレフィックスとキーワードが DefaultOptions で設定した値から変更されていなければ、コピー済みの値の参照がそのまま返る。
-            var prefixes = options.GetNamespacePrefixes(nameof(options));
             var masking = options.GetSensitiveParameterMasking(nameof(options));
-            _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, prefixes, masking,
-                options.IsCallerMethodCaptureEnabled, options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold,
-                CreateOpenConnectionCounter(options.OpenConnectionCountThreshold), options.IsAsyncCallerMethodResolutionEnabled);
+            var prefixes = options.GetNamespacePrefixes(nameof(options));
+            _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, masking,
+                options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
+                options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold));
         }
 
         internal TracingContextStore(TracingContext context)
