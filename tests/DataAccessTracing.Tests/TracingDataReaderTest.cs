@@ -200,7 +200,7 @@ namespace DataAccessTracing.Tests
             var context = new TracingContext(handler);
             var executionId = Guid.NewGuid();
 
-            using (var reader = new TracingDataReader(table.CreateDataReader(), context, executionId, null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+            using (var reader = new TracingDataReader(table.CreateDataReader(), context, executionId, null, CommandBehavior.Default, null))
             {
                 foreach (IDataRecord row in reader)
                     values.Add(row.GetInt32(0));
@@ -233,7 +233,7 @@ namespace DataAccessTracing.Tests
             };
             var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } });
 
-            using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+            using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, CommandBehavior.Default, null))
             {
                 Assert.True(reader.Read());
                 // 入れ子の DataReader はトレースせず、内部の DataReader が返したものをそのまま返す。
@@ -252,7 +252,7 @@ namespace DataAccessTracing.Tests
             var context = new TracingContext(new TestTraceHandler { DataReaderClosed = _ => { } });
             using var innerReader = new TestDataReader(table.CreateDataReader(), null, CommandBehavior.Default);
 
-            using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+            using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, CommandBehavior.Default, null))
             {
                 Assert.True(reader.Read());
                 Assert.Throws<NotSupportedException>(() => reader.GetData(0));
@@ -278,7 +278,7 @@ namespace DataAccessTracing.Tests
                 var context = new TracingContext(handler);
                 int rowsRead = 0;
 
-                using (var reader = new TracingDataReader(table.CreateDataReader(), context, Guid.NewGuid(), null, SystemStopwatch.Factory(), CommandBehavior.Default, null))
+                using (var reader = new TracingDataReader(table.CreateDataReader(), context, Guid.NewGuid(), null, CommandBehavior.Default, null))
                 {
                     foreach (IDataRecord row in reader)
                         rowsRead++;
@@ -320,7 +320,7 @@ namespace DataAccessTracing.Tests
                     bool closesOnCompletion = (behavior & CommandBehavior.CloseConnection) != 0 && !earlyExit;
                     int rowsRead = 0;
 
-                    using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, SystemStopwatch.Factory(), behavior, null))
+                    using (var reader = new TracingDataReader(innerReader, context, Guid.NewGuid(), null, behavior, null))
                     {
                         foreach (IDataRecord row in reader)
                         {

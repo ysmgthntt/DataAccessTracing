@@ -14,26 +14,20 @@ namespace DataAccessTracing
         private TracingConnection? _connection;
         private TracingTransaction? _transaction;
         private readonly TracingContext _context;
-        private readonly Func<IStopwatch> _stopwatchFactory;
         private readonly CommandInfo _info;
 
         internal TracingBatch(DbBatch innerBatch, TracingContext context, TracingConnection? connection)
-            : this(innerBatch, context, connection, SystemStopwatch.Factory)
-        { }
-
-        internal TracingBatch(DbBatch innerBatch, TracingContext context, TracingConnection? connection, Func<IStopwatch> stopwatchFactory)
         {
             _innerBatch = innerBatch;
             _traceHandler = context.TraceHandler;
             _connection = connection;
             _context = context;
-            _stopwatchFactory = stopwatchFactory;
             _info = new(context, isBatch: true);
         }
 
         // for Test
         internal TracingBatch(DbBatch innerBatch, DataAccessTraceHandler traceHandler, TracingConnection? connection = null, Func<IStopwatch>? stopwatchFactory = null)
-            : this(innerBatch, new TracingContext(traceHandler), connection, stopwatchFactory ?? SystemStopwatch.Factory)
+            : this(innerBatch, new TracingContext(traceHandler, stopwatchFactory: stopwatchFactory), connection)
         { }
 
         public override int Timeout
@@ -52,7 +46,7 @@ namespace DataAccessTracing
                 var tracingConnection = value switch
                 {
                     TracingConnection connection => connection,
-                    DbConnection connection => TracingConnection.Wrap(connection, _context, _stopwatchFactory),
+                    DbConnection connection => TracingConnection.Wrap(connection, _context),
                     null => null,
                 };
                 _innerBatch.Connection = tracingConnection?.InnerConnection;
@@ -68,7 +62,7 @@ namespace DataAccessTracing
                 var tracingTransaction = value switch
                 {
                     TracingTransaction transaction => transaction,
-                    DbTransaction transaction => TracingTransaction.Wrap(transaction, _context, _connection, _stopwatchFactory),
+                    DbTransaction transaction => TracingTransaction.Wrap(transaction, _context, _connection),
                     null => null,
                 };
                 _innerBatch.Transaction = tracingTransaction?.InnerTransaction;
@@ -135,7 +129,7 @@ namespace DataAccessTracing
                 throw;
             }
             NotifyReaderExecuted(info, innerReader, behavior, connection);
-            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
+            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, behavior, connection);
         }
 
         public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken = default)
@@ -189,7 +183,7 @@ namespace DataAccessTracing
                 throw;
             }
             NotifyReaderExecuted(info, innerReader, behavior, connection);
-            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
+            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, behavior, connection);
         }
 
         [SuppressMessage("Usage", "CA2215")]
@@ -243,7 +237,7 @@ namespace DataAccessTracing
         {
             Used();
             var callerMethod = DataAccessTrace.GetCallerMethod(2 /* 3 */, _context);
-            var stopwatch = _stopwatchFactory();
+            var stopwatch = _context.StopwatchFactory();
             var connectionInfo = _connection?.Info;
             var transactionInfo = _transaction?.Info;
             var batchExecutionId = Guid.NewGuid();

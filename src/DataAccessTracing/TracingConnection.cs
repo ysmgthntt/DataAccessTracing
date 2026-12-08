@@ -15,8 +15,6 @@ namespace DataAccessTracing
         private readonly DataAccessTraceHandler _traceHandler;
         private TracingProviderFactory? _factory;
         private readonly TracingContext _context;
-        private readonly Func<IStopwatch> _stopwatchFactory;
-        private readonly ITimerScheduler _timerScheduler;
         private ThresholdWatch<ConnectionInfo>? _openWatch;
         // Open 通知は内部の接続の StateChange から呼ばれ、そこではプロバイダーのフレームを呼び出し元と誤認するため、
         // Open / OpenAsync の入口で取得しておき、 Open 通知時に使う。 Open / OpenAsync の完了時に消す。
@@ -30,20 +28,13 @@ namespace DataAccessTracing
 
         internal ConnectionInfo Info => _info;
 
-        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory)
-            : this(innerConnection, context, factory, SystemStopwatch.Factory)
-        { }
-
-        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory, Func<IStopwatch> stopwatchFactory, ITimerScheduler? timerScheduler = null,
-            bool isWrapped = false)
+        internal TracingConnection(DbConnection innerConnection, TracingContext context, TracingProviderFactory? factory, bool isWrapped = false)
         {
             _innerConnection = innerConnection;
             _traceHandler = context.TraceHandler;
             _factory = factory;
             _context = context;
-            _stopwatchFactory = stopwatchFactory;
-            _timerScheduler = timerScheduler ?? SystemTimerScheduler.Instance;
-            _info = new(context, _stopwatchFactory());
+            _info = new(context, context.StopwatchFactory());
             // Wrap で作成した場合は、ファイナライザーが抑止され、同じ接続を何度も Wrap できるため、正しく数えられない。
             _openConnectionCounter = isWrapped ? null : context.OpenConnectionCounter;
 
@@ -69,12 +60,12 @@ namespace DataAccessTracing
 
         // for Test
         internal TracingConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler, Func<IStopwatch>? stopwatchFactory = null)
-            : this(innerConnection, new TracingContext(traceHandler), null, stopwatchFactory ?? SystemStopwatch.Factory)
+            : this(innerConnection, new TracingContext(traceHandler, stopwatchFactory: stopwatchFactory), null)
         { }
 
         internal DbConnection InnerConnection => _innerConnection;
 
-        internal static TracingConnection Wrap(DbConnection innerConnection, TracingContext context, Func<IStopwatch> stopwatchFactory)
+        internal static TracingConnection Wrap(DbConnection innerConnection, TracingContext context)
         {
             // Wrap で作成した TracingConnection は Dispose されないため、 innerConnection.StateChange の購読が解除されない。
             // 同じ接続を何度も Wrap すると、 Open / Close のたびに TracingConnection の数だけ OnConnectionOpened / OnConnectionClosed が通知される。
@@ -82,7 +73,7 @@ namespace DataAccessTracing
             // TracingConnection は innerConnection が回収されれば一緒に回収されるため、メモリリークにはならない。
             // Command.Connection / Transaction には基本的に TracingConnection 経由のオブジェクトがセットされる想定で、
             // Wrap は生のオブジェクトがセットされた場合の保険のため、通知の重複は許容して現状のままとする。
-            var connection = new TracingConnection(innerConnection, context, null, stopwatchFactory, isWrapped: true);
+            var connection = new TracingConnection(innerConnection, context, null, isWrapped: true);
             // The caller owns the original connection and may dispose it without disposing this wrapper.
             GC.SuppressFinalize(connection);
             return connection;
@@ -180,7 +171,7 @@ namespace DataAccessTracing
         {
             try
             {
-                return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory(), timerScheduler: _timerScheduler);
+                return new TracingTransaction(innerTransaction, _context, this);
             }
             catch
             {
@@ -196,7 +187,7 @@ namespace DataAccessTracing
         protected override DbCommand CreateDbCommand()
         {
             var innerCommand = _innerConnection.CreateCommand();
-            return new TracingCommand(innerCommand, _context, this, _stopwatchFactory);
+            return new TracingCommand(innerCommand, _context, this);
         }
 
         protected override object? GetService(Type service) => ((IServiceProvider)_innerConnection).GetService(service);
@@ -276,7 +267,7 @@ namespace DataAccessTracing
         protected override DbBatch CreateDbBatch()
         {
             var innerBatch = CreateInnerBatch(_innerConnection);
-            return new TracingBatch(innerBatch, _context, this, _stopwatchFactory);
+            return new TracingBatch(innerBatch, _context, this);
         }
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(CreateDbBatch))]
@@ -329,7 +320,7 @@ namespace DataAccessTracing
             if (threshold == TimeSpan.Zero)
                 return;
             // Close が通知されずに再度 Open が通知された場合は、前回の監視を停止して置き換える。
-            var watch = ThresholdWatch<ConnectionInfo>.Start(_traceHandler, _info, static (handler, info) => handler.OnLongOpenConnectionDetected(info), threshold, _timerScheduler);
+            var watch = ThresholdWatch<ConnectionInfo>.Start(_traceHandler, _info, static (handler, info) => handler.OnLongOpenConnectionDetected(info), threshold, _context.TimerScheduler);
             Interlocked.Exchange(ref _openWatch, watch)?.Stop();
         }
 

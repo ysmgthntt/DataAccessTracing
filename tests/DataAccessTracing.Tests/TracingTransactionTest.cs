@@ -22,7 +22,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var tracingConnection = new TracingConnection(connection, traceHandler);
             using var oracleTrans = new System.Data.OracleClient.OracleTransaction(connection, IsolationLevel.Unspecified);
-            using var tracingTrans = new TracingTransaction(oracleTrans, new TracingContext(traceHandler), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTrans = new TracingTransaction(oracleTrans, new TracingContext(traceHandler), tracingConnection);
             Assert.Equal(IsolationLevel.ReadCommitted, tracingTrans.Info.IsolationLevel);
         }
 #else
@@ -39,19 +39,19 @@ namespace DataAccessTracing.Tests
             using var existing = new TracingConnection(connection, handler);
             var context = new TracingContext(handler);
             using var matchingTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var matching = TracingTransaction.Wrap(matchingTransaction, context, existing, SystemStopwatch.Factory);
+            using var matching = TracingTransaction.Wrap(matchingTransaction, context, existing);
             Assert.Same(existing, matching.Connection);
             Assert.Same(existing.Info, matching.Info.ConnectionInfo);
 
             using var otherTransaction = new TestTransaction(otherConnection, IsolationLevel.ReadCommitted);
-            using var other = TracingTransaction.Wrap(otherTransaction, context, existing, SystemStopwatch.Factory);
+            using var other = TracingTransaction.Wrap(otherTransaction, context, existing);
             using var otherTracingConnection = Assert.IsType<TracingConnection>(other.Connection);
             Assert.NotSame(existing, otherTracingConnection);
             Assert.Same(otherConnection, otherTracingConnection.InnerConnection);
             Assert.Same(otherTracingConnection.Info, other.Info.ConnectionInfo);
 
             using var detached = new DetachedTestTransaction(connection);
-            using var wrappedDetached = TracingTransaction.Wrap(detached, context, null, SystemStopwatch.Factory);
+            using var wrappedDetached = TracingTransaction.Wrap(detached, context, null);
             Assert.Null(wrappedDetached.Connection);
             //Assert.Null(wrappedDetached.Info.ConnectionInfo);
             Assert.Equal(0, beginCount);
@@ -505,8 +505,8 @@ namespace DataAccessTracing.Tests
         private static TracingConnection CreateOpenedConnection(TestConnection innerConnection, DataAccessTraceHandler traceHandler,
             TimeSpan threshold, ITimerScheduler scheduler)
         {
-            var context = new TracingContext(traceHandler, longRunningTransactionThreshold: threshold);
-            var connection = new TracingConnection(innerConnection, context, null, SystemStopwatch.Factory, scheduler);
+            var context = new TracingContext(traceHandler, longRunningTransactionThreshold: threshold, timerScheduler: scheduler);
+            var connection = new TracingConnection(innerConnection, context, null);
             connection.ConnectionString = "test";
             connection.Open();
             return connection;
@@ -603,7 +603,7 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, context, null);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
-            using var wrapped = TracingTransaction.Wrap(innerTransaction, context, connection, SystemStopwatch.Factory);
+            using var wrapped = TracingTransaction.Wrap(innerTransaction, context, connection);
             Assert.Null(wrapped.GetPrivateFieldValue<ThresholdWatch<TransactionInfo>>("_longRunningWatch"));
         }
 

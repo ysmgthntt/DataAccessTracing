@@ -5,6 +5,7 @@ namespace DataAccessTracing
     // 引数の既定値 (null の場合の初期値への置き換えを含む) は、テストで省略して作成するためのもの。
     // DefaultOptions の現在の値ではなく初期値を使い、DefaultOptions を変更するテストの影響を受けないようにする。
     // ライブラリでは TracingContextStore がオプションからすべての値を指定して作成する。
+    // ストップウォッチとタイマーはオプションの設定ではなく、テストで差し替えるためのもの。ライブラリでは常に既定値を使う。
     internal sealed class TracingContext(
         DataAccessTraceHandler traceHandler,
         bool isParameterValidationEnabled = false,
@@ -14,7 +15,9 @@ namespace DataAccessTracing
         bool isCallerMethodCaptureEnabled = true,
         TimeSpan longOpenConnectionThreshold = default,
         TimeSpan longRunningTransactionThreshold = default,
-        OpenConnectionCounter? openConnectionCounter = null)
+        OpenConnectionCounter? openConnectionCounter = null,
+        Func<IStopwatch>? stopwatchFactory = null,
+        ITimerScheduler? timerScheduler = null)
     {
         internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? new(SensitiveParameterMasking.DefaultKeywords, false);
         internal DataAccessTraceHandler TraceHandler { get; } = traceHandler;
@@ -25,6 +28,8 @@ namespace DataAccessTracing
         internal TimeSpan LongOpenConnectionThreshold { get; } = longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
+        internal Func<IStopwatch> StopwatchFactory { get; } = stopwatchFactory ?? SystemStopwatch.Factory;
+        internal ITimerScheduler TimerScheduler { get; } = timerScheduler ?? SystemTimerScheduler.Instance;
 
         // 作成済みのオブジェクトは作成時の TracingContext を保持し続けるため、変更せずに複製を作る。
         internal TracingContext WithParameterValidation(bool enabled)
