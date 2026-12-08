@@ -1,10 +1,9 @@
 using DataAccessTracing.Diagnostics;
 
-#pragma warning disable IDE0305
-
 namespace DataAccessTracing
 {
-    // 引数の既定値 (null の場合の DefaultOptions の値などへの置き換えを含む) は、テストで省略して作成するためのもの。
+    // 引数の既定値 (null の場合の初期値への置き換えを含む) は、テストで省略して作成するためのもの。
+    // DefaultOptions の現在の値ではなく初期値を使い、DefaultOptions を変更するテストの影響を受けないようにする。
     // ライブラリでは TracingContextStore がオプションからすべての値を指定して作成する。
     internal sealed class TracingContext(
         DataAccessTraceHandler traceHandler,
@@ -17,7 +16,7 @@ namespace DataAccessTracing
         TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null)
     {
-        internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
+        internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? new(SensitiveParameterMasking.DefaultKeywords, false);
         internal DataAccessTraceHandler TraceHandler { get; } = traceHandler;
         internal bool IsParameterValidationEnabled { get; private set; } = isParameterValidationEnabled;
         internal ParameterBindingMode ParameterBindingMode { get; } = parameterBindingMode;

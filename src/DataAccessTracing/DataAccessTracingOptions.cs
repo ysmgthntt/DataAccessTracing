@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
 
@@ -304,17 +303,6 @@ namespace DataAccessTracing
             => ReferenceEquals(StackTraceExcludedNamespacePrefixes, _namespacePrefixArraySource)
                 ? _namespacePrefixArray
                 : CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
-
-        // ---- DefaultOptions のみで使用する ----
-
-        internal SensitiveParameterMasking SensitiveParameterMasking
-        {
-            get
-            {
-                Debug.Assert(_isDefault);
-                return _sensitiveParameterMasking;
-            }
-        }
 
         // ---- ヘルパー ----
 
