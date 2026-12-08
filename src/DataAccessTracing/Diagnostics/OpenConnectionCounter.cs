@@ -9,8 +9,6 @@ namespace DataAccessTracing.Diagnostics
         private int _count;
         private bool _notified;
 
-        internal int Threshold => threshold;
-
         // 通知が必要な場合は true を返す。通知はロックの外で行う。
         internal bool Increment(out int count)
         {
