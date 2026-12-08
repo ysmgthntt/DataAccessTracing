@@ -276,7 +276,11 @@ namespace DataAccessTracing.Tests
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
             options.OpenConnectionCountThreshold = 0;
             var counter = Assert.IsType<OpenConnectionCounter>(factory.ContextStore.Current.OpenConnectionCounter);
-            Assert.Equal(50, counter.Threshold);
+            // 作成後にオプションを変更しても、作成時の閾値 50 で判定される。
+            for (int i = 1; i < 50; i++)
+                Assert.False(counter.Increment(out _));
+            Assert.True(counter.Increment(out int count));
+            Assert.Equal(50, count);
             // パラメーター検証の切り替えで TracingContext が作り直されても、同じカウンターが引き継がれる。
             factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
             Assert.Same(counter, factory.ContextStore.Current.OpenConnectionCounter);
