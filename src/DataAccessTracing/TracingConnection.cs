@@ -170,17 +170,18 @@ namespace DataAccessTracing
 
         protected override DbTransaction BeginDbTransaction(System.Data.IsolationLevel isolationLevel)
         {
+            var creationMethod = DataAccessTrace.GetCallerMethod(2, _context);
             var innerTransaction = _innerConnection.BeginTransaction(isolationLevel);
-            return WrapBegunTransaction(innerTransaction);
+            return WrapBegunTransaction(innerTransaction, creationMethod);
         }
 
         // OnBeginTransaction などで例外が発生した場合、呼び出し元は内部のトランザクションを受け取れず破棄できないため、ここで破棄する。
         // 破棄時の例外は無視し、きっかけとなった例外を伝える。
-        private TracingTransaction WrapBegunTransaction(DbTransaction innerTransaction)
+        private TracingTransaction WrapBegunTransaction(DbTransaction innerTransaction, MethodBase? creationMethod)
         {
             try
             {
-                return new TracingTransaction(innerTransaction, _context, this, _stopwatchFactory(), timerScheduler: _timerScheduler);
+                return new TracingTransaction(innerTransaction, _context, creationMethod, this, _stopwatchFactory(), timerScheduler: _timerScheduler);
             }
             catch
             {
@@ -243,8 +244,10 @@ namespace DataAccessTracing
 
         protected override async ValueTask<DbTransaction> BeginDbTransactionAsync(System.Data.IsolationLevel isolationLevel, CancellationToken cancellationToken)
         {
+            // 内部の接続の処理が中断すると、再開後のスタックには呼び出し元のフレームがないため、await の前に取得する。
+            var creationMethod = DataAccessTrace.GetCallerMethod(2, _context);
             var innerTransaction = await _innerConnection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
-            return WrapBegunTransaction(innerTransaction);
+            return WrapBegunTransaction(innerTransaction, creationMethod);
         }
 
         public override Task ChangeDatabaseAsync(string databaseName, CancellationToken cancellationToken = default)

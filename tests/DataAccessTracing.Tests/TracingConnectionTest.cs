@@ -217,9 +217,10 @@ namespace DataAccessTracing.Tests
                 BeginTransaction = (info) =>
                 {
                     Assert.Equal(DbObjectKind.Transaction, info.Kind);
+                    // 内部の接続の BeginDbTransactionAsync が中断しても、await の前に取得した呼び出し元になる。
                     var fullName = info.CreationMethod?.DeclaringType?.FullName;
-                    Assert.True(fullName?.Contains(nameof(TestConnection)) ?? false, fullName ?? "(null)");
-                    Assert.True(fullName?.Contains("BeginDbTransactionAsync") ?? false, fullName ?? "(null)");
+                    Assert.True(fullName?.Contains(nameof(TracingConnectionTest)) ?? false, fullName ?? "(null)");
+                    Assert.True(fullName?.Contains(nameof(BeginTransactionAsync)) ?? false, fullName ?? "(null)");
                     Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
                     Assert.Equal(TimeSpan.Zero, info.Duration);
                     beginTransCount++;
