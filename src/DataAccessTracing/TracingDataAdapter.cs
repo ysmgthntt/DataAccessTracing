@@ -79,6 +79,8 @@ namespace DataAccessTracing
             _innerAdapter.UpdateCommand = GetInnerCommand(UpdateCommand);
             _innerAdapter.DeleteCommand = GetInnerCommand(DeleteCommand);
 
+            // バッチ実行では、 RowUpdating は行ごとに発生するがバッチに追加するだけで、実行と RowUpdated はバッチごとに 1 回になる。
+            // 行ごとに開始と終了を対応付ける以下の通知が成り立たず、終了のない開始の通知だけが出てしまうため、トレースの対象外とする。
             if (_innerAdapter.UpdateBatchSize != 1)
                 return _innerAdapter.Update(dataSet);
 
@@ -86,6 +88,33 @@ namespace DataAccessTracing
             DataRow? pendingRow = null;
             var commandInfos = new Dictionary<IDbCommand, CommandInfo>();
             var caller = DataAccessTrace.GetCallerMethod(2, _context);
+            CommandExecutionInfo CreateExecutionInfo(RowUpdatingEventArgs e, DbCommand command)
+            {
+                var statementCommand = e.StatementType switch
+                {
+                    StatementType.Insert => InsertCommand,
+                    StatementType.Update => UpdateCommand,
+                    StatementType.Delete => DeleteCommand,
+                    _ => null,
+                };
+                if (statementCommand is TracingCommand tracingCommand && tracingCommand.Wraps(command))
+                    return tracingCommand.CreateExecutionInfo(nameof(Update), caller);
+
+                // アダプターに設定されたコマンドは上で処理済みのため、ここに来るのはラッパーのないコマンド（内部の CommandBuilder が作ったものなど）だけである。
+                // それらのコマンドは SelectCommand の接続とトランザクションを引き継いでいるため、 SelectCommand から情報を取得する。
+                if (!commandInfos.TryGetValue(command, out var commandInfo))
+                {
+                    commandInfo = new CommandInfo(_context);
+                    commandInfos.Add(command, commandInfo);
+                }
+                var selectCommand = SelectCommand as TracingCommand;
+                var connectionInfo = selectCommand?.Connection is TracingConnection connection && connection.InnerConnection == command.Connection
+                    ? connection.Info : null;
+                var transactionInfo = selectCommand?.Transaction is TracingTransaction transaction && transaction.InnerTransaction == command.Transaction
+                    ? transaction.Info : null;
+                return new CommandExecutionInfo(commandInfo, connectionInfo, transactionInfo, command.CommandText, command.CommandType,
+                    command.Parameters, nameof(Update), caller, _context, _context.StopwatchFactory());
+            }
             void TraceRowUpdating(RowUpdatingEventArgs e)
             {
                 pending?.Dispose();
@@ -94,13 +123,7 @@ namespace DataAccessTracing
                 if (e.Status != UpdateStatus.Continue || e.Command is not DbCommand command)
                     return;
 
-                if (!commandInfos.TryGetValue(command, out var commandInfo))
-                {
-                    commandInfo = new CommandInfo(_context);
-                    commandInfos.Add(command, commandInfo);
-                }
-                var info = new CommandExecutionInfo(commandInfo, null, null, command.CommandText, command.CommandType,
-                    command.Parameters, nameof(Update), caller, _context, _context.StopwatchFactory());
+                var info = CreateExecutionInfo(e, command);
                 try
                 {
                     _traceHandler.NotifyCommandExecuting(info);
