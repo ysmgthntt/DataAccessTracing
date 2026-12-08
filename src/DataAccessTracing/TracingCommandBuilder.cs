@@ -129,14 +129,13 @@ namespace DataAccessTracing
             SetDataAdapter();
             TracingCommand? tracingCommand = command as TracingCommand;
             DbCommand? oldInnerCommand = null;
-            TracingConnection? tracingConnection = null;
-            TracingTransaction? tracingTransaction = null;
             if (tracingCommand is not null)
-            {
                 command = oldInnerCommand = tracingCommand.GetInnerCommand();
-                tracingConnection = tracingCommand.Connection as TracingConnection;
-                tracingTransaction = tracingCommand.Transaction as TracingTransaction;
-            }
+            // command が null の場合、内部のビルダーは SelectCommand の接続とトランザクションでコマンドを新しく作る。
+            // そのため SelectCommand のラッパーと対応付け、 TracingConnection.Wrap で別のラッパーが作られないようにする。
+            var sourceCommand = tracingCommand ?? (DataAdapter?.SelectCommand as TracingCommand);
+            var tracingConnection = sourceCommand?.Connection as TracingConnection;
+            var tracingTransaction = sourceCommand?.Transaction as TracingTransaction;
             _initializeCommand ??= CreateInnerBuilderMethodDelegate<Func<DbCommand?, DbCommand>>();
             command = _initializeCommand(command);
             if (command is not TracingCommand)

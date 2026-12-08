@@ -959,6 +959,90 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void UpdateDataSetUsesInfoOfAssignedTracingCommand()
+        {
+            var executions = new List<CommandExecutionInfo>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                RollbackTransaction = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = executions.Add,
+            };
+            using var innerConnection = new TestConnection();
+            using var connection = new TracingConnection(innerConnection, handler) { ConnectionString = "test" };
+            connection.Open();
+            using var transaction = (TracingTransaction)connection.BeginTransaction();
+            using var innerCommand = new TestCommand { CommandText = "INSERT test", ExecuteNonQueryResult = 1 };
+            using var command = new TracingCommand(innerCommand, handler)
+            {
+                Connection = connection,
+                Transaction = transaction,
+            };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler)) { InsertCommand = command };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            Assert.Equal(1, adapter.Update(dataSet));
+            var info = Assert.Single(executions);
+            Assert.Same(command.GetPrivateFieldValue<CommandInfo>("_info"), info.CommandInfo);
+            Assert.Same(connection.Info, info.ConnectionInfo);
+            Assert.Same(transaction.Info, info.TransactionInfo);
+        }
+
+        [Fact]
+        public void UpdateDataSetUsesSelectConnectionForGeneratedCommand()
+        {
+            var executions = new List<CommandExecutionInfo>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                RollbackTransaction = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = executions.Add,
+            };
+            using var innerConnection = new TestConnection();
+            using var connection = new TracingConnection(innerConnection, handler) { ConnectionString = "test" };
+            connection.Open();
+            using var transaction = (TracingTransaction)connection.BeginTransaction();
+            using var innerSelect = new TestCommand { CommandText = "SELECT test" };
+            using var select = new TracingCommand(innerSelect, handler)
+            {
+                Connection = connection,
+                Transaction = transaction,
+            };
+            // コマンドビルダーと同じく、 SelectCommand の内部の接続とトランザクションを使うコマンドを設定する。
+            using var generated = new TestCommand
+            {
+                Connection = innerConnection,
+                Transaction = transaction.InnerTransaction,
+                CommandText = "INSERT generated",
+                ExecuteNonQueryResult = 1,
+            };
+            using var inner = new TestDataAdapter();
+            inner.RowUpdating += (sender, e) => e.Command = generated;
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler)) { SelectCommand = select };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            Assert.Equal(1, adapter.Update(dataSet));
+            var info = Assert.Single(executions);
+            Assert.Equal("INSERT generated", info.CommandText);
+            Assert.NotSame(select.GetPrivateFieldValue<CommandInfo>("_info"), info.CommandInfo);
+            Assert.Same(connection.Info, info.ConnectionInfo);
+            Assert.Same(transaction.Info, info.TransactionInfo);
+        }
+
+        [Fact]
         public void Update()
         {
             int unusedCount = 0;

@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Data;
 using System.Data.Common;
+using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
 #if !NET35
 using Microsoft.Data.SqlClient;
@@ -210,12 +211,11 @@ namespace DataAccessTracing.Tests
             });
         }
 
-        [Fact]
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0042")]
-        public void CommandBuilderTracesAutomaticDataTableUpdates()
+        private void VerifyAutomaticUpdatesAreTraced(bool useDataSet)
         {
             var executing = new List<(Guid Id, string Text)>();
-            var executed = new List<(Guid Id, string Text, int RecordsAffected)>();
+            var executed = new List<(Guid Id, string Text, int RecordsAffected, ConnectionInfo? Connection, TransactionInfo? Transaction)>();
             var handler = new TestTraceHandler
             {
                 ConnectionOpened = _ => { },
@@ -223,7 +223,7 @@ namespace DataAccessTracing.Tests
                 BeginTransaction = _ => { },
                 RollbackTransaction = _ => { },
                 CommandExecuting = info => executing.Add((info.ExecutionId, info.CommandText)),
-                CommandExecuted = info => executed.Add((info.ExecutionId, info.CommandText, info.RecordsAffected)),
+                CommandExecuted = info => executed.Add((info.ExecutionId, info.CommandText, info.RecordsAffected, info.ConnectionInfo, info.TransactionInfo)),
                 DataReaderClosed = _ => { },
             };
             RunWithProviders((factory, connection, transaction) =>
@@ -240,8 +240,9 @@ namespace DataAccessTracing.Tests
                 adapter.SelectCommand = select;
                 using var builder = factory.CreateCommandBuilder()!;
                 builder.DataAdapter = adapter;
-                using var table = new DataTable();
-                Assert.Equal(4, adapter.Fill(table));
+                using var dataSet = new DataSet();
+                var table = dataSet.Tables.Add("Table");
+                Assert.Equal(4, useDataSet ? adapter.Fill(dataSet) : adapter.Fill(table));
                 table.Rows[0]["Name"] = "Updated 1";
                 table.Rows[1].Delete();
                 table.Rows[2]["Name"] = "Updated 2";
@@ -251,7 +252,7 @@ namespace DataAccessTracing.Tests
                 executing.Clear();
                 executed.Clear();
 
-                Assert.Equal(6, adapter.Update(table));
+                Assert.Equal(6, useDataSet ? adapter.Update(dataSet) : adapter.Update(table));
                 using var verify = connection.CreateCommand();
                 verify.Transaction = transaction;
                 verify.CommandText = "SELECT Id, Name FROM CommandBuilderTestRows ORDER BY Id";
@@ -275,6 +276,8 @@ namespace DataAccessTracing.Tests
                         var completion = Assert.Single(executed, item => item.Id == command.Id);
                         Assert.Equal(command.Text, completion.Text);
                         Assert.Equal(1, completion.RecordsAffected);
+                        Assert.Same(((TracingConnection)connection).Info, completion.Connection);
+                        Assert.Same(((TracingTransaction)transaction).Info, completion.Transaction);
                     }
                 }
                 else
@@ -283,6 +286,18 @@ namespace DataAccessTracing.Tests
                     Assert.Empty(executed);
                 }
             }, handler);
+        }
+
+        [Fact]
+        public void CommandBuilderTracesAutomaticDataTableUpdates()
+        {
+            VerifyAutomaticUpdatesAreTraced(useDataSet: false);
+        }
+
+        [Fact]
+        public void CommandBuilderTracesAutomaticDataSetUpdates()
+        {
+            VerifyAutomaticUpdatesAreTraced(useDataSet: true);
         }
 
         [Fact]
