@@ -57,7 +57,7 @@ namespace DataAccessTracing.Diagnostics
         /// Called immediately before a database command is executed.
         /// </summary>
         /// <param name="info">Information about the command execution.</param>
-        protected internal virtual void OnCommandExecuting(CommandExecutionInfo info)
+        protected virtual void OnCommandExecuting(CommandExecutionInfo info)
         {
         }
 
@@ -102,7 +102,7 @@ namespace DataAccessTracing.Diagnostics
         /// The default implementation calls <see cref="OnCommandExecuting"/> for each command.
         /// Override this method to handle the batch as a whole instead.
         /// </remarks>
-        protected internal virtual void OnBatchExecuting(BatchExecutionInfo info)
+        protected virtual void OnBatchExecuting(BatchExecutionInfo info)
         {
             foreach (var executionInfo in info.CommandExecutions)
                 OnCommandExecuting(executionInfo);
@@ -244,6 +244,13 @@ namespace DataAccessTracing.Diagnostics
 
         // ---- ライブラリ内部から呼び出す ----
 
+        // ハンドラーの処理時間を実行時間に含めないよう、通知の後にパラメーターの検証と計測の開始を行う。
+        internal void NotifyCommandExecuting(CommandExecutionInfo info)
+        {
+            OnCommandExecuting(info);
+            info.Begin();
+        }
+
         internal void NotifyCommandExecuted(CommandExecutionInfo info)
         {
             info.End();
@@ -262,6 +269,13 @@ namespace DataAccessTracing.Diagnostics
         }
 
 #if NET
+        // NotifyCommandExecuting と同じく、通知の後にパラメーターの検証と計測の開始を行う。
+        internal void NotifyBatchExecuting(BatchExecutionInfo info)
+        {
+            OnBatchExecuting(info);
+            info.Begin();
+        }
+
         internal void NotifyBatchExecuted(BatchExecutionInfo info)
         {
             info.End();

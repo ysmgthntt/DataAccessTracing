@@ -20,7 +20,7 @@ namespace DataAccessTracing.Tests.Mocks
         protected internal override void OnRollbackTransaction(TransactionInfo info) => RollbackTransaction!(info);
 
         public Action<CommandExecutionInfo>? CommandExecuting;
-        protected internal override void OnCommandExecuting(CommandExecutionInfo info) => CommandExecuting!(info);
+        protected override void OnCommandExecuting(CommandExecutionInfo info) => CommandExecuting!(info);
 
         public Action<CommandExecutionInfo>? CommandExecuted;
         protected override void OnCommandExecuted(CommandExecutionInfo info) => CommandExecuted!(info);

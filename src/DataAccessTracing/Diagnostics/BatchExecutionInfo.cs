@@ -85,10 +85,12 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public Exception? Exception { get; internal set; }
 
+        private readonly TracingContext _context;
+
         private readonly IStopwatch _sw;
 
         internal BatchExecutionInfo(Guid batchExecutionId, CommandInfo commandInfo, ConnectionInfo? connectionInfo, TransactionInfo? transactionInfo,
-            string executionMethodName, MethodBase? callerMethod, CommandExecutionInfo[] commandExecutions, IStopwatch sw)
+            string executionMethodName, MethodBase? callerMethod, CommandExecutionInfo[] commandExecutions, TracingContext context, IStopwatch sw)
         {
             BatchExecutionId = batchExecutionId;
             CommandInfo = commandInfo;
@@ -97,12 +99,13 @@ namespace DataAccessTracing.Diagnostics
             ExecutionMethodName = executionMethodName;
             CallerMethod = callerMethod;
             CommandExecutions = Array.AsReadOnly(commandExecutions);
+            _context = context;
             _sw = sw;
         }
 
-        internal void Begin(bool isParameterValidationEnabled)
+        internal void Begin()
         {
-            if (isParameterValidationEnabled)
+            if (_context.IsParameterValidationEnabled)
             {
                 foreach (var executionInfo in CommandExecutions)
                     executionInfo.ValidateParameters();

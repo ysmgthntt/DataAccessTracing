@@ -299,8 +299,7 @@ namespace DataAccessTracing
             var disposer = info.GetDisposer();
             try
             {
-                _traceHandler.OnCommandExecuting(info);
-                info.Begin();
+                _traceHandler.NotifyCommandExecuting(info);
             }
             catch
             {

@@ -103,8 +103,7 @@ namespace DataAccessTracing
                     command.Parameters, nameof(Update), caller, _context, SystemStopwatch.Factory());
                 try
                 {
-                    _traceHandler.OnCommandExecuting(info);
-                    info.Begin();
+                    _traceHandler.NotifyCommandExecuting(info);
                     pending = info;
                     pendingRow = e.Row;
                 }
