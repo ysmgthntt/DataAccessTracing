@@ -517,7 +517,7 @@ namespace DataAccessTracing.Tests
                     using var innerConnection = new TestConnection();
                     using var connection = new TracingConnection(innerConnection, handler);
                     using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
-                    using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), connection);
+                    using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, connection);
                     using var inner = new TestBatch();
                     using var batch = new TracingBatch(inner, handler, attached ? connection : null);
                     if (attached)
@@ -801,7 +801,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), null, tracingConnection);
             batch.Timeout = 42;
             Assert.Equal(42, inner.Timeout);
             inner.Timeout = 17;
@@ -836,8 +836,8 @@ namespace DataAccessTracing.Tests
             using var otherTracingConnection = new TracingConnection(otherConnection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
-            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), tracingConnection);
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), null, tracingConnection);
+            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), null, tracingConnection);
             batch.Connection = tracingConnection;
             batch.Transaction = tracingTransaction;
 
@@ -879,7 +879,7 @@ namespace DataAccessTracing.Tests
             using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), null, tracingConnection);
             batch.Connection = tracingConnection;
             batch.Transaction = tracingTransaction;
 
@@ -1038,7 +1038,7 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, handler);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
-            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), connection);
+            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, connection);
             using var inner = new TestBatch();
             using var batch = new TracingBatch(inner, handler, connection);
             batch.Transaction = transaction;
@@ -1100,6 +1100,24 @@ namespace DataAccessTracing.Tests
                 Assert.Equal(7, batch.ExecuteNonQuery());
             Assert.Equal(1, inner.ExecutionCount);
             Assert.Equal(0, notificationCount);
+        }
+
+        [Fact]
+        public async Task ExecuteReaderAsyncCapturesCreationMethodBeforeAwait()
+        {
+            // 内部のバッチの ExecuteReaderAsync が中断しても、await の前に取得した呼び出し元になる。
+            DataReaderInfo? readerInfo = null;
+            var handler = new TestTraceHandler
+            {
+                DataReaderClosed = info => readerInfo = info,
+            };
+            using var inner = new TestBatch { DelaysExecuteReaderAsync = true };
+            using var batch = new TracingBatch(inner, handler);
+            using (var reader = await batch.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+                reader.Close();
+            var fullName = readerInfo?.CreationMethod?.DeclaringType?.FullName;
+            Assert.True(fullName?.Contains(nameof(TracingBatchTest)) ?? false, fullName ?? "(null)");
+            Assert.True(fullName?.Contains(nameof(ExecuteReaderAsyncCapturesCreationMethodBeforeAwait)) ?? false, fullName ?? "(null)");
         }
 
         [Fact]

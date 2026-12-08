@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using System.Reflection;
 
 namespace DataAccessTracing.Diagnostics
 {
@@ -27,7 +28,7 @@ namespace DataAccessTracing.Diagnostics
 
         private readonly IStopwatch _sw;
 
-        internal TransactionInfo(TracingContext context, ConnectionInfo connectionInfo, IsolationLevel isolationLevel, IStopwatch stopwatch) : base(DbObjectKind.Transaction, context)
+        internal TransactionInfo(MethodBase? creationMethod, ConnectionInfo connectionInfo, IsolationLevel isolationLevel, IStopwatch stopwatch) : base(DbObjectKind.Transaction, creationMethod)
         {
             ConnectionInfo = connectionInfo;
             IsolationLevel = isolationLevel;

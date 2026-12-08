@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Data;
 using System.Data.Common;
+using System.Reflection;
 using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing
@@ -22,11 +23,11 @@ namespace DataAccessTracing
         private readonly CommandBehavior _behavior;
         private readonly TracingConnection? _connection;
 
-        internal TracingDataReader(DbDataReader innerReader, TracingContext context, Guid executionId, Guid? batchExecutionId, CommandBehavior behavior, TracingConnection? connection)
+        internal TracingDataReader(DbDataReader innerReader, TracingContext context, MethodBase? creationMethod, Guid executionId, Guid? batchExecutionId, CommandBehavior behavior, TracingConnection? connection)
         {
             _innerReader = innerReader;
             _traceHandler = context.TraceHandler;
-            _info = new DataReaderInfo(context, executionId, batchExecutionId, context.StopwatchFactory());
+            _info = new DataReaderInfo(creationMethod, executionId, batchExecutionId, context.StopwatchFactory());
             // dispose check
             _behavior = behavior;
             _connection = connection;

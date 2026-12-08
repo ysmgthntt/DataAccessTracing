@@ -162,7 +162,7 @@ namespace DataAccessTracing
                 throw;
             }
             NotifyReaderExecuted(info, innerReader, behavior, connection);
-            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, behavior, connection);
+            return new TracingDataReader(innerReader, _context, info.CallerMethod, info.ExecutionId, info.BatchExecutionId, behavior, connection);
         }
 
 #if !NET35
@@ -216,7 +216,8 @@ namespace DataAccessTracing
                 throw;
             }
             NotifyReaderExecuted(info, innerReader, behavior, connection);
-            return new TracingDataReader(innerReader, _context, info.ExecutionId, info.BatchExecutionId, behavior, connection);
+            // 内部のコマンドの処理が中断すると、再開後のスタックには呼び出し元のフレームがないため、await の前に取得した呼び出し元を使う。
+            return new TracingDataReader(innerReader, _context, info.CallerMethod, info.ExecutionId, info.BatchExecutionId, behavior, connection);
         }
 
 #if !NETFRAMEWORK
