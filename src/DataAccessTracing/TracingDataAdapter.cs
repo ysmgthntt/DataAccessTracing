@@ -276,7 +276,7 @@ namespace DataAccessTracing
         {
             add
             {
-                if (_rowUpdatingProxy == null)
+                if (_rowUpdatingProxy is null)
                 {
                     _rowUpdatingProxy = new RowUpdateEventProxy<RowUpdatingEventArgs>(_innerAdapter, nameof(RowUpdating));
                     _rowUpdatingProxy.AddEventHandler(OnRowUpdating);
@@ -290,7 +290,7 @@ namespace DataAccessTracing
         {
             add
             {
-                if (_rowUpdatedProxy == null)
+                if (_rowUpdatedProxy is null)
                 {
                     _rowUpdatedProxy = new RowUpdateEventProxy<RowUpdatedEventArgs>(_innerAdapter, nameof(RowUpdated));
                     _rowUpdatedProxy.AddEventHandler(OnRowUpdated);
