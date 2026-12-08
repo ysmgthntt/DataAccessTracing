@@ -118,11 +118,17 @@ namespace DataAccessTracing.Tests.Mocks
 
         public Exception? DisposeException { get; set; }
 
+        // false の場合、Dispose で StateChange を発生させずに閉じる (StateChange を発生させないプロバイダーの再現用)。
+        public bool RaisesStateChangeOnDispose { get; set; } = true;
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
-                Close();
+                if (RaisesStateChangeOnDispose)
+                    Close();
+                else
+                    _state = ConnectionState.Closed;
                 IsDisposed = true;
             }
 

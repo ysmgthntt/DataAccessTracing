@@ -627,6 +627,27 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void LongOpenConnectionMonitorStoppedOnDisposeWithoutStateChange()
+        {
+            var scheduler = new TestTimerScheduler();
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => { },
+                LongOpenConnectionDetected = (_) => Assert.Fail(),
+            };
+
+            using var innerConnection = new TestConnection { RaisesStateChangeOnDispose = false };
+            var connection = CreateLongOpenMonitoredConnection(innerConnection, traceHandler, TimeSpan.FromSeconds(30), scheduler);
+            connection.ConnectionString = "test";
+            connection.Open();
+            connection.Dispose();
+
+            var timer = Assert.Single(scheduler.Timers);
+            Assert.True(timer.IsDisposed);
+            timer.Fire();
+        }
+
+        [Fact]
         public void LongOpenConnectionHandlerExceptionIsIgnored()
         {
             var scheduler = new TestTimerScheduler();
@@ -940,6 +961,36 @@ namespace DataAccessTracing.Tests
             connection2.Dispose();
             Assert.Equal(0, GetOpenConnectionCount(context));
         }
+
+        [Fact]
+        public void OpenConnectionCountIsDecrementedWhenDisposedWithoutStateChange()
+        {
+            var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(2));
+
+            using var innerConnection = new TestConnection { RaisesStateChangeOnDispose = false };
+            var connection = CreateOpenCountedConnection(innerConnection, context);
+            connection.Open();
+            Assert.Equal(1, GetOpenConnectionCount(context));
+            connection.Dispose();
+            Assert.Equal(0, GetOpenConnectionCount(context));
+        }
+
+#if NET
+        [Fact]
+        public async Task OpenConnectionCountIsDecrementedWhenDisposedAsyncWithoutStateChange()
+        {
+            var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(2));
+
+            await using var innerConnection = new TestConnection { RaisesStateChangeOnDispose = false };
+            var connection = CreateOpenCountedConnection(innerConnection, context);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(1, GetOpenConnectionCount(context));
+            await connection.DisposeAsync();
+            Assert.Equal(0, GetOpenConnectionCount(context));
+        }
+#endif
 
         [Fact]
         public void OpenConnectionCountIsDecrementedWhenFinalized()
