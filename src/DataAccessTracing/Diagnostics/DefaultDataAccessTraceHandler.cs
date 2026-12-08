@@ -45,7 +45,7 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
-        protected internal override void OnCommandExecuting(CommandExecutionInfo info)
+        protected override void OnCommandExecuting(CommandExecutionInfo info)
         {
             var nl = Environment.NewLine;
             string caller = info.CallerMethod is null ? "" : $"Caller: {GetFullMethodName(info.CallerMethod)}, ";

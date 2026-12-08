@@ -66,7 +66,7 @@ namespace DataAccessTracing.Tests
             public Action<BatchExecutionInfo>? Exception { get; set; }
             public Action<DataReaderInfo>? ReaderClosed { get; set; }
 
-            protected internal override void OnBatchExecuting(BatchExecutionInfo info) => Executing?.Invoke(info);
+            protected override void OnBatchExecuting(BatchExecutionInfo info) => Executing?.Invoke(info);
             protected override void OnBatchExecuted(BatchExecutionInfo info) => Executed?.Invoke(info);
             protected override void OnBatchException(BatchExecutionInfo info) => Exception?.Invoke(info);
             protected internal override void OnDataReaderClosed(DataReaderInfo info) => ReaderClosed?.Invoke(info);

@@ -248,12 +248,11 @@ namespace DataAccessTracing
                 commandExecutions[i] = new CommandExecutionInfo(_info, connectionInfo, transactionInfo, command.CommandText, command.CommandType, command.Parameters,
                     methodName, callerMethod, _context, stopwatch, batchExecutionId);
             }
-            info = new BatchExecutionInfo(batchExecutionId, _info, connectionInfo, transactionInfo, methodName, callerMethod, commandExecutions, stopwatch);
+            info = new BatchExecutionInfo(batchExecutionId, _info, connectionInfo, transactionInfo, methodName, callerMethod, commandExecutions, _context, stopwatch);
             var disposer = info.GetDisposer();
             try
             {
-                _traceHandler.OnBatchExecuting(info);
-                info.Begin(_context.IsParameterValidationEnabled);
+                _traceHandler.NotifyBatchExecuting(info);
             }
             catch
             {
