@@ -69,7 +69,7 @@ namespace DataAccessTracing
                 : assignedConnection?.InnerConnection == innerConnection ? assignedConnection
                 : TracingConnection.Wrap(innerConnection, context);
             var tracingTransaction = new TracingTransaction(innerTransaction, context, tracingConnection, beginTrans: false);
-            //  自動生成した TracingTransaction は、元の Transaction を利用者が Dispose しても、その TracingTransaction 自体は Dispose されない。
+            // 自動生成した TracingTransaction は、元の Transaction を利用者が Dispose しても、その TracingTransaction 自体は Dispose されない。
             // そのため、実際には元の Transaction を適切に破棄していても、 Dispose 漏れと検出してしまう。
             GC.SuppressFinalize(tracingTransaction);
             return tracingTransaction;
