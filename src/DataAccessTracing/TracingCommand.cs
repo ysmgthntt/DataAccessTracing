@@ -235,10 +235,7 @@ namespace DataAccessTracing
             await _innerCommand.DisposeAsync().ConfigureAwait(false);
             // base.DisposeAsync() を呼ぶと base.Dispose() -> this.Dispose(true) が呼ばれるため、 base.Dispose(true) だけ呼んでおく。
             base.Dispose(true);
-            // dispose check
-            GC.SuppressFinalize(this);
-            if (unused)
-                _traceHandler.OnUnusedObjectDetected(_info);
+            CompleteDispose(unused);
         }
 #endif
 #endif
@@ -254,14 +251,9 @@ namespace DataAccessTracing
 
             base.Dispose(disposing);
 
+            // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
             if (disposing)
-            {
-                // dispose check
-                GC.SuppressFinalize(this);
-                // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
-                if (unused)
-                    _traceHandler.OnUnusedObjectDetected(_info);
-            }
+                CompleteDispose(unused);
         }
 
         private bool PrepareUnusedNotification()
@@ -273,6 +265,15 @@ namespace DataAccessTracing
                 return false;
             _info.CommandText = _innerCommand.CommandText;
             return true;
+        }
+
+        // Dispose / DisposeAsync の最後に、ファイナライザーを抑止し、未使用なら通知する。
+        private void CompleteDispose(bool unused)
+        {
+            // dispose check
+            GC.SuppressFinalize(this);
+            if (unused)
+                _traceHandler.OnUnusedObjectDetected(_info);
         }
 
         //

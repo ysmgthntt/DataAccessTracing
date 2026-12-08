@@ -211,14 +211,18 @@ namespace DataAccessTracing
 
             base.Dispose(disposing);
 
+            // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
             if (disposing)
-            {
-                // dispose check
-                GC.SuppressFinalize(this);
-                // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
-                if (!_info.IsUsed)
-                    _traceHandler.OnUnusedObjectDetected(_info);
-            }
+                CompleteDispose();
+        }
+
+        // Dispose / DisposeAsync の最後に、ファイナライザーを抑止し、未使用なら通知する。
+        private void CompleteDispose()
+        {
+            // dispose check
+            GC.SuppressFinalize(this);
+            if (!_info.IsUsed)
+                _traceHandler.OnUnusedObjectDetected(_info);
         }
 
 #if !NET35
@@ -257,10 +261,7 @@ namespace DataAccessTracing
             _innerConnection.StateChange -= InnerConnection_StateChange;
             // base.DisposeAsync() を呼ぶと base.Dispose() -> this.Dispose(true) が呼ばれるため、 base.Dispose(true) だけ呼んでおく。
             base.Dispose(true);
-            // dispose check
-            GC.SuppressFinalize(this);
-            if (!_info.IsUsed)
-                _traceHandler.OnUnusedObjectDetected(_info);
+            CompleteDispose();
         }
 #endif
 #endif

@@ -150,14 +150,20 @@ namespace DataAccessTracing
 #if !NPGSQL_ERROR_TEST
                 CloseDataReader();
 #endif
-                // dispose check
-                GC.SuppressFinalize(this);
-                SuppressConnectionFinalizer(_connection, _behavior);
                 // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
                 // DbDataReader は Component ではないため、現状ランタイムから disposing == false で呼ばれることはない。
-                if (!_info.IsUsed)
-                    _traceHandler.OnUnusedObjectDetected(_info);
+                CompleteDispose();
             }
+        }
+
+        // Dispose / DisposeAsync の最後に、ファイナライザーを抑止し、未使用なら通知する。
+        private void CompleteDispose()
+        {
+            // dispose check
+            GC.SuppressFinalize(this);
+            SuppressConnectionFinalizer(_connection, _behavior);
+            if (!_info.IsUsed)
+                _traceHandler.OnUnusedObjectDetected(_info);
         }
 
         //
@@ -218,11 +224,7 @@ namespace DataAccessTracing
             // base.Dispose を呼ばないことで Close が呼ばれないので、ここで CloseDataReader を呼ぶ。
             CloseDataReader();
 #endif
-            // dispose check
-            GC.SuppressFinalize(this);
-            SuppressConnectionFinalizer(_connection, _behavior);
-            if (!_info.IsUsed)
-                _traceHandler.OnUnusedObjectDetected(_info);
+            CompleteDispose();
         }
 #endif
 #endif
