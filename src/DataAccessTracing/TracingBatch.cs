@@ -211,6 +211,7 @@ namespace DataAccessTracing
         private bool PrepareUnusedNotification()
         {
             // 未使用なら、通知用に Dispose 前の CommandText を保存して true を返す。
+            // TracingCommand と異なりパラメーターは見ない。データの状態によって使うコマンドを分岐する使い方は、バッチでは想定しないため。
             if (_info.IsUsed)
                 return false;
             _info.CommandText = GetCommandText();
