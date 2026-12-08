@@ -80,10 +80,9 @@ namespace DataAccessTracing
             ContextStore = new TracingContextStore(TraceHandler, options);
         }
 
-        private protected TracingProviderFactory()
+        private protected TracingProviderFactory(Type innerFactoryType)
         {
-            var t = GetInnerFactoryType();
-            var fi = t.GetField("Instance", BindingFlags.Public | BindingFlags.Static)!;
+            var fi = innerFactoryType.GetField("Instance", BindingFlags.Public | BindingFlags.Static)!;
             _innerFactory = (DbProviderFactory)fi.GetValue(null)!;
             TraceHandler = DataAccessTrace.DefaultTraceHandler;
             ContextStore = new TracingContextStore(TraceHandler);
@@ -95,8 +94,6 @@ namespace DataAccessTracing
             TraceHandler = context.TraceHandler;
             ContextStore = new TracingContextStore(context);
         }
-
-        private protected virtual Type GetInnerFactoryType() => throw new NotImplementedException();
 
         /// <inheritdoc />
         public override string ToString() => base.ToString() + ", InnerFactory: " + _innerFactory.ToString();
@@ -204,12 +201,10 @@ namespace DataAccessTracing
 #endif
     }
 
-    internal sealed class TracingProviderFactory<TDbProviderFactory> : TracingProviderFactory
+    internal sealed class TracingProviderFactory<TDbProviderFactory>() : TracingProviderFactory(typeof(TDbProviderFactory))
         where TDbProviderFactory : DbProviderFactory
     {
         public static readonly TracingProviderFactory<TDbProviderFactory> Instance = new();
-
-        private protected override Type GetInnerFactoryType() => typeof(TDbProviderFactory);
 
         public override DbCommandBuilder? CreateCommandBuilder()
         {
