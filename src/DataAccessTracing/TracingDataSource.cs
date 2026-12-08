@@ -94,12 +94,12 @@ namespace DataAccessTracing
             }
         }
 
-        internal TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler traceHandler, TracingProviderFactory factory)
+        internal TracingDataSource(DbDataSource innerDataSource, TracingProviderFactory factory)
         {
             _innerDataSource = innerDataSource;
-            _traceHandler = traceHandler;
             _factory = factory;
             _contextStore = factory.ContextStore;
+            _traceHandler = _contextStore.Current.TraceHandler;
             _info = new(_contextStore.Current);
         }
 

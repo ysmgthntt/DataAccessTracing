@@ -13,8 +13,6 @@ namespace DataAccessTracing
 
         internal DbProviderFactory InnerFactory => _innerFactory;
 
-        private DataAccessTraceHandler TraceHandler { get; }
-
         internal TracingContextStore ContextStore { get; }
 
         /// <summary>
@@ -58,7 +56,6 @@ namespace DataAccessTracing
             if (innerFactory is TracingProviderFactory)
                 throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
             _innerFactory = innerFactory;
-            TraceHandler = traceHandler;
             ContextStore = new TracingContextStore(traceHandler);
         }
 
@@ -76,22 +73,19 @@ namespace DataAccessTracing
             if (innerFactory is TracingProviderFactory)
                 throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
             _innerFactory = innerFactory;
-            TraceHandler = options.TraceHandler;
-            ContextStore = new TracingContextStore(TraceHandler, options);
+            ContextStore = new TracingContextStore(options.TraceHandler, options);
         }
 
         private protected TracingProviderFactory(Type innerFactoryType)
         {
             var fi = innerFactoryType.GetField("Instance", BindingFlags.Public | BindingFlags.Static)!;
             _innerFactory = (DbProviderFactory)fi.GetValue(null)!;
-            TraceHandler = DataAccessTrace.DefaultTraceHandler;
-            ContextStore = new TracingContextStore(TraceHandler);
+            ContextStore = new TracingContextStore(DataAccessTrace.DefaultTraceHandler);
         }
 
         internal TracingProviderFactory(DbProviderFactory innerFactory, TracingContext context)
         {
             _innerFactory = innerFactory;
-            TraceHandler = context.TraceHandler;
             ContextStore = new TracingContextStore(context);
         }
 
@@ -188,7 +182,7 @@ namespace DataAccessTracing
                 if (_customDataSource == true || innerDataSource.GetType().FullName != "System.Data.Common.DefaultDataSource")
                 {
                     _customDataSource = true;
-                    return new TracingDataSource(innerDataSource, TraceHandler, this);
+                    return new TracingDataSource(innerDataSource, this);
                 }
                 _customDataSource = false;
                 innerDataSource.Dispose();
