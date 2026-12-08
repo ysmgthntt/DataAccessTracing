@@ -48,8 +48,8 @@ namespace DataAccessTracing
             ParameterBindingMode = source.ParameterBindingMode;
             SensitiveParameterNameKeywords = source.SensitiveParameterNameKeywords;
             IsParameterInfoValueMaskingEnabled = source.IsParameterInfoValueMaskingEnabled;
-            StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
+            StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
             IsAsyncCallerMethodResolutionEnabled = source.IsAsyncCallerMethodResolutionEnabled;
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
@@ -68,8 +68,8 @@ namespace DataAccessTracing
             ParameterBindingMode = ParameterBindingMode.Named;
             SensitiveParameterNameKeywords = Array.AsReadOnly(SensitiveParameterMasking.DefaultKeywords);
             IsParameterInfoValueMaskingEnabled = false;
-            StackTraceExcludedNamespacePrefixes = Array.AsReadOnly(DefaultNamespacePrefixes);
             IsCallerMethodCaptureEnabled = true;
+            StackTraceExcludedNamespacePrefixes = Array.AsReadOnly(DefaultNamespacePrefixes);
             IsAsyncCallerMethodResolutionEnabled = false;
             LongOpenConnectionThreshold = TimeSpan.Zero;
             LongRunningTransactionThreshold = TimeSpan.Zero;
@@ -183,6 +183,25 @@ namespace DataAccessTracing
         }
 
         /// <summary>
+        /// Gets or sets whether the caller and creation methods are captured from the stack trace.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see langword="true"/>. Capturing builds a stack trace for each object creation and command execution.
+        /// When this is <see langword="false"/>, the caller method of command and batch executions
+        /// and <see cref="DbObjectInfo.CreationMethod"/> are <see langword="null"/>.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public bool IsCallerMethodCaptureEnabled
+        {
+            get;
+            set
+            {
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
         /// Gets or sets the namespace prefixes excluded from caller stack traces.
         /// </summary>
         /// <remarks>
@@ -206,25 +225,6 @@ namespace DataAccessTracing
                     _namespacePrefixArray = prefixes;
                     _namespacePrefixArraySource = value;
                 }
-                field = value;
-            }
-        }
-
-        /// <summary>
-        /// Gets or sets whether the caller and creation methods are captured from the stack trace.
-        /// </summary>
-        /// <remarks>
-        /// The default is <see langword="true"/>. Capturing builds a stack trace for each object creation and command execution.
-        /// When this is <see langword="false"/>, the caller method of command and batch executions
-        /// and <see cref="DbObjectInfo.CreationMethod"/> are <see langword="null"/>.
-        /// </remarks>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
-        public bool IsCallerMethodCaptureEnabled
-        {
-            get;
-            set
-            {
-                ThrowIfDefaultFrozen();
                 field = value;
             }
         }
