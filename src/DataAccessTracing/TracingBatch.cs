@@ -135,7 +135,7 @@ namespace DataAccessTracing
                 throw;
             }
             NotifyReaderExecuted(info, innerReader, behavior, connection);
-            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
+            return new TracingDataReader(innerReader, _context, info.CallerMethod, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
         }
 
         public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken = default)
@@ -189,7 +189,8 @@ namespace DataAccessTracing
                 throw;
             }
             NotifyReaderExecuted(info, innerReader, behavior, connection);
-            return new TracingDataReader(innerReader, _context, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
+            // 内部のバッチの処理が中断すると、再開後のスタックには呼び出し元のフレームがないため、await の前に取得した呼び出し元を使う。
+            return new TracingDataReader(innerReader, _context, info.CallerMethod, GetReaderExecutionId(info.CommandExecutions), info.BatchExecutionId, _stopwatchFactory(), behavior, connection);
         }
 
         [SuppressMessage("Usage", "CA2215")]

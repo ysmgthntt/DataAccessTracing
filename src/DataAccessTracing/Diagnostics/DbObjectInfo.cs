@@ -27,10 +27,16 @@ namespace DataAccessTracing.Diagnostics
         public MethodBase? CreationMethod { get; }
 
         internal DbObjectInfo(DbObjectKind kind, TracingContext context)
+            : this(kind, DataAccessTrace.GetCallerMethod(2 /* 5 */, context))
+        {
+        }
+
+        // 非同期メソッドの await の後に作成する場合は、作成時点のスタックに呼び出し元のフレームがないため、await の前に取得した値を渡す。
+        internal DbObjectInfo(DbObjectKind kind, MethodBase? creationMethod)
         {
             Id = Guid.NewGuid();
             Kind = kind;
-            CreationMethod = DataAccessTrace.GetCallerMethod(2 /* 5 */, context);
+            CreationMethod = creationMethod;
         }
 
         private bool _used;

@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
+using System.Reflection;
 
 namespace DataAccessTracing.Diagnostics
 {
@@ -40,7 +41,7 @@ namespace DataAccessTracing.Diagnostics
 
         private readonly IStopwatch _sw;
 
-        internal DataReaderInfo(TracingContext context, Guid executionId, Guid? batchExecutionId, IStopwatch stopwatch) : base(DbObjectKind.DataReader, context)
+        internal DataReaderInfo(MethodBase? creationMethod, Guid executionId, Guid? batchExecutionId, IStopwatch stopwatch) : base(DbObjectKind.DataReader, creationMethod)
         {
             ExecutionId = executionId;
             BatchExecutionId = batchExecutionId;
