@@ -195,28 +195,34 @@ namespace DataAccessTracing
         [SuppressMessage("Usage", "CA2215")]
         public override void Dispose()
         {
-            if (!_info.IsUsed)
-                _info.CommandText = GetCommandText();
-
+            bool unused = PrepareUnusedNotification();
             _innerBatch.Dispose();
-
-            // dispose check
-            GC.SuppressFinalize(this);
-            if (!_info.IsUsed)
-                _traceHandler.OnUnusedObjectDetected(_info);
+            CompleteDispose(unused);
         }
 
         [SuppressMessage("Usage", "CA2215")]
         public override async ValueTask DisposeAsync()
         {
-            if (!_info.IsUsed)
-                _info.CommandText = GetCommandText();
-
+            bool unused = PrepareUnusedNotification();
             await _innerBatch.DisposeAsync().ConfigureAwait(false);
+            CompleteDispose(unused);
+        }
 
+        private bool PrepareUnusedNotification()
+        {
+            // 未使用なら、通知用に Dispose 前の CommandText を保存して true を返す。
+            if (_info.IsUsed)
+                return false;
+            _info.CommandText = GetCommandText();
+            return true;
+        }
+
+        // Dispose / DisposeAsync の最後に、ファイナライザーを抑止し、未使用なら通知する。
+        private void CompleteDispose(bool unused)
+        {
             // dispose check
             GC.SuppressFinalize(this);
-            if (!_info.IsUsed)
+            if (unused)
                 _traceHandler.OnUnusedObjectDetected(_info);
         }
 
