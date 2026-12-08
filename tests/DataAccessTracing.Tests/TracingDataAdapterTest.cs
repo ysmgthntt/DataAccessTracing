@@ -753,6 +753,44 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void UpdateDataSetMeasuresDurationOfEachCommand()
+        {
+            var stopwatches = new List<TestStopwatch>();
+            var durations = new List<TimeSpan>();
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = info => Assert.Equal(TimeSpan.Zero, info.Duration),
+                CommandExecuted = info => durations.Add(info.Duration),
+            };
+            var context = new TracingContext(handler, stopwatchFactory: () =>
+            {
+                var stopwatch = new TestStopwatch();
+                stopwatches.Add(stopwatch);
+                return stopwatch;
+            });
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, CommandText = "INSERT test", ExecuteNonQueryResult = 1 };
+            // 行ごとに異なる時間を進め、各行の通知がそれぞれの実行時間になることを確認する。
+            // Advance は計測中のストップウォッチにだけ加算されるため、実行中の行のストップウォッチだけが進む。
+            command.ExecuteAction = () =>
+            {
+                foreach (var stopwatch in stopwatches)
+                    stopwatch.Advance(TimeSpan.FromMilliseconds(100 * stopwatches.Count));
+            };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, context) { InsertCommand = command };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+            table.Rows.Add("second");
+
+            Assert.Equal(2, adapter.Update(dataSet));
+            Assert.Equal(2, stopwatches.Count);
+            Assert.Equal(new[] { TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200) }, durations);
+        }
+
+        [Fact]
         public void UpdateDataSetUsesCallerFromEachUpdate()
         {
             var callers = new List<string?>();

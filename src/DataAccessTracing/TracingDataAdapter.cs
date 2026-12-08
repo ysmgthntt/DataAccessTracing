@@ -100,7 +100,7 @@ namespace DataAccessTracing
                     commandInfos.Add(command, commandInfo);
                 }
                 var info = new CommandExecutionInfo(commandInfo, null, null, command.CommandText, command.CommandType,
-                    command.Parameters, nameof(Update), caller, _context, SystemStopwatch.Factory());
+                    command.Parameters, nameof(Update), caller, _context, _context.StopwatchFactory());
                 try
                 {
                     _traceHandler.NotifyCommandExecuting(info);
