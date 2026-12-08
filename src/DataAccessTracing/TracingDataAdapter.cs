@@ -86,7 +86,7 @@ namespace DataAccessTracing
             DataRow? pendingRow = null;
             var commandInfos = new Dictionary<IDbCommand, CommandInfo>();
             var caller = DataAccessTrace.GetCallerMethod(2, _context);
-            void RowUpdating(RowUpdatingEventArgs e)
+            void TraceRowUpdating(RowUpdatingEventArgs e)
             {
                 pending?.Dispose();
                 pending = null;
@@ -113,7 +113,7 @@ namespace DataAccessTracing
                     throw;
                 }
             }
-            void RowUpdated(RowUpdatedEventArgs e)
+            void TraceRowUpdated(RowUpdatedEventArgs e)
             {
                 if (pending is null || !ReferenceEquals(pendingRow, e.Row))
                     return;
@@ -145,8 +145,8 @@ namespace DataAccessTracing
 
             // The callbacks capture per-Update state, including caller and pending.
             // Reusing an earlier callback would reference the previous Update's state.
-            updating.AddEventHandler(RowUpdating);
-            updated.AddEventHandler(RowUpdated);
+            updating.AddEventHandler(TraceRowUpdating);
+            updated.AddEventHandler(TraceRowUpdated);
             try
             {
                 return _innerAdapter.Update(dataSet);
