@@ -360,7 +360,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler { ConnectionOpened = _ => { }, ConnectionClosed = _ => { } };
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
             using var inner = new DefaultTestDataSource();
-            using var source = new TracingDataSource(inner, handler, factory);
+            using var source = new TracingDataSource(inner, factory);
             using var connection = source.OpenConnection();
             using var asyncConnection = await source.OpenConnectionAsync(TestContext.Current.CancellationToken);
             Assert.IsType<TracingConnection>(connection);
@@ -380,7 +380,7 @@ namespace DataAccessTracing.Tests
             };
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
             using var inner = new DefaultTestDataSource();
-            using var source = new TracingDataSource(inner, handler, factory);
+            using var source = new TracingDataSource(inner, factory);
             using var command = source.CreateCommand("SELECT 1");
             Assert.Equal(0, command.ExecuteNonQuery());
             Assert.Equal("SELECT 1", Assert.Single(executing));
@@ -408,7 +408,7 @@ namespace DataAccessTracing.Tests
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
             var error = new InvalidOperationException("source error");
             using var inner = new TestDataSource { Error = error };
-            using var source = new TracingDataSource(inner, handler, factory);
+            using var source = new TracingDataSource(inner, factory);
             Assert.Same(error, Assert.Throws<InvalidOperationException>(() => source.CreateConnection()));
             Assert.Same(error, Assert.Throws<InvalidOperationException>(() => source.OpenConnection()));
             Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.OpenConnectionAsync(TestContext.Current.CancellationToken)));
@@ -426,7 +426,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler { ConnectionOpened = _ => throw new InvalidOperationException() };
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
             using var inner = new TestDataSource();
-            using var source = new TracingDataSource(inner, handler, factory);
+            using var source = new TracingDataSource(inner, factory);
 
             Assert.Throws<InvalidOperationException>(() => source.OpenConnection());
             Assert.True(inner.LastConnection!.IsDisposed);
@@ -442,7 +442,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler { ConnectionOpened = _ => throw handlerError };
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
             using var inner = new TestDataSource { ConnectionDisposeException = new NotSupportedException("dispose failure") };
-            using var source = new TracingDataSource(inner, handler, factory);
+            using var source = new TracingDataSource(inner, factory);
 
             // 破棄時の例外は無視され、きっかけとなったハンドラーの例外が throw される。
             Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => source.OpenConnection()));
@@ -463,7 +463,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler { UnusedObjectDetected = info => unused.Add(info) };
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, handler);
             using var inner = new TestDataSource();
-            var source = new TracingDataSource(inner, handler, factory);
+            var source = new TracingDataSource(inner, factory);
             if (used)
             {
                 using var connection = source.CreateConnection();

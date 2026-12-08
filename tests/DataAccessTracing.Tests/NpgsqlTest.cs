@@ -157,7 +157,7 @@ namespace DataAccessTracing.Tests
             var factory = new TracingProviderFactory(NpgsqlFactory.Instance, traceHandler);
             using var dataSource = createUsingFactory ? factory.CreateDataSource(ConnectionString)
 #pragma warning disable CA2000
-                : new TracingDataSource(NpgsqlDataSource.Create(ConnectionString), traceHandler, factory);
+                : new TracingDataSource(NpgsqlDataSource.Create(ConnectionString), factory);
 #pragma warning restore CA2000
             using (var connection = dataSource.CreateConnection())
             {
