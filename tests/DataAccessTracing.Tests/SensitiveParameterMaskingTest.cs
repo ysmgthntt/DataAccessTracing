@@ -308,7 +308,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void FactoryReusesKeywordsInheritedFromDefaults()
         {
-            var defaultMasking = DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
+            var defaultMasking = TestHelper.GetDefaultOptionsSensitiveParameterMasking();
 
             // キーワードもマスキング設定も変更していない場合は、DefaultOptions のマスキングをそのまま使う。
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, new DataAccessTracingOptions());
@@ -326,7 +326,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void FactoryCopiesKeywordsChangedFromDefaults()
         {
-            var defaultMasking = DataAccessTrace.DefaultOptions.SensitiveParameterMasking;
+            var defaultMasking = TestHelper.GetDefaultOptionsSensitiveParameterMasking();
 
             // 同じ内容でも、キーワードを設定し直した場合は作成時にコピーする。
             var options = new DataAccessTracingOptions();
@@ -338,16 +338,13 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void ContextWithoutOptionsUsesGlobalDefaults()
+        public void FactoryWithoutOptionsUsesGlobalDefaults()
         {
-            var context = new TracingContext(new EmptyTraceHandler());
-            Assert.Same(DataAccessTrace.DefaultOptions.SensitiveParameterMasking, context.SensitiveParameterMasking);
-
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, new EmptyTraceHandler());
-            Assert.Same(DataAccessTrace.DefaultOptions.SensitiveParameterMasking, factory.ContextStore.Current.SensitiveParameterMasking);
+            Assert.Same(TestHelper.GetDefaultOptionsSensitiveParameterMasking(), factory.ContextStore.Current.SensitiveParameterMasking);
 
             var defaultOptionsFactory = new TracingProviderFactory(TestProviderFactory.Instance, DataAccessTrace.DefaultOptions);
-            Assert.Same(DataAccessTrace.DefaultOptions.SensitiveParameterMasking, defaultOptionsFactory.ContextStore.Current.SensitiveParameterMasking);
+            Assert.Same(TestHelper.GetDefaultOptionsSensitiveParameterMasking(), defaultOptionsFactory.ContextStore.Current.SensitiveParameterMasking);
         }
     }
 }

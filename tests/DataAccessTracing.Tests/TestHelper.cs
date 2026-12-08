@@ -34,5 +34,9 @@ namespace DataAccessTracing.Tests
         // DefaultOptions が保持するプレフィックスの配列 (初期値、または StackTraceExcludedNamespacePrefixes の設定時にコピーした配列)。
         public static string[]? GetDefaultOptionsNamespacePrefixes()
             => DataAccessTrace.DefaultOptions.GetPrivateFieldValue<string[]>("_namespacePrefixArray");
+
+        // DefaultOptions が保持するマスキング (初期値、またはキーワードやマスキング設定の変更時に作り直したもの)。
+        public static SensitiveParameterMasking GetDefaultOptionsSensitiveParameterMasking()
+            => DataAccessTrace.DefaultOptions.GetPrivateFieldValue<SensitiveParameterMasking>("_sensitiveParameterMasking")!;
     }
 }
