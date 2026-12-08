@@ -113,6 +113,8 @@ namespace DataAccessTracing
             return innerCommand is null ? null : new TracingCommand(innerCommand, ContextStore.Current, null);
         }
 
+        // DeriveParameters を持たないプロバイダーでは、DeriveParameters メソッドのない TracingCommandBuilder を返すための判定結果。
+        // TracingCommandBuilder<T> の static キャッシュとは目的が異なり、作成したビルダーの型で判定できるため、ここで別に持つ。
         private bool? _noDeriveParametersMethod;
 
         /// <inheritdoc />
