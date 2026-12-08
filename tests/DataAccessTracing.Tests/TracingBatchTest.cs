@@ -517,7 +517,7 @@ namespace DataAccessTracing.Tests
                     using var innerConnection = new TestConnection();
                     using var connection = new TracingConnection(innerConnection, handler);
                     using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
-                    using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), connection, SystemStopwatch.Factory());
+                    using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), connection);
                     using var inner = new TestBatch();
                     using var batch = new TracingBatch(inner, handler, attached ? connection : null);
                     if (attached)
@@ -801,7 +801,7 @@ namespace DataAccessTracing.Tests
             using var connection = new TestConnection();
             using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
             batch.Timeout = 42;
             Assert.Equal(42, inner.Timeout);
             inner.Timeout = 17;
@@ -836,8 +836,8 @@ namespace DataAccessTracing.Tests
             using var otherTracingConnection = new TracingConnection(otherConnection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection, SystemStopwatch.Factory());
-            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
+            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), tracingConnection);
             batch.Connection = tracingConnection;
             batch.Transaction = tracingTransaction;
 
@@ -879,7 +879,7 @@ namespace DataAccessTracing.Tests
             using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
             batch.Connection = tracingConnection;
             batch.Transaction = tracingTransaction;
 
@@ -1038,7 +1038,7 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var connection = new TracingConnection(innerConnection, handler);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
-            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), connection, SystemStopwatch.Factory());
+            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), connection);
             using var inner = new TestBatch();
             using var batch = new TracingBatch(inner, handler, connection);
             batch.Transaction = transaction;

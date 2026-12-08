@@ -49,7 +49,7 @@ namespace DataAccessTracing.Tests
                 using var raw = new TestConnection(true);
                 using var rawTransaction = new TestTransaction(raw, IsolationLevel.ReadCommitted);
                 using var inner = new TestCommand();
-                using var command = new TracingCommand(inner, new TracingContext(handler, true, ParameterBindingMode.Positional), null, SystemStopwatch.Factory);
+                using var command = new TracingCommand(inner, new TracingContext(handler, true, ParameterBindingMode.Positional), null);
                 TracingConnection wrapper;
                 if (throughTransaction)
                 {
@@ -181,7 +181,7 @@ namespace DataAccessTracing.Tests
             using var cnn = new TestConnection();
             using var tracingConnection = new TracingConnection(cnn, traceHandler);
             using var trans = new TestTransaction(cnn, IsolationLevel.Chaos);
-            using var tracingTrans = new TracingTransaction(trans, new TracingContext(traceHandler), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTrans = new TracingTransaction(trans, new TracingContext(traceHandler), tracingConnection);
             Assert.Null(tracingCommand.Transaction);
             Assert.Null(cmd.Transaction);
             tracingCommand.Transaction = tracingTrans;
@@ -201,8 +201,8 @@ namespace DataAccessTracing.Tests
             using var otherTracingConnection = new TracingConnection(otherConnection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection, SystemStopwatch.Factory());
-            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
+            using var otherTracingTransaction = new TracingTransaction(otherTransaction, new TracingContext(handler), tracingConnection);
             command.Connection = tracingConnection;
             command.Transaction = tracingTransaction;
 
@@ -244,7 +244,7 @@ namespace DataAccessTracing.Tests
             using var tracingConnection = new TracingConnection(connection, handler);
             using var transaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
             using var otherTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
-            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection, SystemStopwatch.Factory());
+            using var tracingTransaction = new TracingTransaction(transaction, new TracingContext(handler), tracingConnection);
             command.Connection = tracingConnection;
             command.Transaction = tracingTransaction;
 

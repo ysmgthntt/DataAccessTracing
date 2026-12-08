@@ -466,9 +466,9 @@ namespace DataAccessTracing.Tests
         private static TracingConnection CreateLongOpenMonitoredConnection(DbConnection innerConnection, DataAccessTraceHandler traceHandler,
             TimeSpan threshold, TestTimerScheduler scheduler, TestStopwatch? stopwatch = null)
         {
-            var context = new TracingContext(traceHandler, longOpenConnectionThreshold: threshold);
             var sw = stopwatch ?? new TestStopwatch();
-            return new TracingConnection(innerConnection, context, null, () => sw, scheduler);
+            var context = new TracingContext(traceHandler, longOpenConnectionThreshold: threshold, stopwatchFactory: () => sw, timerScheduler: scheduler);
+            return new TracingConnection(innerConnection, context, null);
         }
 
         [Fact]
@@ -1049,7 +1049,7 @@ namespace DataAccessTracing.Tests
 
             using var innerConnection = new TestConnection() { ConnectionString = "test" };
             innerConnection.Open();
-            var connection = TracingConnection.Wrap(innerConnection, context, SystemStopwatch.Factory);
+            var connection = TracingConnection.Wrap(innerConnection, context);
 
             Assert.Null(connection.GetPrivateFieldValue<OpenConnectionCounter>("_openConnectionCounter"));
             Assert.Equal(0, GetOpenConnectionCount(context));
