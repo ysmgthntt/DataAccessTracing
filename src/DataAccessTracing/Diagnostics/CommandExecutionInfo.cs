@@ -304,8 +304,7 @@ namespace DataAccessTracing.Diagnostics
                     sb.Append(character);
             }
 
-            if (_context.IsParameterValidationEnabled && parameterIndex < parameters.Count)
-                _missingParametersInCommandText = parameters.GetRange(parameterIndex, parameters.Count - parameterIndex);
+            SetMissingPositionalParameters(parameters, parameterIndex);
 
             var sql = sb.ToString();
             return sql;
@@ -346,11 +345,17 @@ namespace DataAccessTracing.Diagnostics
             }
             sb.Append(CommandText, copiedPosition, CommandText.Length - copiedPosition);
 
-            if (_context.IsParameterValidationEnabled && parameterIndex < parameters.Count)
-                _missingParametersInCommandText = parameters.GetRange(parameterIndex, parameters.Count - parameterIndex);
+            SetMissingPositionalParameters(parameters, parameterIndex);
 
             var sql = sb.ToString();
             return sql;
+        }
+
+        // 位置指定では、プレースホルダーに対応しなかった残りのパラメーターを、コマンドテキストにないものとして記録する。
+        private void SetMissingPositionalParameters(List<ParameterInfo> parameters, int usedCount)
+        {
+            if (_context.IsParameterValidationEnabled && usedCount < parameters.Count)
+                _missingParametersInCommandText = parameters.GetRange(usedCount, parameters.Count - usedCount);
         }
 
         private string FormatParameterValue(ParameterInfo parameter, bool quote = true)
