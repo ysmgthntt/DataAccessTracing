@@ -219,6 +219,10 @@ namespace DataAccessTracing
         // Dispose / DisposeAsync の最後に、ファイナライザーを抑止し、未使用なら通知する。
         private void CompleteDispose()
         {
+            // 通常は内部の接続の Dispose で StateChange (Close) が発生し、監視の停止と接続数の戻しは済んでいる。
+            // Dispose で StateChange を発生させないプロバイダーでも、監視が止まらず接続数が戻らないままにならないよう、ここでも行う。
+            StopOpenWatch();
+            UncountOpen();
             // dispose check
             GC.SuppressFinalize(this);
             if (!_info.IsUsed)
