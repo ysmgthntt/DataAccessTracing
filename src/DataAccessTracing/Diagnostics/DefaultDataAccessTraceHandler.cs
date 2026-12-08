@@ -16,8 +16,7 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnConnectionOpened(ConnectionInfo info)
         {
-            string openMethod = info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
-            Trace.WriteLine($"Connection Opened Id: {info.ConnectionId}{openMethod}");
+            Trace.WriteLine($"Connection Opened Id: {info.ConnectionId}{FormatOpenMethod(info)}");
         }
 
         /// <inheritdoc />
@@ -49,15 +48,13 @@ namespace DataAccessTracing.Diagnostics
         {
             var nl = Environment.NewLine;
             string caller = info.CallerMethod is null ? "" : $"Caller: {GetFullMethodName(info.CallerMethod)}, ";
-            string batch = info.IsInBatch ? $", Batch Id: {info.BatchExecutionId}" : "";
-            Trace.WriteLine($"[{info.ExecutionMethodName}]{nl}{info.GetParameterExpandedCommandText()}{nl}{caller}Execution Id: {info.ExecutionId}{batch}");
+            Trace.WriteLine($"[{info.ExecutionMethodName}]{nl}{info.GetParameterExpandedCommandText()}{nl}{caller}Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}");
         }
 
         /// <inheritdoc />
         protected override void OnCommandExecuted(CommandExecutionInfo info)
         {
-            string batch = info.IsInBatch ? $", Batch Id: {info.BatchExecutionId}" : "";
-            Trace.WriteLine($"Command Executed: {info.ExecutionMethodName}, Duration: {info.Duration}, RecordsAffected: {info.RecordsAffected}, Execution Id: {info.ExecutionId}{batch}");
+            Trace.WriteLine($"Command Executed: {info.ExecutionMethodName}, Duration: {info.Duration}, RecordsAffected: {info.RecordsAffected}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}");
         }
 
         /// <inheritdoc />
@@ -68,8 +65,7 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnDataReaderClosed(DataReaderInfo info)
         {
-            string batch = info.BatchExecutionId.HasValue ? $", Batch Id: {info.BatchExecutionId}" : "";
-            Trace.WriteLine($"RowCount: {info.RowCount}, Execution Id: {info.ExecutionId}{batch}");
+            Trace.WriteLine($"RowCount: {info.RowCount}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}");
         }
 
         //
@@ -91,8 +87,7 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnLongOpenConnectionDetected(ConnectionInfo info)
         {
-            string openMethod = info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
-            Trace.WriteLine($"Long open connection detected Id: {info.ConnectionId}, Duration: {info.Duration}{openMethod}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
+            Trace.WriteLine($"Long open connection detected Id: {info.ConnectionId}, Duration: {info.Duration}{FormatOpenMethod(info)}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
         }
 
         /// <inheritdoc />
@@ -104,8 +99,7 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnTooManyOpenConnectionsDetected(ConnectionInfo info, int openConnectionCount)
         {
-            string openMethod = info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
-            Trace.WriteLine($"Too many open connections detected Count: {openConnectionCount}, Id: {info.ConnectionId}{openMethod}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
+            Trace.WriteLine($"Too many open connections detected Count: {openConnectionCount}, Id: {info.ConnectionId}{FormatOpenMethod(info)}, Creation Method: {GetFullMethodName(info.CreationMethod)}");
         }
 
         /// <inheritdoc />
@@ -120,5 +114,13 @@ namespace DataAccessTracing.Diagnostics
         {
             Trace.WriteLine(message);
         }
+
+        //
+
+        private static string FormatOpenMethod(ConnectionInfo info)
+            => info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
+
+        private static string FormatBatchId(Guid? batchExecutionId)
+            => batchExecutionId.HasValue ? $", Batch Id: {batchExecutionId}" : "";
     }
 }
