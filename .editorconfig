@@ -224,3 +224,6 @@ dotnet_diagnostic.CA1816.severity = silent
 
 # IDE0032: 自動プロパティを使用する
 dotnet_diagnostic.IDE0032.severity = silent
+
+# CA1851: IEnumerable コレクションの複数列挙の可能性
+dotnet_diagnostic.CA1851.severity = suggestion

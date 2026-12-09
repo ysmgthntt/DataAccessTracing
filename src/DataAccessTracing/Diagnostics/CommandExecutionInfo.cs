@@ -201,18 +201,22 @@ namespace DataAccessTracing.Diagnostics
             if (_expandedCommandText is null)
                 GetParameterExpandedCommandText();
 
-            var duplicates = ExpansionParameters
-                .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
-                .Where(g => g.Count() > 1)
-                ;
             bool isNamed = _context.ParameterBindingMode is ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive;
-            if ((CommandType == CommandType.StoredProcedure || isNamed) && duplicates.Any())
+            if (CommandType == CommandType.StoredProcedure || isNamed)
             {
-                var duplicatedParams = duplicates.SelectMany(g => g);
-                var details = new InvalidParameterDetails(this, duplicatedParams.ToArray(), InvalidParameterReason.DuplicateParameterName);
-                _context.TraceHandler.OnInvalidParameterDetected(details);
+                var duplicatedParams = ExpansionParameters
+                    .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
+                    .Where(g => g.Count() > 1)
+                    .SelectMany(g => g)
+                    .ToArray();
+                if (duplicatedParams.Length > 0)
+                {
+                    var details = new InvalidParameterDetails(this, duplicatedParams, InvalidParameterReason.DuplicateParameterName);
+                    _context.TraceHandler.OnInvalidParameterDetected(details);
+                    return;
+                }
             }
-            else if (_missingParametersInCommandText is not null)
+            if (_missingParametersInCommandText is not null)
             {
                 var details = new InvalidParameterDetails(this, _missingParametersInCommandText.ToArray(), InvalidParameterReason.MissingInCommandText);
                 _context.TraceHandler.OnInvalidParameterDetected(details);
