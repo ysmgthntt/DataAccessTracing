@@ -60,6 +60,7 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected override void OnCommandException(CommandExecutionInfo info)
         {
+            // 例外は呼び出し元に伝わるため出力しない。
         }
 
         /// <inheritdoc />
