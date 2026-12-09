@@ -81,12 +81,6 @@ namespace DataAccessTracing
 
         //
 
-        public override event StateChangeEventHandler? StateChange
-        {
-            add => _innerConnection.StateChange += value;
-            remove => _innerConnection.StateChange -= value;
-        }
-
 #if NET
         [AllowNull]
 #endif
@@ -294,6 +288,8 @@ namespace DataAccessTracing
                 OpenConnection();
             else if (e.CurrentState == ConnectionState.Closed)
                 CloseConnection();
+            // 利用者が登録したハンドラーには、sender をこの接続にして通知する。
+            OnStateChange(e);
         }
 
         private void OpenConnection()
