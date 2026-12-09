@@ -132,6 +132,60 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void GetParametersReturnsCurrentValuesAfterExpansion()
+        {
+            var output = new TestParameter { ParameterName = "@out", Value = "before", DbType = DbType.String, Direction = ParameterDirection.Output };
+            TestParameterCollection parameters = [output];
+            var info = CreateCommandExecutionInfo("SELECT @out", CommandType.Text, parameters,
+                nameof(GetParametersReturnsCurrentValuesAfterExpansion), s_traceHandler, false);
+
+            info.GetParameterExpandedCommandText();
+            output.Value = "after";
+            Assert.Equal("after", Assert.Single(info.GetParameters()).Value);
+        }
+
+        [Fact]
+        public void GetParametersResultDoesNotChangeAfterCall()
+        {
+            var parameter = new TestParameter { ParameterName = "@p", Value = "before", DbType = DbType.String };
+            TestParameterCollection parameters = [parameter];
+            var info = CreateCommandExecutionInfo("SELECT @p", CommandType.Text, parameters,
+                nameof(GetParametersResultDoesNotChangeAfterCall), s_traceHandler, false);
+
+            var result = info.GetParameters();
+            parameter.Value = "after";
+            Assert.Equal("before", Assert.Single(result).Value);
+        }
+
+        [Fact]
+        public void GetParametersReturnsExpansionValuesAfterExecutionCompletes()
+        {
+            var parameter = new TestParameter { ParameterName = "@p", Value = 1, DbType = DbType.Int32 };
+            TestParameterCollection parameters = [parameter];
+            var info = CreateCommandExecutionInfo("SELECT @p", CommandType.Text, parameters,
+                nameof(GetParametersReturnsExpansionValuesAfterExecutionCompletes), s_traceHandler, false);
+
+            Assert.Equal("SELECT 1", info.GetParameterExpandedCommandText());
+            parameter.Value = 2;
+            info.Dispose();
+            Assert.Equal(1, Assert.Single(info.GetParameters()).Value);
+        }
+
+        [Fact]
+        public void GetParametersReturnsEmptyAfterExecutionCompletesWithoutExpansion()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@p", Value = 1, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @p", CommandType.Text, parameters,
+                nameof(GetParametersReturnsEmptyAfterExecutionCompletesWithoutExpansion), s_traceHandler, false);
+
+            info.Dispose();
+            Assert.Empty(info.GetParameters());
+        }
+
+        [Fact]
         public void ExpandedValuesAreNotReplaced()
         {
             foreach (bool validationEnabled in new[] { false, true })
