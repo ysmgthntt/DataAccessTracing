@@ -192,10 +192,11 @@ namespace DataAccessTracing.Diagnostics
                 GetParameterExpandedCommandText();
 
             var duplicates = GetParameters()
-                .GroupBy(p => p.ParameterName)
+                .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
                 .Where(g => g.Count() > 1)
                 ;
-            if ((CommandType == CommandType.StoredProcedure || _context.ParameterBindingMode == ParameterBindingMode.Named) && duplicates.Any())
+            bool isNamed = _context.ParameterBindingMode is ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive;
+            if ((CommandType == CommandType.StoredProcedure || isNamed) && duplicates.Any())
             {
                 var duplicatedParams = duplicates.SelectMany(g => g);
                 var details = new InvalidParameterDetails(this, duplicatedParams.ToArray(), InvalidParameterReason.DuplicateParameterName);
@@ -284,12 +285,15 @@ namespace DataAccessTracing.Diagnostics
             return sql;
         }
 
+        // InvalidParameterException のメッセージで、重複の検出と同じ比較方法を使うため。
+        internal StringComparer ParameterNameComparer => _context.ParameterNameComparer;
+
         // 直後に識別子の文字が続く場合は、より長い別の名前 (@id に対する @idx など) の一部のため、一致とみなさない。
         private bool IsParameterNameAt(int position, string name)
         {
             int end = position + name.Length;
             return end <= CommandText.Length
-                && string.CompareOrdinal(CommandText, position, name, 0, name.Length) == 0
+                && string.Compare(CommandText, position, name, 0, name.Length, _context.ParameterNameComparison) == 0
                 && (end == CommandText.Length || !IsIdentifierCharacter(CommandText[end]));
         }
 

@@ -81,6 +81,21 @@ namespace DataAccessTracing.Tests
             await Task.WhenAll(tasks);
         }
 
+        // Npgsql は SQL 中のパラメーター名を大文字と小文字を区別せずにパラメーターと対応付ける。
+        // パラメーターを渡した実行が成功することでその挙動を確認し、既定の Named の展開結果がそれと一致することを確認する。
+        [Fact]
+        public void NamedExpansionMatchesCaseInsensitiveParameterNames()
+        {
+            var expanded = TestHelper.AssertExpandedCommandTextReturnsSameRow(NpgsqlFactory.Instance, ConnectionString,
+                "SELECT @ID AS Id, @name AS Name, @Name AS Name2",
+                command =>
+                {
+                    TestHelper.AddParameter(command, "@id", DbType.Int32, 5);
+                    TestHelper.AddParameter(command, "@NAME", DbType.String, "a");
+                });
+            Assert.Equal("SELECT 5 AS Id, 'a' AS Name, 'a' AS Name2", expanded);
+        }
+
 #if NET
         [Fact]
         public async Task DataReaderDisposeAsync()

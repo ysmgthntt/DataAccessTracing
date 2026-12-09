@@ -600,6 +600,24 @@ namespace DataAccessTracing.Tests
             });
         }
 
+        // 大文字と小文字を区別しないサーバー (インスタンス) の照合順序の SQL Server は、パラメーター名の大文字と小文字を区別しない。
+        // データベースの照合順序は影響しない。
+        // パラメーターを渡した実行が成功することでサーバーの挙動を確認し、既定の Named の展開結果がそれと一致することを確認する。
+        // 前提: テスト用の SQL Server (Docker のコンテナー、Net35 では LocalDB) のサーバーの照合順序が、初期セットアップから変更されておらず、
+        // 既定の大文字と小文字を区別しない照合順序 (CI) であること。区別する照合順序 (CS) では、パラメーターを渡した実行の時点で失敗する。
+        [Fact]
+        public void NamedExpansionMatchesCaseInsensitiveParameterNames()
+        {
+            var expanded = TestHelper.AssertExpandedCommandTextReturnsSameRow(SqlClientFactory.Instance, ConnectionString,
+                "SELECT @ID AS Id, @name AS Name, @Name AS Name2",
+                command =>
+                {
+                    TestHelper.AddParameter(command, "@id", DbType.Int32, 5);
+                    TestHelper.AddParameter(command, "@NAME", DbType.String, "a");
+                });
+            Assert.Equal("SELECT 5 AS Id, 'a' AS Name, 'a' AS Name2", expanded);
+        }
+
 #if NET
         // トレースしない場合と同じ列情報 (プロバイダー固有の DbColumn) が取得できることを確認する。
         // IDbColumnSchemaGenerator を実装していない DataReader では、GetColumnSchema は GetSchemaTable からの互換処理になる。
