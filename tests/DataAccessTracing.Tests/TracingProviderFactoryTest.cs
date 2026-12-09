@@ -293,6 +293,19 @@ namespace DataAccessTracing.Tests
             Assert.Equal(nameof(CreateCommandBuilder), info?.CreationMethod?.Name);
         }
 
+        private sealed class NoInstanceFieldProviderFactory : DbProviderFactory
+        {
+            public override DbCommandBuilder CreateCommandBuilder() => new TestCommandBuilderWithDeriveParameters();
+        }
+
+        [Fact]
+        public void CreateCommandBuilderWithoutInstanceField()
+        {
+            var factory = new TracingProviderFactory(new NoInstanceFieldProviderFactory());
+            var commandBuilder = Assert.IsType<TracingCommandBuilder>(factory.CreateCommandBuilder());
+            Assert.IsType<TestCommandBuilderWithDeriveParameters>(commandBuilder.GetPrivateFieldValue<DbCommandBuilder>("_innerBuilder"));
+        }
+
         private static readonly object s_genericFactoryLock = new();
 
         [Fact]
@@ -338,7 +351,7 @@ namespace DataAccessTracing.Tests
             var factory = TracingProviderFactory<TestProviderFactory>.Instance;
             var innerFactory = (TestProviderFactory)factory.InnerFactory;
             innerFactory.WithDeriveParameters = enableDeriveParameters;
-            var fi = typeof(TracingProviderFactory).GetField("_noDeriveParametersMethod", BindingFlags.NonPublic | BindingFlags.Instance);
+            var fi = typeof(TracingProviderFactory).GetField("_canDeriveParameters", BindingFlags.NonPublic | BindingFlags.Instance);
             bool? buulNull = null;
             fi?.SetValue(factory, buulNull);
         }
