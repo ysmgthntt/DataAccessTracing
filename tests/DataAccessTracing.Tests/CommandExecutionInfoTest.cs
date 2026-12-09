@@ -35,7 +35,36 @@ namespace DataAccessTracing.Tests
             ];
             var info = CreateCommandExecutionInfo(sql, CommandType.Text, parameters, nameof(GetParameterExpandedCommandText), s_traceHandler, false);
             var extendedCommandText = info.GetParameterExpandedCommandText();
-            Assert.Equal("SELECT VALUE2, VALUE3, VALUE1, VALUE6, VALUE4, VALUE5, VALUE7, VALUE7, VALUE80, VALUE9, VALUE8", extendedCommandText);
+            Assert.Equal("SELECT VALUE2, VALUE3, VALUE1, VALUE6, VALUE4, VALUE5, VALUE7, VALUE7, @C1000, VALUE9, VALUE8", extendedCommandText);
+        }
+
+        [Fact]
+        public void ParameterNameDoesNotMatchPartOfLongerName()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@id", Value = 5, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @idx, @id_2, @id$, @id#, @id, @id)", CommandType.Text, parameters,
+                nameof(ParameterNameDoesNotMatchPartOfLongerName), s_traceHandler, false);
+            Assert.Equal("SELECT @idx, @id_2, @id$, @id#, 5, 5)", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void ParameterValidationDoesNotFindNameInPartOfLongerName()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@id", Value = 5, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @idx", CommandType.Text, parameters,
+                nameof(ParameterValidationDoesNotFindNameInPartOfLongerName), new DefaultDataAccessTraceHandler(), true);
+
+            var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            var invalidParameter = Assert.Single(ex.InvalidParameters);
+            Assert.Equal("@id", invalidParameter.ParameterName);
+            Assert.Equal("SELECT @idx", info.GetParameterExpandedCommandText());
         }
 
         [Fact]
