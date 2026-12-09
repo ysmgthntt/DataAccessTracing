@@ -668,6 +668,101 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void LongOpenConnectionMonitoredWhenConnectionOpenedThrows()
+        {
+            var scheduler = new TestTimerScheduler();
+            var stopwatch = new TestStopwatch();
+            int detectedCount = 0;
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => throw new InvalidOperationException(),
+                ConnectionClosed = (_) => { },
+                LongOpenConnectionDetected = (_) => detectedCount++,
+            };
+
+            using var innerConnection = new TestConnection();
+            using var connection = CreateLongOpenMonitoredConnection(innerConnection, traceHandler, TimeSpan.FromSeconds(30), scheduler, stopwatch);
+            connection.ConnectionString = "test";
+            Assert.Throws<InvalidOperationException>(() => connection.Open());
+            Assert.Equal(ConnectionState.Open, connection.State);
+
+            // OnConnectionOpened で例外が発生しても、接続は開いたままのため計測と監視が開始される。
+            stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+            Assert.Equal(TimeSpan.FromMilliseconds(100), connection.Info.Duration);
+            Assert.Single(scheduler.Timers).Fire();
+            Assert.Equal(1, detectedCount);
+        }
+
+        [Fact]
+        public void LongOpenConnectionNotMonitoredWhenClosedInConnectionOpened()
+        {
+            foreach (var throwsException in new[] { false, true })
+            {
+                var scheduler = new TestTimerScheduler();
+                var stopwatch = new TestStopwatch();
+                var traceHandler = new TestTraceHandler
+                {
+                    ConnectionClosed = (_) => { },
+                    LongOpenConnectionDetected = (_) => Assert.Fail(),
+                };
+
+                using var innerConnection = new TestConnection();
+                using var connection = CreateLongOpenMonitoredConnection(innerConnection, traceHandler, TimeSpan.FromSeconds(30), scheduler, stopwatch);
+                connection.ConnectionString = "test";
+                traceHandler.ConnectionOpened = (_) =>
+                {
+                    connection.Close();
+                    if (throwsException)
+                        throw new InvalidOperationException();
+                };
+                if (throwsException)
+                    Assert.Throws<InvalidOperationException>(() => connection.Open());
+                else
+                    connection.Open();
+                Assert.Equal(ConnectionState.Closed, connection.State);
+
+                // OnConnectionOpened の中で閉じられた接続は、計測も監視も開始されない。
+                stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.Equal(TimeSpan.Zero, connection.Info.Duration);
+                Assert.Empty(scheduler.Timers);
+            }
+        }
+
+        [Fact]
+        public void LongOpenConnectionMonitorNotReplacedWhenReopenedInConnectionOpened()
+        {
+            var scheduler = new TestTimerScheduler();
+            int detectedCount = 0;
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionClosed = (_) => { },
+                LongOpenConnectionDetected = (_) => detectedCount++,
+            };
+
+            using var innerConnection = new TestConnection();
+            using var connection = CreateLongOpenMonitoredConnection(innerConnection, traceHandler, TimeSpan.FromSeconds(30), scheduler);
+            connection.ConnectionString = "test";
+            int openedCount = 0;
+            traceHandler.ConnectionOpened = (_) =>
+            {
+                // 最初の Open の通知の中で、閉じて開き直す。
+                if (openedCount++ == 0)
+                {
+                    connection.Close();
+                    connection.Open();
+                }
+            };
+            connection.Open();
+            Assert.Equal(ConnectionState.Open, connection.State);
+
+            // 開き直したときに開始した監視が、最初の Open の後で置き換えられない。
+            var timer = Assert.Single(scheduler.Timers);
+            Assert.False(timer.IsDisposed);
+            timer.Fire();
+            Assert.Equal(1, detectedCount);
+        }
+
+        [Fact]
         public void LongOpenConnectionMonitorStoppedOnDisposeWithoutStateChange()
         {
             var scheduler = new TestTimerScheduler();

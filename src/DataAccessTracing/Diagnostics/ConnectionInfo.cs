@@ -40,12 +40,15 @@ namespace DataAccessTracing.Diagnostics
         private volatile bool _isOpen;
         internal bool IsOpen => _isOpen;
 
-        internal void Open(MethodBase? openMethod)
+        // 新しく割り当てた ConnectionId を返す。
+        internal Guid Open(MethodBase? openMethod)
         {
-            ConnectionId = Guid.NewGuid();
+            var connectionId = Guid.NewGuid();
+            ConnectionId = connectionId;
             OpenMethod = openMethod;
             _sw.Reset();
             _isOpen = true;
+            return connectionId;
         }
 
         internal void Start() => _sw.Start();

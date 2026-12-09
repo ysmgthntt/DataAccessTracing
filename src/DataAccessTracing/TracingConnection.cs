@@ -294,7 +294,7 @@ namespace DataAccessTracing
 
         private void OpenConnection()
         {
-            _info.Open(_openMethod);
+            var connectionId = _info.Open(_openMethod);
             // OnConnectionOpened で例外が発生しても接続は開いたままで、後の Close で接続数から外されるため、通知の前に数えておく。
             // 閾値に達したかは、数えた時点で判定する (通知の直前に判定すると、その間の他の接続の Open / Close で結果や対象の接続が変わるため)。
             bool tooMany = CountOpen(out int openCount, out int notificationGeneration);
@@ -309,8 +309,17 @@ namespace DataAccessTracing
                     _openConnectionCounter?.CancelNotification(notificationGeneration);
                 throw;
             }
-            _info.Start();
-            StartOpenWatch();
+            finally
+            {
+                // OnConnectionOpened で例外が発生しても接続は開いたままのため、計測と長時間 Open の監視は開始する。
+                // OnConnectionOpened の実行時間を接続時間に含めないよう、通知の後に開始する。
+                // OnConnectionOpened の中で閉じられた場合は CloseConnection で停止済み、開き直された場合はその Open で開始済みのため、開始しない。
+                if (_info.IsOpen && _info.ConnectionId == connectionId)
+                {
+                    _info.Start();
+                    StartOpenWatch();
+                }
+            }
             if (tooMany)
                 _traceHandler.OnTooManyOpenConnectionsDetected(_info, openCount);
         }
