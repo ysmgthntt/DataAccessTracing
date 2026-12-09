@@ -205,6 +205,8 @@ namespace DataAccessTracing
         /// Gets or sets the namespace prefixes excluded from caller stack traces.
         /// </summary>
         /// <remarks>
+        /// The default is <c>"System."</c> and <c>"Microsoft."</c>. Setting a value replaces the defaults,
+        /// so include them to keep framework methods excluded, for example by appending to the current value.
         /// Matching is ordinal and case-sensitive. An empty collection excludes no prefixes.
         /// For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
         /// </remarks>
