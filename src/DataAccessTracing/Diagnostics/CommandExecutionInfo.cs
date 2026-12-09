@@ -146,21 +146,30 @@ namespace DataAccessTracing.Diagnostics
         public string GetParameterExpandedCommandText()
             => _expandedCommandText ??= CommandType == CommandType.StoredProcedure ? GetStoredProcCommandText() : ExpandCommandText();
 
-        private List<ParameterInfo>? _parameters;
+        // 展開と検証で同じパラメーターの一覧を使うために保存する。展開時点の値のため、 GetParameters では実行終了後にだけ使う。
+        private List<ParameterInfo>? _expansionParameters;
+
+        [SuppressMessage("Style", "IDE0028"), SuppressMessage("Style", "IDE0306")]
+        private List<ParameterInfo> ExpansionParameters => _expansionParameters ??= new(EnumerateParameters());
 
         /// <summary>
         /// Gets the parameters of the command.
         /// </summary>
         /// <returns>
-        /// An enumerable collection of the command's parameters.
+        /// The command's parameters with their values at the time of the call.
         /// </returns>
         /// <remarks>
+        /// In <see cref="DataAccessTraceHandler.OnCommandExecuted"/>, output parameters have their values after execution.
+        /// After the execution completes, the values at the time the command text was expanded are returned, or an empty collection if it was not expanded.
         /// Sensitive values are masked only when <see cref="DataAccessTracingOptions.IsParameterInfoValueMaskingEnabled"/> is enabled.
         /// Otherwise values may contain sensitive or personal information; handle them with care.
         /// </remarks>
         public IEnumerable<ParameterInfo> GetParameters()
-            // 代入はしない。
-            => _parameters ?? EnumerateParameters();
+            // 実行中は呼んだ時点の値で確定させる。遅延評価にすると、列挙するまでに値が変わったり、実行終了後に空になったりする。
+            // 実行終了後はパラメーターを参照できないため、展開時に保存した一覧を返す (検証の例外を catch した後などに取得できるように)。
+            => _parameterCollection is null && _expansionParameters is not null
+                ? _expansionParameters.ToArray()
+                : EnumerateParameters().ToArray();
 
         private IEnumerable<ParameterInfo> EnumerateParameters()
         {
@@ -187,11 +196,12 @@ namespace DataAccessTracing.Diagnostics
         [SuppressMessage("Style", "IDE0305")]
         internal void ValidateParameters()
         {
-            // throw されると _parameterCollection は null になるため、 _expandedCommandText, _parameters を作成しておく。
+            // コマンドテキストにないパラメーターは展開時に検出するため、先に展開する。
+            // また throw されると _parameterCollection は null になるため、その後も展開後のコマンドテキストを取得できるようにしておく。
             if (_expandedCommandText is null)
                 GetParameterExpandedCommandText();
 
-            var duplicates = GetParameters()
+            var duplicates = ExpansionParameters
                 .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
                 .Where(g => g.Count() > 1)
                 ;
@@ -222,7 +232,7 @@ namespace DataAccessTracing.Diagnostics
         [SuppressMessage("Style", "IDE0028"), SuppressMessage("Style", "IDE0306")]
         private string ExpandCommandText()
         {
-            var parameters = _parameters ??= new(EnumerateParameters());
+            var parameters = ExpansionParameters;
             if (parameters.Count == 0)
                 return CommandText;
 
@@ -445,10 +455,9 @@ namespace DataAccessTracing.Diagnostics
             return ((IFormattable)underlyingValue).ToString(null, CultureInfo.InvariantCulture);
         }
 
-        [SuppressMessage("Style", "IDE0028"), SuppressMessage("Style", "IDE0306")]
         private string GetStoredProcCommandText()
         {
-            var parameters = _parameters ??= new(EnumerateParameters());
+            var parameters = ExpansionParameters;
             if (parameters.Count == 0)
                 return CommandText;
 
