@@ -939,6 +939,187 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void TooManyOpenConnectionsDetectedAfterConnectionOpenedThrows()
+        {
+            var detected = new List<int>();
+            var traceHandler = CreateOpenCountTraceHandler((_, count) => detected.Add(count));
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(2));
+
+            using var inner1 = new TestConnection();
+            using var inner2 = new TestConnection();
+            using var inner3 = new TestConnection();
+            using var connection1 = CreateOpenCountedConnection(inner1, context);
+            using var connection2 = CreateOpenCountedConnection(inner2, context);
+            using var connection3 = CreateOpenCountedConnection(inner3, context);
+
+            connection1.Open();
+            // 閾値に達した Open で OnConnectionOpened が例外を発生させると、接続数の通知は行われない。
+            traceHandler.ConnectionOpened = (_) => throw new InvalidOperationException();
+            Assert.Throws<InvalidOperationException>(() => connection2.Open());
+            Assert.Equal(2, GetOpenConnectionCount(context));
+            Assert.Empty(detected);
+
+            // 通知済みにはなっていないため、次の Open で通知される。
+            traceHandler.ConnectionOpened = (_) => { };
+            connection3.Open();
+            Assert.Equal(new[] { 3 }, detected);
+        }
+
+        [Fact]
+        public void CanceledNotificationDoesNotClearNewerNotification()
+        {
+            var detectedInfos = new List<ConnectionInfo>();
+            var detectedCounts = new List<int>();
+            var traceHandler = CreateOpenCountTraceHandler((info, count) =>
+            {
+                detectedInfos.Add(info);
+                detectedCounts.Add(count);
+            });
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(4));
+
+            var innerConnections = new TestConnection[5];
+            var connections = new TracingConnection[5];
+            for (int i = 0; i < connections.Length; i++)
+            {
+                innerConnections[i] = new TestConnection();
+                connections[i] = CreateOpenCountedConnection(innerConnections[i], context);
+            }
+            try
+            {
+                for (int i = 0; i < 3; i++)
+                    connections[i].Open();
+
+                // connections[3] が閾値に達して通知待ちの間に、半分 (2) まで減ってから connections[1] で再び閾値に達して通知され、
+                // その後 connections[3] の OnConnectionOpened が例外を発生させる。
+                bool handled = false;
+                traceHandler.ConnectionOpened = (info) =>
+                {
+                    if (handled || info != connections[3].Info)
+                        return;
+                    handled = true;
+                    connections[0].Close();
+                    connections[1].Close();
+                    connections[0].Open();
+                    connections[1].Open();
+                    throw new InvalidOperationException();
+                };
+                Assert.Throws<InvalidOperationException>(() => connections[3].Open());
+                Assert.Same(connections[1].Info, Assert.Single(detectedInfos));
+                Assert.Equal(4, Assert.Single(detectedCounts));
+
+                // 取り消しで新しい通知の通知済みが解除されないため、半分以下に減っていない間は再度通知されない。
+                connections[4].Open();
+                Assert.Equal(5, GetOpenConnectionCount(context));
+                Assert.Single(detectedInfos);
+            }
+            finally
+            {
+                for (int i = 0; i < connections.Length; i++)
+                {
+                    connections[i].Dispose();
+                    innerConnections[i].Dispose();
+                }
+            }
+        }
+
+        [Fact]
+        public void TooManyOpenConnectionsDetectedWhenAnotherConnectionClosesDuringOpenedNotification()
+        {
+            var detectedInfos = new List<ConnectionInfo>();
+            var detectedCounts = new List<int>();
+            var traceHandler = CreateOpenCountTraceHandler((info, count) =>
+            {
+                detectedInfos.Add(info);
+                detectedCounts.Add(count);
+            });
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(2));
+
+            using var inner1 = new TestConnection();
+            using var inner2 = new TestConnection();
+            using var connection1 = CreateOpenCountedConnection(inner1, context);
+            using var connection2 = CreateOpenCountedConnection(inner2, context);
+
+            connection1.Open();
+            // 閾値に達した接続の OnConnectionOpened の間に別の接続が閉じ、閾値未満に戻っても、閾値に達した時点の判定で通知される。
+            traceHandler.ConnectionOpened = (info) =>
+            {
+                if (info == connection2.Info)
+                    connection1.Close();
+            };
+            connection2.Open();
+            Assert.Equal(1, GetOpenConnectionCount(context));
+            Assert.Same(connection2.Info, Assert.Single(detectedInfos));
+            Assert.Equal(2, Assert.Single(detectedCounts));
+        }
+
+        [Fact]
+        public void TooManyOpenConnectionsDetectedForConnectionThatReachedThreshold()
+        {
+            var detectedInfos = new List<ConnectionInfo>();
+            var traceHandler = CreateOpenCountTraceHandler((info, _) =>
+            {
+                lock (detectedInfos)
+                    detectedInfos.Add(info);
+            });
+            var context = new TracingContext(traceHandler, openConnectionCounter: new OpenConnectionCounter(2));
+
+            using var innerA = new TestConnection();
+            using var innerB = new TestConnection();
+            using var connectionA = CreateOpenCountedConnection(innerA, context);
+            using var connectionB = CreateOpenCountedConnection(innerB, context);
+            using var aInHandler = new ManualResetEvent(false);
+            using var aProceed = new ManualResetEvent(false);
+            using var bInHandler = new ManualResetEvent(false);
+            using var bProceed = new ManualResetEvent(false);
+            traceHandler.ConnectionOpened = (info) =>
+            {
+                if (info == connectionA.Info)
+                {
+                    aInHandler.Set();
+                    aProceed.WaitOne(10000, false);
+                }
+                else if (info == connectionB.Info)
+                {
+                    bInHandler.Set();
+                    bProceed.WaitOne(10000, false);
+                }
+            };
+
+            Exception? error = null;
+            Thread StartOpen(TracingConnection connection)
+            {
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        connection.Open();
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex;
+                    }
+                });
+                thread.Start();
+                return thread;
+            }
+
+            // 閾値未満で開いた A の OnConnectionOpened の間に、B が開いて閾値に達する。
+            var threadA = StartOpen(connectionA);
+            Assert.True(aInHandler.WaitOne(10000, false));
+            var threadB = StartOpen(connectionB);
+            Assert.True(bInHandler.WaitOne(10000, false));
+            Assert.Equal(2, GetOpenConnectionCount(context));
+
+            // A の OnConnectionOpened が先に終わっても、閾値に達した B の情報で通知される。
+            aProceed.Set();
+            Assert.True(threadA.Join(10000));
+            bProceed.Set();
+            Assert.True(threadB.Join(10000));
+            Assert.Null(error);
+            Assert.Same(connectionB.Info, Assert.Single(detectedInfos));
+        }
+
+        [Fact]
         public void OpenConnectionCountIsDecrementedWhenClosedOrDisposed()
         {
             var traceHandler = CreateOpenCountTraceHandler((_, _) => Assert.Fail());
