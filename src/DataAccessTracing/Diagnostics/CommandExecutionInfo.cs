@@ -241,8 +241,7 @@ namespace DataAccessTracing.Diagnostics
                 for (int i = 0; i < sortedParameters.Length; i++)
                 {
                     string name = sortedParameters[i].ParameterName;
-                    if (!string.IsNullOrEmpty(name) && name.Length <= CommandText.Length - position &&
-                        string.CompareOrdinal(CommandText, position, name, 0, name.Length) == 0)
+                    if (!string.IsNullOrEmpty(name) && IsParameterNameAt(position, name))
                     {
                         match = i;
                         break;
@@ -285,6 +284,22 @@ namespace DataAccessTracing.Diagnostics
             return sql;
         }
 
+        // 直後に識別子の文字が続く場合は、より長い別の名前 (@id に対する @idx など) の一部のため、一致とみなさない。
+        private bool IsParameterNameAt(int position, string name)
+        {
+            int end = position + name.Length;
+            return end <= CommandText.Length
+                && string.CompareOrdinal(CommandText, position, name, 0, name.Length) == 0
+                && (end == CommandText.Length || !IsIdentifierCharacter(CommandText[end]));
+        }
+
+        // 名前の続きになり得る文字。英字・数字・結合文字と _ $ # (Oracle の識別子の規則) を対象とする。
+        private static bool IsIdentifierCharacter(char character)
+            => character is '_' or '$' or '#' || char.GetUnicodeCategory(character) is
+                UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or
+                UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark or
+                UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.DecimalDigitNumber;
+
         private string ExpandPositionalCommandText(List<ParameterInfo> parameters)
         {
             var sb = new StringBuilder(CommandText.Length);
@@ -312,12 +327,6 @@ namespace DataAccessTracing.Diagnostics
 
         private string ExpandOraclePositionalCommandText(List<ParameterInfo> parameters)
         {
-            static bool IsOraclePlaceholderCharacter(char character)
-               => character is '_' or '$' or '#' || char.GetUnicodeCategory(character) is
-                   UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or
-                   UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark or
-                   UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.DecimalDigitNumber;
-
             var sb = new StringBuilder(CommandText.Length);
             int parameterIndex = 0;
             int position = 0;
@@ -329,7 +338,7 @@ namespace DataAccessTracing.Diagnostics
                     break;
 
                 int end = start + 1;
-                while (end < CommandText.Length && IsOraclePlaceholderCharacter(CommandText[end]))
+                while (end < CommandText.Length && IsIdentifierCharacter(CommandText[end]))
                     end++;
                 position = end;
                 if (end == start + 1)
