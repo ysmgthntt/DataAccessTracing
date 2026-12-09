@@ -102,6 +102,46 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void StateChangeSenderIsTracingConnection()
+        {
+            var events = new List<string>();
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (_) => events.Add("Opened"),
+                ConnectionClosed = (_) => events.Add("Closed"),
+            };
+
+            using var innerConnection = new TestConnection();
+            var connection = new TracingConnection(innerConnection, traceHandler) { ConnectionString = "test" };
+            StateChangeEventHandler handler = (sender, e) =>
+            {
+                Assert.Same(connection, sender);
+                events.Add($"{e.OriginalState}->{e.CurrentState}");
+            };
+            connection.StateChange += handler;
+
+            // トレースの通知の後に、利用者が登録したハンドラーが呼ばれる。
+            connection.Open();
+            connection.Close();
+            Assert.Equal(new[] { "Opened", "Closed->Open", "Closed", "Open->Closed" }, events);
+
+            // Dispose で発生する Close も通知される。
+            events.Clear();
+            connection.Open();
+            connection.Dispose();
+            Assert.Equal(new[] { "Opened", "Closed->Open", "Closed", "Open->Closed" }, events);
+
+            // 登録を解除すると呼ばれない。
+            using var innerConnection2 = new TestConnection();
+            using var connection2 = new TracingConnection(innerConnection2, traceHandler) { ConnectionString = "test" };
+            connection2.StateChange += handler;
+            connection2.StateChange -= handler;
+            events.Clear();
+            connection2.Open();
+            Assert.Equal(new[] { "Opened" }, events);
+        }
+
+        [Fact]
 #if !NET35
         public async Task OpenCloseAsync()
         {
