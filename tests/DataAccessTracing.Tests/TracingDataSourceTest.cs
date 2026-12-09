@@ -147,6 +147,25 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void PublicConstructorRejectsTracingDataSource()
+        {
+            int leakCount = 0;
+            var handler = new TestTraceHandler { DisposeLeakDetected = _ => leakCount++ };
+            using var inner = new TestDataSource();
+            using var tracing = new TracingDataSource(inner, handler);
+            void Test()
+            {
+                Assert.Throws<ArgumentException>("innerDataSource", () => new TracingDataSource(tracing));
+                Assert.Throws<ArgumentException>("innerDataSource", () => new TracingDataSource(tracing, handler));
+                Assert.Throws<ArgumentException>("innerDataSource", () => new TracingDataSource(tracing, new DataAccessTracingOptions { TraceHandler = handler }));
+            }
+            Test();
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(0, leakCount);
+        }
+
+        [Fact]
         public void DisposeLeakIsNotDetectedWhenConstructorFails()
         {
             int leakCount = 0;

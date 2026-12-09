@@ -46,6 +46,9 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentNullException">
         /// <paramref name="innerDataSource"/> is <see langword="null"/>.
         /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="innerDataSource"/> is a <see cref="TracingDataSource"/>.
+        /// </exception>
         public TracingDataSource(DbDataSource innerDataSource) : this(innerDataSource, DataAccessTrace.DefaultTraceHandler)
         {
         }
@@ -58,10 +61,15 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentNullException">
         /// <paramref name="innerDataSource"/> or <paramref name="traceHandler"/> is <see langword="null"/>.
         /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="innerDataSource"/> is a <see cref="TracingDataSource"/>.
+        /// </exception>
         public TracingDataSource(DbDataSource innerDataSource, DataAccessTraceHandler traceHandler)
         {
             ArgumentNullException.ThrowIfNull(innerDataSource);
             ArgumentNullException.ThrowIfNull(traceHandler);
+            if (innerDataSource is TracingDataSource)
+                throw new ArgumentException($"{nameof(innerDataSource)} must not be {nameof(TracingDataSource)}.", nameof(innerDataSource));
             _innerDataSource = innerDataSource;
             _traceHandler = traceHandler;
             _contextStore = new TracingContextStore(traceHandler);
@@ -74,11 +82,13 @@ namespace DataAccessTracing
         /// <param name="innerDataSource">The data source to wrap. It is disposed with this instance.</param>
         /// <param name="options">The tracing settings to copy.</param>
         /// <exception cref="ArgumentNullException">The data source or options is null.</exception>
-        /// <exception cref="ArgumentException">The options are invalid.</exception>
+        /// <exception cref="ArgumentException">The data source or options is invalid.</exception>
         public TracingDataSource(DbDataSource innerDataSource, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(innerDataSource);
             ArgumentNullException.ThrowIfNull(options);
+            if (innerDataSource is TracingDataSource)
+                throw new ArgumentException($"{nameof(innerDataSource)} must not be {nameof(TracingDataSource)}.", nameof(innerDataSource));
             _innerDataSource = innerDataSource;
             _traceHandler = options.TraceHandler;
             try
