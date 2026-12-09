@@ -247,33 +247,29 @@ namespace DataAccessTracing
         }
 #pragma warning restore IDE0290
 
-        private static bool s_noDeriveParametersMethod;
-        private static Action<DbCommand>? s_deriveParametersMethodProxy;
+        // null は未初期化、Value が null はプロバイダーがパラメーター探索に対応していないことを表す。
+        // volatile により初期化済みの StrongBox として公開されるため、複数スレッドから呼ばれても判定は一致する（生成が重複するだけ）。
+        private static volatile StrongBox<Action<DbCommand>?>? s_deriveParametersMethod;
 
-        private static Action<DbCommand>? CreateDeriveParametersMethodProxy()
+        private static Action<DbCommand>? GetDeriveParametersMethod()
+            => (s_deriveParametersMethod ??= new(CreateDeriveParametersMethod())).Value;
+
+        private static Action<DbCommand>? CreateDeriveParametersMethod()
         {
             // DeriveParameters は static で、ビルダーのインスタンスを作成せずに呼ばれることもあるため、
             // 内部のビルダーの型を知るために一時的にビルダーを作成する。
             var innerFactory = TracingProviderFactory<TDbProviderFactory>.Instance.InnerFactory;
             using var cb = innerFactory.CreateCommandBuilder();
             if (cb is null)
-            {
-                s_noDeriveParametersMethod = true;
                 return null;
-            }
+
             var mi = cb.GetType().GetMethod(nameof(DeriveParameters), BindingFlags.Public | BindingFlags.Static);
             if (mi is null)
-            {
-                s_noDeriveParametersMethod = true;
                 return null;
-            }
 
             var parameters = mi.GetParameters();
             if (parameters.Length != 1)
-            {
-                s_noDeriveParametersMethod = true;
                 return null;
-            }
 
             // void CallDeriveParameters(DbCommand command) => XxxCommandBuilder.DeriveParameters((XxxCommand)command);
             var inputParam = Expression.Parameter(typeof(DbCommand), "command");
@@ -291,13 +287,9 @@ namespace DataAccessTracing
 
             var innerCommand = command.GetInnerCommand();
 
-            if (s_deriveParametersMethodProxy is null)
-            {
-                if (s_noDeriveParametersMethod || (s_deriveParametersMethodProxy = CreateDeriveParametersMethodProxy()) is null)
-                    throw new NotSupportedException($"{typeof(TDbProviderFactory).Name} does not support parameter discovery.");
-            }
-
-            s_deriveParametersMethodProxy(innerCommand);
+            var deriveParameters = GetDeriveParametersMethod()
+                ?? throw new NotSupportedException($"{typeof(TDbProviderFactory).Name} does not support parameter discovery.");
+            deriveParameters(innerCommand);
         }
     }
 }
