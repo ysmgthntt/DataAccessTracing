@@ -171,6 +171,29 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, Assert.Single(info.GetParameters()).Value);
         }
 
+        private sealed class ThrowingToStringValue
+        {
+            public override string ToString() => throw new InvalidOperationException();
+        }
+
+        [Fact]
+        public void GetParametersReturnsExpansionValuesAfterExecutionCompletesWhenExpansionThrows()
+        {
+            var value = new ThrowingToStringValue();
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@p", Value = value, DbType = DbType.Object },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @p", CommandType.Text, parameters,
+                nameof(GetParametersReturnsExpansionValuesAfterExecutionCompletesWhenExpansionThrows), s_traceHandler, false);
+
+            Assert.Throws<InvalidOperationException>(() => info.GetParameterExpandedCommandText());
+            info.Dispose();
+            Assert.Same(value, Assert.Single(info.GetParameters()).Value);
+            // 再展開でも保存した一覧を使うため、展開されていないコマンドテキストを返さずに同じ例外になる。
+            Assert.Throws<InvalidOperationException>(() => info.GetParameterExpandedCommandText());
+        }
+
         [Fact]
         public void GetParametersReturnsEmptyAfterExecutionCompletesWithoutExpansion()
         {
