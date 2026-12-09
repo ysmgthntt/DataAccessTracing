@@ -40,6 +40,11 @@
     </PackageReleaseNotes>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.2.0</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
   <ItemGroup>
     <Using Remove="System.Net.Http" />
     <Using Condition="'$(TargetFramework)' == 'net35'" Remove="System.Threading.Tasks" />
