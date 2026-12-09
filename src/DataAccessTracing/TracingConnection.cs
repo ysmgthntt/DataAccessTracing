@@ -300,8 +300,19 @@ namespace DataAccessTracing
         {
             _info.Open(_openMethod);
             // OnConnectionOpened で例外が発生しても接続は開いたままで、後の Close で接続数から外されるため、通知の前に数えておく。
-            bool tooMany = CountOpen(out int openCount);
-            _traceHandler.OnConnectionOpened(_info);
+            // 閾値に達したかは、数えた時点で判定する (通知の直前に判定すると、その間の他の接続の Open / Close で結果や対象の接続が変わるため)。
+            bool tooMany = CountOpen(out int openCount, out int notificationGeneration);
+            try
+            {
+                _traceHandler.OnConnectionOpened(_info);
+            }
+            catch
+            {
+                // 通知しないまま通知済みにならないよう取り消し、次に閾値以上で数えたときに通知されるようにする。
+                if (tooMany)
+                    _openConnectionCounter?.CancelNotification(notificationGeneration);
+                throw;
+            }
             _info.Start();
             StartOpenWatch();
             if (tooMany)
@@ -330,14 +341,15 @@ namespace DataAccessTracing
         private void StopOpenWatch() => Interlocked.Exchange(ref _openWatch, null)?.Stop();
 
         // 閾値に達して通知が必要な場合は true を返す。
-        private bool CountOpen(out int openCount)
+        private bool CountOpen(out int openCount, out int notificationGeneration)
         {
             openCount = 0;
+            notificationGeneration = 0;
             // Close が通知されずに再度 Open が通知された場合は、二重に数えない。
             if (_openConnectionCounter is null || _isCountedAsOpen)
                 return false;
             _isCountedAsOpen = true;
-            return _openConnectionCounter.Increment(out openCount);
+            return _openConnectionCounter.Increment(out openCount, out notificationGeneration);
         }
 
         private void UncountOpen()

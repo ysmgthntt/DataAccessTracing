@@ -334,8 +334,8 @@ namespace DataAccessTracing.Tests
             var counter = Assert.IsType<OpenConnectionCounter>(factory.ContextStore.Current.OpenConnectionCounter);
             // 作成後にオプションを変更しても、作成時の閾値 50 で判定される。
             for (int i = 1; i < 50; i++)
-                Assert.False(counter.Increment(out _));
-            Assert.True(counter.Increment(out int count));
+                Assert.False(counter.Increment(out _, out _));
+            Assert.True(counter.Increment(out int count, out _));
             Assert.Equal(50, count);
             // パラメーター検証の切り替えで TracingContext が作り直されても、同じカウンターが引き継がれる。
             factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;

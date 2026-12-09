@@ -8,17 +8,32 @@ namespace DataAccessTracing.Diagnostics
         private readonly object _lock = new();
         private int _count;
         private bool _notified;
+        // 通知済みにするたびに増やし、取り消す対象の通知を識別する。
+        private int _generation;
 
         // 通知が必要な場合は true を返す。通知はロックの外で行う。
-        internal bool Increment(out int count)
+        internal bool Increment(out int count, out int generation)
         {
             lock (_lock)
             {
                 count = ++_count;
+                generation = _generation;
                 if (count < threshold || _notified)
                     return false;
                 _notified = true;
+                generation = ++_generation;
                 return true;
+            }
+        }
+
+        // Increment が true を返した後、通知する前に例外が発生した場合に呼び、次に閾値以上で数えたときに通知されるようにする。
+        // 通知待ちの間に半分以下に減ってから別の接続で通知済みになっている場合は、その通知済みを解除しないよう、同じ世代の場合だけ取り消す。
+        internal void CancelNotification(int generation)
+        {
+            lock (_lock)
+            {
+                if (_notified && _generation == generation)
+                    _notified = false;
             }
         }
 
