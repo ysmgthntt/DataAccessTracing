@@ -58,6 +58,28 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void WrapDetachedTransactionDoesNotShareStopwatchWithConnectionInfo()
+        {
+            var stopwatches = new List<TestStopwatch>();
+            var context = new TracingContext(new TestTraceHandler(), stopwatchFactory: () =>
+            {
+                var stopwatch = new TestStopwatch();
+                stopwatches.Add(stopwatch);
+                return stopwatch;
+            });
+            using var connection = new TestConnection();
+            using var detached = new DetachedTestTransaction(connection);
+            using var wrapped = TracingTransaction.Wrap(detached, context, null);
+
+            var duration = TimeSpan.FromMilliseconds(100);
+            foreach (var stopwatch in stopwatches)
+                stopwatch.Advance(duration);
+
+            Assert.Equal(duration, wrapped.Info.Duration);
+            Assert.Equal(TimeSpan.Zero, wrapped.Info.ConnectionInfo.Duration);
+        }
+
+        [Fact]
         public void Commit()
         {
             var stopwatch = new TestStopwatch();

@@ -33,7 +33,7 @@ namespace DataAccessTracing
                     : _innerTransaction.IsolationLevel;
 #endif
 
-                _info = new TransactionInfo(creationMethod, connection?.Info ?? new ConnectionInfo(context, stopwatch), isolationLevel, stopwatch);
+                _info = new TransactionInfo(creationMethod, connection?.Info ?? new ConnectionInfo(context, context.StopwatchFactory()), isolationLevel, stopwatch);
 
                 if (beginTrans)
                     _traceHandler.OnBeginTransaction(_info);
