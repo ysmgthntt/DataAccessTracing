@@ -125,7 +125,7 @@ namespace DataAccessTracing
             get;
             set
             {
-                if (value is not (ParameterBindingMode.Named or ParameterBindingMode.Positional or ParameterBindingMode.OraclePositional))
+                if (value is not (ParameterBindingMode.Named or ParameterBindingMode.Positional or ParameterBindingMode.OraclePositional or ParameterBindingMode.NamedCaseSensitive))
                     throw new ArgumentOutOfRangeException(nameof(value), "The parameter binding mode is not supported.");
                 ThrowIfDefaultFrozen();
                 field = value;

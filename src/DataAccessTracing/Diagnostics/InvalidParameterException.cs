@@ -48,8 +48,9 @@
             var names = details.InvalidParameters
                 .Select(p => string.IsNullOrEmpty(p.ParameterName) ? "(unnamed)" : p.ParameterName);
             // 重複の場合は同じ名前のパラメーターが複数含まれるため、名前ごとに 1 回だけ出力する。
+            // 同じ名前かどうかは、重複の検出と同じ比較方法 (Named では大文字と小文字を区別しない) で判定する。
             if (details.Reason == InvalidParameterReason.DuplicateParameterName)
-                names = names.Distinct();
+                names = names.Distinct(details.ExecutionInfo.ParameterNameComparer);
             var joinedNames = string.Join(", ", names.ToArray());
             return details.Reason switch
             {

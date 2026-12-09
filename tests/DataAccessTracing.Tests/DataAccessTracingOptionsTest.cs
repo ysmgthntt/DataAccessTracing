@@ -349,6 +349,9 @@ namespace DataAccessTracing.Tests
             Assert.Throws<ArgumentOutOfRangeException>("value", () => options.ParameterBindingMode = (ParameterBindingMode)999);
             Assert.Throws<ArgumentOutOfRangeException>("value", () => options.ParameterBindingMode = (ParameterBindingMode)(-1));
             Assert.Equal(ParameterBindingMode.Positional, options.ParameterBindingMode);
+
+            options.ParameterBindingMode = ParameterBindingMode.NamedCaseSensitive;
+            Assert.Equal(ParameterBindingMode.NamedCaseSensitive, options.ParameterBindingMode);
         }
 
         [Fact]

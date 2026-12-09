@@ -68,6 +68,70 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void NamedModeIgnoresParameterNameCase()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@id", Value = 5, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@Name", Value = "a", DbType = DbType.String },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @ID, @NAME, @name", CommandType.Text, parameters,
+                nameof(NamedModeIgnoresParameterNameCase), new DefaultDataAccessTraceHandler(), true);
+
+            info.Begin();
+            Assert.Equal("SELECT 5, 'a', 'a'", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void NamedCaseSensitiveModeDistinguishesParameterNameCase()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@id", Value = 5, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @ID", CommandType.Text, parameters,
+                nameof(NamedCaseSensitiveModeDistinguishesParameterNameCase), new DefaultDataAccessTraceHandler(), true, ParameterBindingMode.NamedCaseSensitive);
+
+            var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            var invalidParameter = Assert.Single(ex.InvalidParameters);
+            Assert.Equal("@id", invalidParameter.ParameterName);
+            Assert.Equal("SELECT @ID", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void NamedModeDetectsDuplicateParameterNamesIgnoringCase()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@id", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@ID", Value = 2, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @id", CommandType.Text, parameters,
+                nameof(NamedModeDetectsDuplicateParameterNamesIgnoringCase), new DefaultDataAccessTraceHandler(), true);
+
+            var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
+            Assert.Equal(2, ex.InvalidParameters.Length);
+            Assert.Equal("Duplicate parameter names were detected: @id", ex.Message);
+        }
+
+        [Fact]
+        public void NamedCaseSensitiveModeDoesNotTreatDifferentCaseAsDuplicate()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@id", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@ID", Value = 2, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @id, @ID", CommandType.Text, parameters,
+                nameof(NamedCaseSensitiveModeDoesNotTreatDifferentCaseAsDuplicate), new DefaultDataAccessTraceHandler(), true, ParameterBindingMode.NamedCaseSensitive);
+
+            info.Begin();
+            Assert.Equal("SELECT 1, 2", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
         public void ExpandedValuesAreNotReplaced()
         {
             foreach (bool validationEnabled in new[] { false, true })
