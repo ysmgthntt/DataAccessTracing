@@ -84,14 +84,10 @@ namespace DataAccessTracing
             colTypeName.ReadOnly = false;
             try
             {
+                var thisAssembly = typeof(DataAccessTrace).Assembly;
                 foreach (DataRow row in providerTable.Rows)
                 {
                     string factoryTypeName = (string)row[colTypeName];
-                    if (factoryTypeName.StartsWith("DataAccessTracing.TracingProviderFactory", StringComparison.Ordinal))
-                    {
-                        traceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Already replaced - {row["Name"]}");
-                        continue;
-                    }
 
                     // machine.config に登録されているがアセンブリがインストールされていないプロバイダーなどがあり得るため、
                     // 1 つのプロバイダーで失敗しても他のプロバイダーの置換は続ける。
@@ -111,6 +107,14 @@ namespace DataAccessTracing
                     if (factoryType is null)
                     {
                         traceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Failed to get type for - {row["Name"]} Type not found: {factoryTypeName}");
+                        continue;
+                    }
+
+                    // このライブラリの型 (TracingProviderFactory<T> や ConfiguredTracingProviderFactory) はトレース用のファクトリーのため、置き換え済みとして扱う。
+                    // 名前空間の前方一致では、利用者の DataAccessTracing.Xxx などの型まで対象になるため、アセンブリで判定する。
+                    if (factoryType.Assembly == thisAssembly)
+                    {
+                        traceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: Already replaced - {row["Name"]}");
                         continue;
                     }
 
