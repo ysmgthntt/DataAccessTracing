@@ -11,11 +11,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageReference Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'" Include="Npgsql" Version="8.0.9" />
     <PackageReference Condition="'$(TargetFrameworkIdentifier)' != '.NETFramework'" Include="Npgsql" Version="11.0.0" />
+    <PackageReference Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'" Include="Oracle.ManagedDataAccess" Version="23.26.400" />
+    <PackageReference Condition="'$(TargetFrameworkIdentifier)' != '.NETFramework'" Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
     <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />
+    <PackageReference Include="Testcontainers.Oracle" Version="4.17.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.3" />
   </ItemGroup>
