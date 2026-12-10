@@ -75,6 +75,54 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void PropertiesAndOperationsAreForwarded()
+        {
+            using var inner = new TestCommand();
+            using var command = new TracingCommand(inner, new TestTraceHandler());
+
+            command.CommandText = "SELECT 1";
+            Assert.Equal("SELECT 1", inner.CommandText);
+            inner.CommandText = "SELECT 2";
+            Assert.Equal("SELECT 2", command.CommandText);
+            command.CommandTimeout = 42;
+            Assert.Equal(42, inner.CommandTimeout);
+            inner.CommandTimeout = 17;
+            Assert.Equal(17, command.CommandTimeout);
+            command.CommandType = CommandType.StoredProcedure;
+            Assert.Equal(CommandType.StoredProcedure, inner.CommandType);
+            inner.CommandType = CommandType.TableDirect;
+            Assert.Equal(CommandType.TableDirect, command.CommandType);
+            command.DesignTimeVisible = true;
+            Assert.True(inner.DesignTimeVisible);
+            inner.DesignTimeVisible = false;
+            Assert.False(command.DesignTimeVisible);
+            command.UpdatedRowSource = UpdateRowSource.FirstReturnedRecord;
+            Assert.Equal(UpdateRowSource.FirstReturnedRecord, inner.UpdatedRowSource);
+            inner.UpdatedRowSource = UpdateRowSource.OutputParameters;
+            Assert.Equal(UpdateRowSource.OutputParameters, command.UpdatedRowSource);
+
+            Assert.Same(inner.Parameters, command.Parameters);
+            Assert.IsType<TestParameter>(command.CreateParameter());
+            command.Cancel();
+            command.Prepare();
+            Assert.Equal(1, inner.CancelCount);
+            Assert.Equal(1, inner.PrepareCount);
+        }
+
+#if NET
+        [Fact]
+        public async Task PrepareAsyncIsForwarded()
+        {
+            await using var inner = new TestCommand();
+            await using var command = new TracingCommand(inner, new TestTraceHandler());
+            await command.PrepareAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(1, inner.PrepareAsyncCount);
+            Assert.Equal(0, inner.PrepareCount);
+            Assert.Equal(TestContext.Current.CancellationToken, inner.PrepareCancellationToken);
+        }
+#endif
+
+        [Fact]
         public void SetTracingConnection()
         {
             var traceHandler = new TestTraceHandler();
