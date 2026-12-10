@@ -81,6 +81,47 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ParameterNameDoesNotMatchEndOfLongerName()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@rowcount", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@id", Value = 5, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @@ROWCOUNT, @rowcount, @id", CommandType.Text, parameters,
+                nameof(ParameterNameDoesNotMatchEndOfLongerName), s_traceHandler, false);
+            Assert.Equal("SELECT @@ROWCOUNT, 1, 5", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void PrefixedParameterNameMatchesAfterKeywordWithoutSpace()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@id", Value = 5, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = ":name", Value = "a", DbType = DbType.String },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT@id, X FROM T WHERE Y IN(SELECT:name)", CommandType.Text, parameters,
+                nameof(PrefixedParameterNameMatchesAfterKeywordWithoutSpace), new DefaultDataAccessTraceHandler(), true);
+
+            info.Begin();
+            Assert.Equal("SELECT5, X FROM T WHERE Y IN(SELECT'a')", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void ParameterNameWithoutPrefixDoesNotMatchEndOfWord()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "id", Value = 5, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT paid, valid FROM T WHERE Id = :id", CommandType.Text, parameters,
+                nameof(ParameterNameWithoutPrefixDoesNotMatchEndOfWord), s_traceHandler, false);
+            const string expectedStart = "SELECT paid, valid FROM T ";
+            Assert.Equal(expectedStart, info.GetParameterExpandedCommandText().Substring(0, expectedStart.Length));
+        }
+
+        [Fact]
         public void ParameterValidationDoesNotFindNameInPartOfLongerName()
         {
             TestParameterCollection parameters =
