@@ -1,7 +1,5 @@
 ﻿using System.Data.Common;
 using Dapper;
-using DataAccessTracing.Diagnostics;
-using DataAccessTracing.Tests.Mocks;
 using Oracle.ManagedDataAccess.Client;
 using Testcontainers.Oracle;
 
@@ -58,31 +56,9 @@ namespace DataAccessTracing.Tests
             Assert.Equal("SELECT 'B' AS A, 'A' AS B FROM DUAL", expanded);
         }
 
-        private (Row Row, string? Expanded) Query(DbProviderFactory innerFactory, ParameterBindingMode bindingMode)
-        {
-            string? expanded = null;
-            var handler = new TestTraceHandler
-            {
-                ConnectionOpened = _ => { },
-                ConnectionClosed = _ => { },
-                CommandExecuting = info => expanded = info.GetParameterExpandedCommandText(),
-                CommandExecuted = _ => { },
-                DataReaderClosed = _ => { },
-                InvalidParameterDetected = details => throw new InvalidParameterException(details),
-            };
-            var options = new DataAccessTracingOptions
-            {
-                TraceHandler = handler,
-                IsParameterValidationEnabled = true,
-                ParameterBindingMode = bindingMode,
-            };
-            var factory = new TracingProviderFactory(innerFactory, options);
-            using var connection = factory.CreateConnection()!;
-            connection.ConnectionString = ConnectionString;
-            connection.Open();
-            var row = connection.QuerySingle<Row>(CommandText, s_parameters);
-            return (row, expanded);
-        }
+        private (Row Row, string Expanded) Query(DbProviderFactory innerFactory, ParameterBindingMode bindingMode)
+            => TestHelper.QueryWithExpandedCommandText(innerFactory, ConnectionString, bindingMode,
+                connection => connection.QuerySingle<Row>(CommandText, s_parameters));
 
         // 名前バインドを設定した接続を作成するファクトリー。接続から作成したコマンドは接続の BindByName を引き継ぐ。
         private sealed class BindByNameOracleClientFactory : DbProviderFactory
