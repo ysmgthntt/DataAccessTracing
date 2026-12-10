@@ -1,9 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Data;
 using System.Data.Common;
-using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing
@@ -212,53 +210,6 @@ namespace DataAccessTracing
                 ThrowIfReplaced(nameof(StackTraceExcludedNamespacePrefixes));
                 DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
             }
-        }
-
-        // startFrameCount にはフレーム 0 (このメソッド) と フレーム 1 (呼び出し元。必ずこのアセンブリ内) を飛ばす 2 を指定する。
-        // 呼び出し元がインライン化されてフレーム数が変わっても、このアセンブリのフレームはループ内で読み飛ばされるため、
-        // 2 であれば利用者のフレームを飛ばしてしまうことはない。
-        // このメソッド自体がインライン化されるとフレーム 0 が呼び出し元になってしまうため、 NoInlining で保証する。
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static MethodBase? GetCallerMethod(int startFrameCount, TracingContext context)
-        {
-            static bool StartsWithAny(string value, string[] prefixes)
-            {
-                foreach (var prefix in prefixes)
-                {
-                    if (value.StartsWith(prefix, StringComparison.Ordinal))
-                        return true;
-                }
-                return false;
-            }
-
-            if (!context.IsCallerMethodCaptureEnabled)
-                return null;
-
-            var excludedPrefixes = context.StackTraceExcludedNamespacePrefixes;
-
-            var thisAssembly = typeof(DataAccessTrace).Assembly;
-            var trace = new StackTrace();
-            for (int index = startFrameCount; index < trace.FrameCount; index++)
-            {
-                var method = trace.GetFrame(index)?.GetMethod();
-                if (method is null or { DeclaringType: null })
-                    continue;
-                var declaringType = method.DeclaringType;
-                if (declaringType.Assembly == thisAssembly)
-                    continue;
-                var typeName = declaringType.FullName;
-                // lambda method, anonymous type method, etc. are skipped.
-                if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
-                    continue;
-                if (StartsWithAny(typeName, excludedPrefixes))
-                    continue;
-#if !NET35
-                if (context.IsAsyncCallerMethodResolutionEnabled)
-                    return AsyncCallerMethodResolver.Resolve(method);
-#endif
-                return method;
-            }
-            return null;
         }
     }
 }

@@ -87,7 +87,7 @@ namespace DataAccessTracing
             CommandExecutionInfo? pending = null;
             DataRow? pendingRow = null;
             var commandInfos = new Dictionary<IDbCommand, CommandInfo>();
-            var caller = DataAccessTrace.GetCallerMethod(2, _context);
+            var caller = CallerMethodResolver.GetCallerMethod(2, _context);
             CommandExecutionInfo CreateExecutionInfo(RowUpdatingEventArgs e, DbCommand command)
             {
                 var statementCommand = e.StatementType switch

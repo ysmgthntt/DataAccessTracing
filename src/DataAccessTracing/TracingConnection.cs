@@ -128,7 +128,7 @@ namespace DataAccessTracing
         public override void Open()
         {
             // 利用者から直接呼ばれるため、このメソッドがインライン化されるとフレーム 1 が利用者のメソッドになる。
-            _openMethod = DataAccessTrace.GetCallerMethod(1, _context);
+            _openMethod = CallerMethodResolver.GetCallerMethod(1, _context);
             try
             {
                 _innerConnection.Open();
@@ -155,7 +155,7 @@ namespace DataAccessTracing
 
         protected override DbTransaction BeginDbTransaction(System.Data.IsolationLevel isolationLevel)
         {
-            var creationMethod = DataAccessTrace.GetCallerMethod(2, _context);
+            var creationMethod = CallerMethodResolver.GetCallerMethod(2, _context);
             var innerTransaction = _innerConnection.BeginTransaction(isolationLevel);
             return WrapBegunTransaction(innerTransaction, creationMethod);
         }
@@ -219,7 +219,7 @@ namespace DataAccessTracing
         public override async Task OpenAsync(CancellationToken cancellationToken)
         {
             // Open と同じ理由で 1 を指定する。
-            _openMethod = DataAccessTrace.GetCallerMethod(1, _context);
+            _openMethod = CallerMethodResolver.GetCallerMethod(1, _context);
             try
             {
                 // Open 通知 (StateChange) は内部の Task の完了前に行われるため、完了を待ってから消す。
@@ -238,7 +238,7 @@ namespace DataAccessTracing
         protected override async ValueTask<DbTransaction> BeginDbTransactionAsync(System.Data.IsolationLevel isolationLevel, CancellationToken cancellationToken)
         {
             // 内部の接続の処理が中断すると、再開後のスタックには呼び出し元のフレームがないため、await の前に取得する。
-            var creationMethod = DataAccessTrace.GetCallerMethod(2, _context);
+            var creationMethod = CallerMethodResolver.GetCallerMethod(2, _context);
             var innerTransaction = await _innerConnection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
             return WrapBegunTransaction(innerTransaction, creationMethod);
         }

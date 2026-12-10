@@ -16,7 +16,7 @@ namespace System.Benchmarks
         internal static MethodBase? Call(int depth, TracingContext context)
         {
             if (depth == 0)
-                return DataAccessTrace.GetCallerMethod(2, context);
+                return CallerMethodResolver.GetCallerMethod(2, context);
             var method = Call(depth - 1, context);
             GC.KeepAlive(context);
             return method;

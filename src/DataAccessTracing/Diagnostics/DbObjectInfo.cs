@@ -27,7 +27,7 @@ namespace DataAccessTracing.Diagnostics
         public MethodBase? CreationMethod { get; }
 
         internal DbObjectInfo(DbObjectKind kind, TracingContext context)
-            : this(kind, DataAccessTrace.GetCallerMethod(2 /* 5 */, context))
+            : this(kind, CallerMethodResolver.GetCallerMethod(2 /* 5 */, context))
         {
         }
 
