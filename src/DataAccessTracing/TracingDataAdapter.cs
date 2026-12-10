@@ -73,31 +73,31 @@ namespace DataAccessTracing
 
         public override int Update(DataSet dataSet)
         {
-            static DbCommand? GetInnerCommand(DbCommand? command)
-                => (command as TracingCommand)?.GetInnerCommand() ?? command;
-
             _info.Used();
-            CopySettingsToInnerAdapter();
-            // Command builders use the select command's schema to generate update commands.
-            _innerAdapter.SelectCommand = GetInnerCommand(SelectCommand);
-            _innerAdapter.InsertCommand = GetInnerCommand(InsertCommand);
-            _innerAdapter.UpdateCommand = GetInnerCommand(UpdateCommand);
-            _innerAdapter.DeleteCommand = GetInnerCommand(DeleteCommand);
-
-            // バッチ実行では、 RowUpdating は行ごとに発生するがバッチに追加するだけで、実行と RowUpdated はバッチごとに 1 回になる。
-            // 行ごとに開始と終了を対応付ける以下の通知が成り立たず、終了のない開始の通知だけが出てしまうため、トレースの対象外とする。
-            if (_innerAdapter.UpdateBatchSize != 1)
-                return _innerAdapter.Update(dataSet);
-
-            var updating = _updateRowUpdating ??= new RowUpdateEventProxy<RowUpdatingEventArgs>(_innerAdapter, nameof(RowUpdating));
-            var updated = _updateRowUpdated ??= new RowUpdateEventProxy<RowUpdatedEventArgs>(_innerAdapter, nameof(RowUpdated));
-            if (!updating.IsAvailable || !updated.IsAvailable)
-                return _innerAdapter.Update(dataSet);
+            CopyToInnerAdapterForUpdate();
 
             // The tracer holds per-Update state, including caller and the pending execution.
             // Reusing an earlier tracer would reference the previous Update's state.
-            using var tracer = new RowUpdateTracer(this, CallerMethodResolver.GetCallerMethod(2, _context), updating, updated);
+            using var tracer = CreateRowUpdateTracer();
             return _innerAdapter.Update(dataSet);
+
+            // トレースできない場合は null を返す。
+            RowUpdateTracer? CreateRowUpdateTracer()
+            {
+                // バッチ実行では、 RowUpdating は行ごとに発生するがバッチに追加するだけで、実行と RowUpdated はバッチごとに 1 回になる。
+                // 行ごとに開始と終了を対応付ける通知が成り立たず、終了のない開始の通知だけが出てしまうため、トレースの対象外とする。
+                if (_innerAdapter.UpdateBatchSize != 1)
+                    return null;
+
+                var updating = _updateRowUpdating ??= new RowUpdateEventProxy<RowUpdatingEventArgs>(_innerAdapter, nameof(RowUpdating));
+                var updated = _updateRowUpdated ??= new RowUpdateEventProxy<RowUpdatedEventArgs>(_innerAdapter, nameof(RowUpdated));
+                // 内部のアダプターに RowUpdating / RowUpdated のイベントがない場合も、トレースできない。
+                if (!updating.IsAvailable || !updated.IsAvailable)
+                    return null;
+
+                // 呼び出し元の取得は、トレースする場合だけ行う。このメソッドのフレームは、このアセンブリのものとして読み飛ばされる。
+                return new RowUpdateTracer(this, CallerMethodResolver.GetCallerMethod(2, _context), updating, updated);
+            }
         }
 
         // 1 回の Update で、行ごとの RowUpdating から RowUpdated までを 1 回のコマンドの実行として通知する。
@@ -298,10 +298,33 @@ namespace DataAccessTracing
                 innerTableMappings.Add(mapping.Clone());
         }
 
+        // Update を内部のアダプターで実行する前に、設定とコマンドを渡す。
+        private void CopyToInnerAdapterForUpdate()
+        {
+            static DbCommand? GetInnerCommand(DbCommand? command)
+                => (command as TracingCommand)?.GetInnerCommand() ?? command;
+
+            CopySettingsToInnerAdapter();
+            // Command builders use the select command's schema to generate update commands.
+            _innerAdapter.SelectCommand = GetInnerCommand(SelectCommand);
+            _innerAdapter.InsertCommand = GetInnerCommand(InsertCommand);
+            _innerAdapter.UpdateCommand = GetInnerCommand(UpdateCommand);
+            _innerAdapter.DeleteCommand = GetInnerCommand(DeleteCommand);
+        }
+
         private void InnerAdapter_FillError(object? sender, FillErrorEventArgs e) => OnFillError(e);
 
         // unused check
-        // innerAdapter を呼び出したもの以外は base の DbDataAdapter に直接処理されるため、 override して Used のみ実施しておく。
+        // innerAdapter を呼び出したもの以外は base の DbDataAdapter に直接処理されるため、 override して Used を実施しておく。
+        // ただし Update(DataRow[], DataTableMapping) は、バッチ更新の場合は innerAdapter で実行する。
+
+        // バッチ更新で内部のアダプターの Update(DataRow[], DataTableMapping) を呼ぶ手段。 protected のため、直接は呼べない。
+#if NET
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(Update))]
+        private static extern int UpdateInnerAdapter(DbDataAdapter adapter, DataRow[] dataRows, DataTableMapping tableMapping);
+#else
+        private Func<DataRow[], DataTableMapping, int>? _innerUpdateRows;
+#endif
 
         protected override int Update(DataRow[] dataRows, DataTableMapping tableMapping)
         {
@@ -310,6 +333,23 @@ namespace DataAccessTracing
             (InsertCommand as TracingCommand)?.Used();
             (UpdateCommand as TracingCommand)?.Used();
             (DeleteCommand as TracingCommand)?.Used();
+
+            // Update(DataSet) 以外のオーバーロードも、バッチ更新は Update(DataSet) と同じく内部のアダプターで実行する（トレースの対象外）。
+            // ラッパーはバッチ用のメソッド (InitializeBatching など) を実装していないため、基底の実装で実行すると NotSupportedException になる。
+            if (UpdateBatchSize != 1)
+            {
+                CopyToInnerAdapterForUpdate();
+#if NET
+                return UpdateInnerAdapter(_innerAdapter, dataRows, tableMapping);
+#else
+                if (_innerUpdateRows is null)
+                {
+                    var method = typeof(DbDataAdapter).GetMethod(nameof(Update), BindingFlags.NonPublic | BindingFlags.Instance, null, [typeof(DataRow[]), typeof(DataTableMapping)], null)!;
+                    _innerUpdateRows = (Func<DataRow[], DataTableMapping, int>)Delegate.CreateDelegate(typeof(Func<DataRow[], DataTableMapping, int>), _innerAdapter, method);
+                }
+                return _innerUpdateRows(dataRows, tableMapping);
+#endif
+            }
 
             return base.Update(dataRows, tableMapping);
         }
