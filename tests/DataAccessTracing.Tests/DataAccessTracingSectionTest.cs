@@ -25,17 +25,32 @@ namespace DataAccessTracing.Tests
             </configuration>
             """;
 
-        // 構成ファイルのセクションを読み込み、初期値のオプションに反映して返す。
-        // DefaultOptions と同じ初期値のインスタンスは置き換え後に変更できず、並列実行中の置き換えテストの影響を受けるため、コピーに反映する。
-        private static DataAccessTracingOptions ApplySection(string sectionXml)
+        // 構成ファイルのセクションを読み込み、結果を取得する。
+        private static T LoadSection<T>(string sectionXml, Func<DataAccessTracingSection, T> read)
             => TestHelper.UseTemporaryConfigFile(CreateConfig(sectionXml), configPath =>
             {
                 var fileMap = new ExeConfigurationFileMap { ExeConfigFilename = configPath };
                 var config = ConfigurationManager.OpenMappedExeConfiguration(fileMap, ConfigurationUserLevel.None);
+                return read((DataAccessTracingSection)config.GetSection("dataAccessTracing"));
+            });
+
+        // 構成ファイルのセクションを読み込み、初期値のオプションに反映して返す。
+        // DefaultOptions と同じ初期値のインスタンスは置き換え後に変更できず、並列実行中の置き換えテストの影響を受けるため、コピーに反映する。
+        private static DataAccessTracingOptions ApplySection(string sectionXml)
+            => LoadSection(sectionXml, section =>
+            {
                 var options = new DataAccessTracingOptions(DataAccessTracingOptions.CreateDefault());
-                ((DataAccessTracingSection)config.GetSection("dataAccessTracing")).ApplyTo(options);
+                section.ApplyTo(options);
                 return options;
             });
+
+        [Fact]
+        public void IsDbProviderFactoriesReplacementEnabled_IsTrueUnlessDisabled()
+        {
+            Assert.True(LoadSection("<dataAccessTracing />", section => section.IsDbProviderFactoriesReplacementEnabled));
+            Assert.True(LoadSection("""<dataAccessTracing isDbProviderFactoriesReplacementEnabled="true" />""", section => section.IsDbProviderFactoriesReplacementEnabled));
+            Assert.False(LoadSection("""<dataAccessTracing isDbProviderFactoriesReplacementEnabled="false" />""", section => section.IsDbProviderFactoriesReplacementEnabled));
+        }
 
         [Fact]
         public void ApplyTo_SetsSpecifiedValues()
