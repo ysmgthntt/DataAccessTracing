@@ -38,8 +38,9 @@ namespace DataAccessTracing.Tests.Mocks
             }
         }
 
-        public override void Cancel()
-        { }
+        public int CancelCount { get; private set; }
+
+        public override void Cancel() => CancelCount++;
 
         public Action? ExecuteAction;
         public Exception? ThrowException;
@@ -66,8 +67,23 @@ namespace DataAccessTracing.Tests.Mocks
             return ExecuteScalarResult;
         }
 
-        public override void Prepare()
-        { }
+        public int PrepareCount { get; private set; }
+
+        public override void Prepare() => PrepareCount++;
+
+#if NET
+        // 非同期版が同期版に転送されていないことを確認できるよう、同期版と区別して記録する。
+        public int PrepareAsyncCount { get; private set; }
+
+        public CancellationToken PrepareCancellationToken { get; private set; }
+
+        public override Task PrepareAsync(CancellationToken cancellationToken = default)
+        {
+            PrepareAsyncCount++;
+            PrepareCancellationToken = cancellationToken;
+            return Task.CompletedTask;
+        }
+#endif
 
         protected override DbParameter CreateDbParameter() => new TestParameter();
 

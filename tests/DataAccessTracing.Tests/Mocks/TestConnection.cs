@@ -19,16 +19,44 @@ namespace DataAccessTracing.Tests.Mocks
 #endif
         public override string ConnectionString { get; set; } = "";
 
-        public override string Database => "";
+        private string _database = "TestDatabase";
+        public override string Database => _database;
 
-        public override string DataSource => "";
+        public override string DataSource => "TestDataSource";
 
-        public override string ServerVersion => "";
+        public override string ServerVersion => "1.2.3";
+
+        public override int ConnectionTimeout => 42;
 
         private ConnectionState _state = ConnectionState.Closed;
         public override ConnectionState State => _state;
 
-        public override void ChangeDatabase(string databaseName) { }
+        // 転送の確認用に、データベースの変更やスキーマの取得などの操作を記録する。非同期版は同期版と区別して記録する。
+        public List<string> Operations { get; } = [];
+
+        public override void ChangeDatabase(string databaseName)
+        {
+            Operations.Add($"ChangeDatabase {databaseName}");
+            _database = databaseName;
+        }
+
+        // 返した DataTable が呼び出し元に返ることを確認できるよう、操作をテーブル名にする。
+        private DataTable RecordGetSchema(string operation)
+        {
+            Operations.Add(operation);
+            return new DataTable(operation);
+        }
+
+        public override DataTable GetSchema() => RecordGetSchema("GetSchema");
+
+        public override DataTable GetSchema(string collectionName) => RecordGetSchema($"GetSchema {collectionName}");
+
+        public override DataTable GetSchema(string collectionName, string?[] restrictionValues)
+            => RecordGetSchema($"GetSchema {collectionName} {string.Join(",", restrictionValues)}");
+
+        public System.Transactions.Transaction? EnlistedTransaction { get; private set; }
+
+        public override void EnlistTransaction(System.Transactions.Transaction? transaction) => EnlistedTransaction = transaction;
 
         public override void Close()
         {
@@ -109,6 +137,32 @@ namespace DataAccessTracing.Tests.Mocks
             await base.DisposeAsync().ConfigureAwait(false);
             await Task.Delay(10).ConfigureAwait(false);
         }
+
+        // 非同期版の操作で受け取ったキャンセルトークン。
+        public List<CancellationToken> CancellationTokens { get; } = [];
+
+        public override Task ChangeDatabaseAsync(string databaseName, CancellationToken cancellationToken = default)
+        {
+            Operations.Add($"ChangeDatabaseAsync {databaseName}");
+            CancellationTokens.Add(cancellationToken);
+            _database = databaseName;
+            return Task.CompletedTask;
+        }
+
+        private Task<DataTable> RecordGetSchemaAsync(string operation, CancellationToken cancellationToken)
+        {
+            CancellationTokens.Add(cancellationToken);
+            return Task.FromResult(RecordGetSchema(operation));
+        }
+
+        public override Task<DataTable> GetSchemaAsync(CancellationToken cancellationToken = default)
+            => RecordGetSchemaAsync("GetSchemaAsync", cancellationToken);
+
+        public override Task<DataTable> GetSchemaAsync(string collectionName, CancellationToken cancellationToken = default)
+            => RecordGetSchemaAsync($"GetSchemaAsync {collectionName}", cancellationToken);
+
+        public override Task<DataTable> GetSchemaAsync(string collectionName, string?[] restrictionValues, CancellationToken cancellationToken = default)
+            => RecordGetSchemaAsync($"GetSchemaAsync {collectionName} {string.Join(",", restrictionValues)}", cancellationToken);
 #endif
 #endif
 
