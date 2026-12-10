@@ -2,6 +2,8 @@
 using System.Data.Common;
 using System.Reflection;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Internal;
+using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing
 {

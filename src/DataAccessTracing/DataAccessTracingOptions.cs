@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Formatting;
 
 namespace DataAccessTracing
 {

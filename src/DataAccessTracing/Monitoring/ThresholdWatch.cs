@@ -1,4 +1,6 @@
-namespace DataAccessTracing.Diagnostics
+using DataAccessTracing.Diagnostics;
+
+namespace DataAccessTracing.Monitoring
 {
     // 開始してから閾値を超えても停止されない場合に、一度だけ通知する。監視の開始ごとに作成する。
     // 通知処理は監視対象 (TracingConnection など) を参照しない static ラムダで受け取るため、

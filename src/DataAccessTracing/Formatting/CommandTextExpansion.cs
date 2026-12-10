@@ -1,10 +1,10 @@
-﻿using DataAccessTracing.Diagnostics;
-using System.Data;
+﻿using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using DataAccessTracing.Diagnostics;
 
-namespace DataAccessTracing
+namespace DataAccessTracing.Formatting
 {
     // コマンドテキストのパラメーターを値に置き換えた結果。展開と同時に、コマンドテキストにないパラメーターを検出する。
     internal sealed class CommandTextExpansion

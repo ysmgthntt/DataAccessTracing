@@ -1,4 +1,4 @@
-namespace DataAccessTracing.Diagnostics
+namespace DataAccessTracing.Monitoring
 {
     // 同時に開いている接続数を数え、閾値に達したかを判定する。トレース用のファクトリーやデータソースごとに作成し、その接続間で共有する。
     // 閾値付近で増減を繰り返すたびに通知しないよう、通知後は接続数が閾値の半分以下に減るまで次の通知を行わない。

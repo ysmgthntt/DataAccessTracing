@@ -4,6 +4,8 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using DataAccessTracing.Formatting;
+using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing.Diagnostics
 {

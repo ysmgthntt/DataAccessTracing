@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Reflection;
+using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing.Diagnostics
 {

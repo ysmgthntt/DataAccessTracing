@@ -1,5 +1,7 @@
 using System.Data;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Formatting;
+using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests

@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using DataAccessTracing;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests

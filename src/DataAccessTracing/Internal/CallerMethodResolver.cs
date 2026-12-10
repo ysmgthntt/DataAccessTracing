@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Collections.Concurrent;
 #endif
 
-namespace DataAccessTracing
+namespace DataAccessTracing.Internal
 {
     // スタックトレースから、このアセンブリと除外対象の名前空間を除いた利用者の呼び出し元メソッドを特定する。
     internal static class CallerMethodResolver

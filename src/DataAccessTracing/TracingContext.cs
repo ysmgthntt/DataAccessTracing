@@ -1,4 +1,6 @@
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Formatting;
+using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing
 {

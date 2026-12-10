@@ -1,4 +1,6 @@
-﻿namespace DataAccessTracing.Tests
+﻿using DataAccessTracing.Formatting;
+
+namespace DataAccessTracing.Tests
 {
     public class SqlFormatterTest
     {

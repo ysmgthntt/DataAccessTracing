@@ -1,6 +1,7 @@
 #if NET
 using System.Data;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
 #pragma warning disable CA1861
