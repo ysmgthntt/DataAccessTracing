@@ -151,6 +151,16 @@ namespace DataAccessTracing.Diagnostics
         public string GetParameterExpandedCommandText() => Expansion.Text;
 
         /// <summary>
+        /// Gets the parameter-expanded command text with line breaks inserted for readability.
+        /// </summary>
+        /// <remarks>
+        /// Line breaks are inserted before major clauses, AND/OR conditions and list commas, based on tokens rather than full SQL parsing.
+        /// Command text that already contains line breaks and stored procedure calls are returned as by <see cref="GetParameterExpandedCommandText"/>.
+        /// The same cautions about parameter values as <see cref="GetParameterExpandedCommandText"/> apply.
+        /// </remarks>
+        public string GetFormattedExpandedCommandText() => Expansion.FormattedText;
+
+        /// <summary>
         /// Gets the parameters of the command.
         /// </summary>
         /// <returns>

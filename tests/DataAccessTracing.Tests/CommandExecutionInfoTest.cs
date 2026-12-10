@@ -39,6 +39,35 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void GetFormattedExpandedCommandText()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@a", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@b", Value = "x FROM y, z", DbType = DbType.String },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT A, B FROM T WHERE A = @a AND B = @b", CommandType.Text, parameters,
+                nameof(GetFormattedExpandedCommandText), s_traceHandler, false);
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"SELECT A{nl}     , B{nl}  FROM T{nl} WHERE A = 1{nl}   AND B = 'x FROM y, z'", info.GetFormattedExpandedCommandText());
+            Assert.Equal("SELECT A, B FROM T WHERE A = 1 AND B = 'x FROM y, z'", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void GetFormattedExpandedCommandTextDoesNotFormatStoredProc()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@a", Value = 1, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT_FROM_WHERE", CommandType.StoredProcedure, parameters,
+                nameof(GetFormattedExpandedCommandTextDoesNotFormatStoredProc), s_traceHandler, false);
+
+            Assert.Equal(info.GetParameterExpandedCommandText(), info.GetFormattedExpandedCommandText());
+        }
+
+        [Fact]
         public void ParameterNameDoesNotMatchPartOfLongerName()
         {
             TestParameterCollection parameters =
