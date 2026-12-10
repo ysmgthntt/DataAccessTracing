@@ -39,6 +39,7 @@
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.cs" Link="SqlServerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\StackTraceExcludedNamespacePrefixesTest.cs" Link="StackTraceExcludedNamespacePrefixesTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TestHelper.cs" Link="TestHelper.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\ThresholdWatchTest.cs" Link="ThresholdWatchTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingCommandBuilderTest.cs" Link="TracingCommandBuilderTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingCommandTest.cs" Link="TracingCommandTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.cs" Link="TracingConnectionTest.cs" />
