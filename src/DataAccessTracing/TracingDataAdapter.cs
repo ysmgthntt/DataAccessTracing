@@ -48,7 +48,11 @@ namespace DataAccessTracing
         public override DataTable[] FillSchema(DataSet dataSet, SchemaType schemaType)
             => ExecuteWithTrace(() => _innerAdapter.FillSchema(dataSet, schemaType));
 
+        /* GetFillParameters は override せず、ラッパーの SelectCommand のパラメーターを返す基底の実装を使う。
+           内部のアダプターの SelectCommand は Fill / Update の直前にしか設定しないため、転送すると空や前回のコマンドのパラメーターが返る。
+           DbDataAdapter の派生でこのメソッドを override するプロバイダーは見当たらない (SqlClient / Npgsql / Odbc / OleDb で確認)。
         public override IDataParameter[] GetFillParameters() => _innerAdapter.GetFillParameters();
+        */
 
         /* Use the inherited methods to report the wrapper's FillLoadOption state.
            FillLoadOption is set on the wrapper and copied to the inner adapter only

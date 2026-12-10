@@ -792,6 +792,32 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void GetFillParametersReturnsParametersOfCurrentSelectCommand()
+        {
+            using var connection = new TestConnection();
+            connection.ConnectionString = "test";
+            connection.Open();
+            using var filledCommand = new TestCommand { Connection = connection, ExecuteReaderDataTable = new DataTable() };
+            filledCommand.Parameters.Add(new TestParameter { ParameterName = "@filled" });
+            using var innerCommand = new TestCommand();
+            var parameter = new TestParameter { ParameterName = "@current" };
+            innerCommand.Parameters.Add(parameter);
+            using var tracingCommand = new TracingCommand(innerCommand, new TestTraceHandler());
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler()));
+
+            // Fill で内部のアダプターに渡したコマンドではなく、現在の SelectCommand のパラメーターを返すこと。
+            adapter.SelectCommand = filledCommand;
+            using var ds = new DataSet();
+            adapter.Fill(ds);
+            adapter.SelectCommand = tracingCommand;
+            Assert.Same(parameter, Assert.Single(adapter.GetFillParameters()));
+
+            adapter.SelectCommand = null;
+            Assert.Empty(adapter.GetFillParameters());
+        }
+
+        [Fact]
         public void UpdateDataSetMeasuresDurationOfEachCommand()
         {
             var stopwatches = new List<TestStopwatch>();
