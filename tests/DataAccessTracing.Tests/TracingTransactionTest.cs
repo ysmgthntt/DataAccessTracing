@@ -666,6 +666,40 @@ namespace DataAccessTracing.Tests
         public void LongRunningTransactionDetectedWithBeginTransactionAsync() { }
 #endif
 
+#if NET
+        [Fact]
+        public async Task SavepointsAreForwardedWithoutEndingTransaction()
+        {
+            var scheduler = new TestTimerScheduler();
+            var detected = new List<TransactionInfo>();
+            var traceHandler = CreateLongRunningTraceHandler(detected.Add);
+            // セーブポイントへのロールバックでは、トランザクションのロールバックとして通知しない。
+            traceHandler.RollbackTransaction = (_) => Assert.Fail();
+
+            using var innerConnection = new TestConnection();
+            using var connection = CreateOpenedConnection(innerConnection, traceHandler, TimeSpan.FromSeconds(30), scheduler);
+            await using var transaction = (TracingTransaction)await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+
+            Assert.True(transaction.SupportsSavepoints);
+            transaction.Save("s1");
+            transaction.Rollback("s1");
+            transaction.Release("s1");
+            var cancellationToken = TestContext.Current.CancellationToken;
+            await transaction.SaveAsync("s2", cancellationToken);
+            await transaction.RollbackAsync("s2", cancellationToken);
+            await transaction.ReleaseAsync("s2", cancellationToken);
+            var innerTransaction = innerConnection.LastTransaction!;
+            Assert.Equal(["Save s1", "Rollback s1", "Release s1", "SaveAsync s2", "RollbackAsync s2", "ReleaseAsync s2"], innerTransaction.SavepointOperations);
+            Assert.Equal([cancellationToken, cancellationToken, cancellationToken], innerTransaction.SavepointCancellationTokens);
+
+            // トランザクションは終了していないため、長時間トランザクションの監視は続いている。
+            var timer = Assert.Single(scheduler.Timers);
+            Assert.False(timer.IsDisposed);
+            timer.Fire();
+            Assert.Same(transaction.Info, Assert.Single(detected));
+        }
+#endif
+
         [Fact]
         public void LongRunningTransactionDetectedWithSystemTimer()
         {

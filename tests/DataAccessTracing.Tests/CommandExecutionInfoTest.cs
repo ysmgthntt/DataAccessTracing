@@ -446,6 +446,8 @@ namespace DataAccessTracing.Tests
                     Assert.Same(info, ex.ExecutionInfo);
                     var invalidParameter = Assert.Single(ex.InvalidParameters);
                     Assert.Equal(name, invalidParameter.ParameterName);
+                    // 名前のないパラメーターは、メッセージでは (unnamed) と表示する。
+                    Assert.Equal("Parameters are not referenced in the command text: (unnamed)", ex.Message);
                     Assert.Equal("SELECT ?, 42", info.GetParameterExpandedCommandText());
                 }
             }
