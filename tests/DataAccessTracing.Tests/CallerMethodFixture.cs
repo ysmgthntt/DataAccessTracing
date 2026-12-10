@@ -4,17 +4,17 @@
     {
         public static readonly ManualResetEvent Finished = new(true);
 
-        private static int _count;
+        private static int s_count;
 
         public CallerMethodFixture()
         {
-            if (Interlocked.Increment(ref _count) == 1)
+            if (Interlocked.Increment(ref s_count) == 1)
                 Finished.Reset();
         }
 
         public void Dispose()
         {
-            if (Interlocked.Decrement(ref _count) == 0)
+            if (Interlocked.Decrement(ref s_count) == 0)
                 Finished.Set();
         }
     }
