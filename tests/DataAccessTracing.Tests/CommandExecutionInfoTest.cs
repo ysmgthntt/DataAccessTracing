@@ -117,8 +117,68 @@ namespace DataAccessTracing.Tests
             ];
             var info = CreateCommandExecutionInfo("SELECT paid, valid FROM T WHERE Id = :id", CommandType.Text, parameters,
                 nameof(ParameterNameWithoutPrefixDoesNotMatchEndOfWord), s_traceHandler, false);
-            const string expectedStart = "SELECT paid, valid FROM T ";
-            Assert.Equal(expectedStart, info.GetParameterExpandedCommandText().Substring(0, expectedStart.Length));
+            Assert.Equal("SELECT paid, valid FROM T WHERE Id = 5", info.GetParameterExpandedCommandText());
+        }
+
+        // 記号を付けずに登録した名前 (Dapper など) は、@ か : を付けたプレースホルダーに記号ごと一致する。
+        [Fact]
+        public void ParameterNameWithoutPrefixMatchesPlaceholderWithPrefix()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "id", Value = 5, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "name", Value = "a", DbType = DbType.String },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT@id AS id, :name AS Name FROM T WHERE id = @ID", CommandType.Text, parameters,
+                nameof(ParameterNameWithoutPrefixMatchesPlaceholderWithPrefix), new DefaultDataAccessTraceHandler(), true);
+
+            info.Begin();
+            Assert.Equal("SELECT5 AS id, 'a' AS Name FROM T WHERE id = 5", info.GetParameterExpandedCommandText());
+        }
+
+        // 記号が重なる場合 (@@ROWCOUNT や PostgreSQL のキャスト x::int) は、プレースホルダーとみなさない。
+        [Fact]
+        public void ParameterNameWithoutPrefixDoesNotMatchAfterDoubledPrefix()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "rowcount", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "int", Value = 2, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @@ROWCOUNT, x::int, @rowcount, :int", CommandType.Text, parameters,
+                nameof(ParameterNameWithoutPrefixDoesNotMatchAfterDoubledPrefix), s_traceHandler, false);
+            Assert.Equal("SELECT @@ROWCOUNT, x::int, 1, 2", info.GetParameterExpandedCommandText());
+        }
+
+        // 記号を付けない語はプレースホルダーではないため、検証で使われているとみなさない。
+        [Fact]
+        public void ParameterValidationDoesNotFindNameWithoutPrefixInPlainWord()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "id", Value = 5, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT id FROM T", CommandType.Text, parameters,
+                nameof(ParameterValidationDoesNotFindNameWithoutPrefixInPlainWord), new DefaultDataAccessTraceHandler(), true);
+
+            var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            var invalidParameter = Assert.Single(ex.InvalidParameters);
+            Assert.Equal("id", invalidParameter.ParameterName);
+            Assert.Equal("SELECT id FROM T", info.GetParameterExpandedCommandText());
+        }
+
+        // $ で始まる名前 (SQLite) は、記号で始まる名前として扱う。$ は識別子の文字でもあるため、識別子の途中 (total$id) には一致しない。
+        [Fact]
+        public void ParameterNameStartingWithDollarMatchesAsPrefixedName()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "$id", Value = 5, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT $id, $$id, total$id", CommandType.Text, parameters,
+                nameof(ParameterNameStartingWithDollarMatchesAsPrefixedName), s_traceHandler, false);
+            Assert.Equal("SELECT 5, $$id, total$id", info.GetParameterExpandedCommandText());
         }
 
         [Fact]

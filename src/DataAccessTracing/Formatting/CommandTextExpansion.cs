@@ -52,10 +52,11 @@ namespace DataAccessTracing.Formatting
             for (int position = 0; position < _commandText.Length;)
             {
                 int match = -1;
+                int length = 0;
                 for (int i = 0; i < sortedParameters.Length; i++)
                 {
                     string name = sortedParameters[i].ParameterName;
-                    if (!string.IsNullOrEmpty(name) && IsParameterNameAt(position, name))
+                    if (!string.IsNullOrEmpty(name) && (length = GetParameterLengthAt(position, name)) > 0)
                     {
                         match = i;
                         break;
@@ -79,10 +80,10 @@ namespace DataAccessTracing.Formatting
                 }
                 else
                 {
-                    sb.Append(_commandText, position, parameter.ParameterName.Length);
+                    sb.Append(_commandText, position, length);
                 }
                 found[match] = true;
-                position += parameter.ParameterName.Length;
+                position += length;
             }
 
             if (_context.IsParameterValidationEnabled)
@@ -98,20 +99,32 @@ namespace DataAccessTracing.Formatting
             return sql;
         }
 
+        // position にパラメーターがあれば、コマンドテキスト上の長さを返す。なければ 0 を返す。
+        // 記号を付けずに登録した名前 (Dapper の a など) は、直前に @ か : がある場合だけ一致とし、記号を含めた長さを返す。
+        // 記号を付けない語はプレースホルダーにならないため、列名や別名 (AS A など) には一致させない。
+        // $ は Oracle の識別子の文字だが、SQLite では $id のように名前の記号として使われるため、記号で始まる名前として扱う。
         // 前後の文字で、より長い別の語の一部かどうかを判定し、その場合は一致とみなさない。
         // 直後に識別子の文字が続く場合は別の語 (@id に対する @idx など)。
-        // 直前は名前の 1 文字目で判定を分ける。@ などの記号で始まる名前は、 SELECT@id のように識別子の直後にも書けるため、
-        // 直前が同じ記号の場合 (@@ROWCOUNT など) だけを別の語とする。記号を付けない名前は、直前が識別子の文字の場合 (id に対する paid など) を別の語とする。
-        private bool IsParameterNameAt(int position, string name)
+        // 記号は SELECT@id のように識別子の直後にも書けるため、直前が同じ記号の場合 (@@ROWCOUNT や x::int など) だけを別の語とする。
+        // ただし $ は識別子の文字でもあるため、直前が識別子の文字の場合 ($id に対する total$id など) を別の語とする。
+        private int GetParameterLengthAt(int position, string name)
         {
-            int end = position + name.Length;
-            return end <= _commandText.Length
-                && string.Compare(_commandText, position, name, 0, name.Length, _context.ParameterNameComparison) == 0
-                && (end == _commandText.Length || !IsIdentifierCharacter(_commandText[end]))
-                && (position == 0 || !IsPartOfPrecedingWord(_commandText[position - 1], name[0]));
+            char prefix = _commandText[position];
+            bool hasPrefix = name[0] == '$' || !IsIdentifierCharacter(name[0]);
+            if (!hasPrefix && prefix is not ('@' or ':'))
+                return 0;
 
-            static bool IsPartOfPrecedingWord(char preceding, char first)
-                => IsIdentifierCharacter(first) ? IsIdentifierCharacter(preceding) : preceding == first;
+            int start = hasPrefix ? position : position + 1;
+            int end = start + name.Length;
+            return end <= _commandText.Length
+                && string.Compare(_commandText, start, name, 0, name.Length, _context.ParameterNameComparison) == 0
+                && (end == _commandText.Length || !IsIdentifierCharacter(_commandText[end]))
+                && (position == 0 || !IsPartOfPrecedingWord(_commandText[position - 1], prefix))
+                ? end - position
+                : 0;
+
+            static bool IsPartOfPrecedingWord(char preceding, char prefix)
+                => IsIdentifierCharacter(prefix) ? IsIdentifierCharacter(preceding) : preceding == prefix;
         }
 
         // 名前の続きになり得る文字。英字・数字・結合文字と _ $ # (Oracle の識別子の規則) を対象とする。

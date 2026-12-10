@@ -37,13 +37,14 @@ namespace DataAccessTracing.Tests
 
         // 接続で名前バインドを設定していれば、ラップしたコマンドでも Dapper で名前バインドになる。
         // OracleConfiguration.BindByName は接続を一度開くと変更できないため、同じく接続に引き継がれる OracleConnection.BindByName で確認する。
-        // 展開結果は確認しない。Dapper はパラメーター名を記号なし (a, b) で登録するため、Named の展開は :a の : が残り、別名の A も置き換わる。
+        // Dapper はパラメーター名を記号なし (a, b) で登録するが、Named の展開は :a に記号ごと一致し、別名の A には一致しない。
         [Fact]
         public void DapperBindsByNameWhenBindByNameIsConfigured()
         {
-            var (row, _) = Query(new BindByNameOracleClientFactory(), ParameterBindingMode.Named);
+            var (row, expanded) = Query(new BindByNameOracleClientFactory(), ParameterBindingMode.Named);
             Assert.Equal("A", row.A);
             Assert.Equal("B", row.B);
+            Assert.Equal("SELECT 'A' AS A, 'B' AS B FROM DUAL", expanded);
         }
 
         // Dapper はコマンドの型に BindByName プロパティがあれば true にするが、TracingCommand には中継するプロパティがない。
