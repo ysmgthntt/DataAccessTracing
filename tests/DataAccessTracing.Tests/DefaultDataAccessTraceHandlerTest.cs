@@ -1,5 +1,7 @@
 ﻿using System.Data;
 using System.Diagnostics;
+using System.Reflection;
+using System.Reflection.Emit;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
@@ -43,14 +45,97 @@ namespace DataAccessTracing.Tests
             return listener.GetMessages(id);
         }
 
-        private static CommandExecutionInfo CreateExecutionInfo(TracingContext context, string commandText, Guid? batchExecutionId = null)
+        private static CommandExecutionInfo CreateExecutionInfo(TracingContext context, string commandText, Guid? batchExecutionId = null, MethodBase? callerMethod = null)
         {
             TestParameterCollection parameters =
             [
                 new TestParameter { ParameterName = "@a", Value = 1, DbType = DbType.Int32 },
             ];
             return new CommandExecutionInfo(new CommandInfo(context), null, null, commandText, CommandType.Text, parameters,
-                "ExecuteNonQuery", null, context, SystemStopwatch.Factory(), batchExecutionId);
+                "ExecuteNonQuery", callerMethod, context, SystemStopwatch.Factory(), batchExecutionId);
+        }
+
+        [Fact]
+        public void OnConnectionOpenedWritesOpenMethodWhenKnown()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var info = new ConnectionInfo(new TracingContext(handler), SystemStopwatch.Factory());
+
+            var openMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnConnectionOpenedWritesOpenMethodWhenKnown))!;
+            var connectionId = info.Open(openMethod);
+            var message = Assert.Single(CaptureMessages(connectionId, () => handler.OnConnectionOpened(info)));
+            Assert.Equal($"Connection Opened Id: {connectionId}, Open Method: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnConnectionOpenedWritesOpenMethodWhenKnown)}", message);
+
+            connectionId = info.Open(null);
+            message = Assert.Single(CaptureMessages(connectionId, () => handler.OnConnectionOpened(info)));
+            Assert.Equal($"Connection Opened Id: {connectionId}", message);
+        }
+
+        [Fact]
+        public void OnCommandExecutingWritesExpandedCommandTextAndCaller()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var callerMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnCommandExecutingWritesExpandedCommandTextAndCaller))!;
+            var info = CreateExecutionInfo(new TracingContext(handler), "SELECT A FROM T WHERE A = @a", callerMethod: callerMethod);
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.NotifyCommandExecuting(info)));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"[ExecuteNonQuery]{nl}SELECT A FROM T WHERE A = 1{nl}"
+                + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnCommandExecutingWritesExpandedCommandTextAndCaller)}, Execution Id: {info.ExecutionId}", message);
+        }
+
+        [Fact]
+        public void OnCommandExecutingOmitsUnknownCallerAndWritesBatchId()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var batchExecutionId = Guid.NewGuid();
+            var info = CreateExecutionInfo(new TracingContext(handler), "SELECT A FROM T WHERE A = @a", batchExecutionId);
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.NotifyCommandExecuting(info)));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"[ExecuteNonQuery]{nl}SELECT A FROM T WHERE A = 1{nl}Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}", message);
+        }
+
+        [Fact]
+        public void CallerWithoutDeclaringTypeIsWrittenByName()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            // DynamicMethod は DeclaringType が null になる。
+            var callerMethod = new DynamicMethod("DynamicCaller", typeof(void), Type.EmptyTypes);
+            Assert.Null(callerMethod.DeclaringType);
+            var info = CreateExecutionInfo(new TracingContext(handler), "SELECT 1", callerMethod: callerMethod);
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.NotifyCommandExecuting(info)));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"[ExecuteNonQuery]{nl}SELECT 1{nl}Caller: DynamicCaller, Execution Id: {info.ExecutionId}", message);
+        }
+
+        [Fact]
+        public void OnUnusedObjectDetectedWritesCommandText()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var info = new CommandInfo(new TracingContext(handler));
+
+            // CommandText の行も ID で絞り込めるよう、 CommandText に ID を含める。
+            info.CommandText = $"SELECT '{info.Id}'";
+            var messages = CaptureMessages(info.Id, () => handler.OnUnusedObjectDetected(info));
+            Assert.Equal(2, messages.Length);
+            Assert.StartsWith($"Unused object detected Command Id: {info.Id}, Creation Method: ", messages[0]);
+            Assert.Equal($"CommandText: SELECT '{info.Id}'", messages[1]);
+        }
+
+        [Fact]
+        public void OnUnusedObjectDetectedWritesCreationMethod()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var creationMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnUnusedObjectDetectedWritesCreationMethod))!;
+            var info = new DataReaderInfo(creationMethod, Guid.NewGuid(), null, SystemStopwatch.Factory());
+            var message = Assert.Single(CaptureMessages(info.Id, () => handler.OnUnusedObjectDetected(info)));
+            Assert.Equal($"Unused object detected DataReader Id: {info.Id}, Creation Method: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnUnusedObjectDetectedWritesCreationMethod)}", message);
+
+            info = new DataReaderInfo(null, Guid.NewGuid(), null, SystemStopwatch.Factory());
+            message = Assert.Single(CaptureMessages(info.Id, () => handler.OnUnusedObjectDetected(info)));
+            Assert.Equal($"Unused object detected DataReader Id: {info.Id}, Creation Method: ", message);
         }
 
         [Fact]
@@ -114,7 +199,9 @@ namespace DataAccessTracing.Tests
         {
             var handler = new CommandExceptionRecordingHandler { IsCommandExceptionTraceEnabled = true };
             var info = CreateBatchExecutionInfo(new TracingContext(handler));
-            var message = Assert.Single(CaptureMessages(info.BatchExecutionId, () => handler.NotifyBatchException(info, new InvalidOperationException("test error"))));
+            // Command Exception の出力にはバッチ ID が含まれないため、先頭のコマンドの ID で絞り込み、
+            // OnCommandException で先頭のコマンドが重複して出力されないことも確認する。
+            var message = Assert.Single(CaptureMessages(info.CommandExecutions[0].ExecutionId, () => handler.NotifyBatchException(info, new InvalidOperationException("test error"))));
 
             // 失敗したコマンドは特定できないため、先頭のコマンドだけを Command Exception として出力せず、すべてのコマンドを出力する。
             var nl = Environment.NewLine;

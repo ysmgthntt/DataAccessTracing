@@ -795,5 +795,58 @@ namespace DataAccessTracing.Tests
 #else
         public void UnusedAsync() { }
 #endif
+
+        private static TracingDataReader CreateReaderForUsedTest(List<DbObjectInfo> unused)
+        {
+            var traceHandler = new TestTraceHandler
+            {
+                DataReaderClosed = (_) => { },
+                UnusedObjectDetected = unused.Add,
+            };
+#pragma warning disable CA2000
+            return new TracingDataReader(new DataTableReader(new DataTable()), new TracingContext(traceHandler), null, Guid.NewGuid(), null, CommandBehavior.Default, null);
+#pragma warning restore CA2000
+        }
+
+        // DbDataAdapter は Read を呼ばずに GetSchemaTable や NextResult だけを呼ぶことがあるため、それらの呼び出しでも使用済みとする。
+        [Fact]
+        public void SchemaAndNextResultMarkReaderAsUsed()
+        {
+            var unused = new List<DbObjectInfo>();
+            using (var reader = CreateReaderForUsedTest(unused))
+                reader.GetSchemaTable();
+            using (var reader = CreateReaderForUsedTest(unused))
+                reader.NextResult();
+#if !NETFRAMEWORK
+            using (var reader = CreateReaderForUsedTest(unused))
+                reader.GetColumnSchema();
+#endif
+            Assert.Empty(unused);
+
+            // 何も呼ばずに Dispose した場合は、未使用として検出される。
+            using (CreateReaderForUsedTest(unused))
+            {
+            }
+            Assert.Single(unused);
+        }
+
+        [Fact]
+#if !NET35
+        public async Task SchemaAndNextResultAsyncMarkReaderAsUsed()
+        {
+            var unused = new List<DbObjectInfo>();
+            using (var reader = CreateReaderForUsedTest(unused))
+                await reader.NextResultAsync(TestContext.Current.CancellationToken);
+#if NET
+            using (var reader = CreateReaderForUsedTest(unused))
+                await reader.GetSchemaTableAsync(TestContext.Current.CancellationToken);
+            using (var reader = CreateReaderForUsedTest(unused))
+                await reader.GetColumnSchemaAsync(TestContext.Current.CancellationToken);
+#endif
+            Assert.Empty(unused);
+        }
+#else
+        public void SchemaAndNextResultAsyncMarkReaderAsUsed() { }
+#endif
     }
 }

@@ -18,6 +18,7 @@ namespace DataAccessTracing.Tests
             {
                 ConnectionOpened = (_) => { },
                 ConnectionClosed = (_) => { },
+                BeginTransaction = (_) => { },
                 CommandExecuting = (_) => { },
                 CommandExecuted = (_) => { },
             };
@@ -39,7 +40,9 @@ namespace DataAccessTracing.Tests
 
             tracingConnection.ConnectionString = "test";
             tracingConnection.Open();
+            using var tracingTransaction = tracingConnection.BeginTransaction();
             tracingCommand.Connection = tracingConnection;
+            tracingCommand.Transaction = tracingTransaction;
             tracingCommand.CommandText = "SELECT Id, Value FROM TestTable";
 
             tracingDataAdapter.SelectCommand = tracingCommand;
@@ -47,6 +50,11 @@ namespace DataAccessTracing.Tests
 
             var updateCommand = tracingCommandBuilder.GetUpdateCommand();
             Assert.NotEmpty(updateCommand.CommandText);
+            // 内部のビルダーが作成したコマンドはトレースの対象にし、
+            // 接続とトランザクションには Wrap で別のラッパーを作らず、 SelectCommand のラッパーを使う。
+            Assert.IsType<TracingCommand>(updateCommand);
+            Assert.Same(tracingConnection, updateCommand.Connection);
+            Assert.Same(tracingTransaction, updateCommand.Transaction);
         }
 
         [Fact]

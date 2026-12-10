@@ -32,6 +32,9 @@ namespace DataAccessTracing.Tests
 
             public static T Single<T>(IEnumerable<T> collection, Func<T, bool> predicate)
                 => Assert.Single(collection.Where(predicate));
+
+            public static void StartsWith(string expectedStartString, string actualString)
+                => Assert.True(actualString.StartsWith(expectedStartString, StringComparison.Ordinal), $"Expected \"{actualString}\" to start with \"{expectedStartString}\".");
         }
     }
 }

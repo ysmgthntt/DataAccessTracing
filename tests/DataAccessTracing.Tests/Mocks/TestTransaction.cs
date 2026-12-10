@@ -26,6 +26,38 @@ namespace DataAccessTracing.Tests.Mocks
             _rollback = true;
         }
 
+#if NET
+        public override bool SupportsSavepoints => true;
+
+        // セーブポイントの操作の記録。非同期版が同期版に転送されていないことを確認できるよう、同期版と区別して記録する。
+        public List<string> SavepointOperations { get; } = [];
+
+        // 非同期版のセーブポイントの操作で受け取ったキャンセルトークン。
+        public List<CancellationToken> SavepointCancellationTokens { get; } = [];
+
+        public override void Save(string savepointName) => SavepointOperations.Add($"Save {savepointName}");
+
+        public override void Rollback(string savepointName) => SavepointOperations.Add($"Rollback {savepointName}");
+
+        public override void Release(string savepointName) => SavepointOperations.Add($"Release {savepointName}");
+
+        public override Task SaveAsync(string savepointName, CancellationToken cancellationToken = default)
+            => RecordAsyncSavepointOperation($"SaveAsync {savepointName}", cancellationToken);
+
+        public override Task RollbackAsync(string savepointName, CancellationToken cancellationToken = default)
+            => RecordAsyncSavepointOperation($"RollbackAsync {savepointName}", cancellationToken);
+
+        public override Task ReleaseAsync(string savepointName, CancellationToken cancellationToken = default)
+            => RecordAsyncSavepointOperation($"ReleaseAsync {savepointName}", cancellationToken);
+
+        private Task RecordAsyncSavepointOperation(string operation, CancellationToken cancellationToken)
+        {
+            SavepointOperations.Add(operation);
+            SavepointCancellationTokens.Add(cancellationToken);
+            return Task.CompletedTask;
+        }
+#endif
+
         public void CheckAvailable()
         {
             if (_commit)

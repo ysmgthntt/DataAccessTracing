@@ -101,6 +101,28 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void Constructor_ShouldThrowArgumentException_WhenInnerFactoryIsTracingProviderFactory()
+        {
+            var tracingFactory = new TracingProviderFactory(TestProviderFactory.Instance);
+            Assert.Throws<ArgumentException>("innerFactory", () => new TracingProviderFactory(tracingFactory, new TestTraceHandler()));
+        }
+
+        // DbProviderFactory の既定の実装は、作成メソッドで null を返す。
+        private sealed class EmptyProviderFactory : DbProviderFactory
+        {
+        }
+
+        [Fact]
+        public void CreateMethodsReturnNullWhenInnerFactoryReturnsNull()
+        {
+            var factory = new TracingProviderFactory(new EmptyProviderFactory());
+            Assert.Null(factory.CreateConnection());
+            Assert.Null(factory.CreateCommand());
+            Assert.Null(factory.CreateDataAdapter());
+            Assert.Null(factory.CreateCommandBuilder());
+        }
+
+        [Fact]
         public void CreateConnection()
         {
             foreach (var validationEnabled in new[] { false, true })
@@ -354,6 +376,30 @@ namespace DataAccessTracing.Tests
             Assert.Equal("DeriveParametersTest", tracingCommand.CommandText);
             TracingCommandBuilder<TestProviderFactory>.DeriveParameters(tracingCommand);
             Assert.Equal("DeriveParametersTest", tracingCommand.CommandText);
+        }
+
+        [Fact]
+        public void DeriveParametersThrowsWhenCommandIsNull()
+        {
+            Assert.Throws<ArgumentNullException>("command", () => TracingCommandBuilder<TestProviderFactory>.DeriveParameters(null!));
+        }
+
+        // DeriveParameters に対応していないビルダーを作成するファクトリー。
+        // TracingCommandBuilder<T> は対応可否を型ごとに static にキャッシュするため、 TestProviderFactory とは別の型にする。
+        private sealed class NoDeriveParametersProviderFactory : DbProviderFactory
+        {
+            public static readonly NoDeriveParametersProviderFactory Instance = new();
+
+            public override DbCommandBuilder CreateCommandBuilder() => new TestCommandBuilder();
+        }
+
+        [Fact]
+        public void DeriveParametersThrowsWhenProviderDoesNotSupportIt()
+        {
+            using var command = new TestCommand();
+            using var tracingCommand = new TracingCommand(command, new TestTraceHandler());
+            var ex = Assert.Throws<NotSupportedException>(() => TracingCommandBuilder<NoDeriveParametersProviderFactory>.DeriveParameters(tracingCommand));
+            Assert.Contains(nameof(NoDeriveParametersProviderFactory), ex.Message);
         }
 
         private static void SetGenericTestProviderFactoryWithDeriveParameters(bool enableDeriveParameters)
