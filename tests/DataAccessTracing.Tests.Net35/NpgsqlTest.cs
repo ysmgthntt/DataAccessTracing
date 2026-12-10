@@ -9,5 +9,13 @@
         [Fact]
         // No test
         public void NamedExpansionMatchesCaseInsensitiveParameterNames() { }
+
+        [Fact]
+        // No test
+        public void DapperParametersWithoutPrefixAreExpanded() { }
+
+        [Fact]
+        // No test
+        public void DapperListParametersAreExpanded() { }
     }
 }

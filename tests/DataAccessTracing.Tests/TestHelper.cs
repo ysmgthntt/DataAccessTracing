@@ -52,16 +52,7 @@ namespace DataAccessTracing.Tests
             string commandText, Action<DbCommand> addParameters)
         {
             string? expanded = null;
-            var handler = new TestTraceHandler
-            {
-                ConnectionOpened = _ => { },
-                ConnectionClosed = _ => { },
-                CommandExecuting = info => expanded = info.GetParameterExpandedCommandText(),
-                CommandExecuted = _ => { },
-                DataReaderClosed = _ => { },
-                InvalidParameterDetected = details => throw new InvalidParameterException(details),
-            };
-            var factory = new TracingProviderFactory(innerFactory, new DataAccessTracingOptions { TraceHandler = handler, IsParameterValidationEnabled = true });
+            var factory = CreateExpansionCapturingFactory(innerFactory, ParameterBindingMode.Named, text => expanded = text);
             using var connection = factory.CreateConnection()!;
             connection.ConnectionString = connectionString;
             connection.Open();
@@ -75,6 +66,43 @@ namespace DataAccessTracing.Tests
             command.CommandText = expanded!;
             Assert.Equal(expected, ReadRow(command));
             return expanded!;
+        }
+
+#if !NET35
+        // Dapper などで query を実行した結果と、実行したコマンドの展開後のコマンドテキストを返す。
+        // パラメーターの検証を有効にし、不正なパラメーターとして検出された場合は例外にする。
+        public static (T Result, string Expanded) QueryWithExpandedCommandText<T>(DbProviderFactory innerFactory, string connectionString,
+            ParameterBindingMode bindingMode, Func<DbConnection, T> query)
+        {
+            string? expanded = null;
+            var factory = CreateExpansionCapturingFactory(innerFactory, bindingMode, text => expanded = text);
+            using var connection = factory.CreateConnection()!;
+            connection.ConnectionString = connectionString;
+            connection.Open();
+            var result = query(connection);
+            Assert.NotNull(expanded);
+            return (result, expanded!);
+        }
+#endif
+
+        private static TracingProviderFactory CreateExpansionCapturingFactory(DbProviderFactory innerFactory, ParameterBindingMode bindingMode,
+            Action<string> captureExpanded)
+        {
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = info => captureExpanded(info.GetParameterExpandedCommandText()),
+                CommandExecuted = _ => { },
+                DataReaderClosed = _ => { },
+                InvalidParameterDetected = details => throw new InvalidParameterException(details),
+            };
+            return new TracingProviderFactory(innerFactory, new DataAccessTracingOptions
+            {
+                TraceHandler = handler,
+                IsParameterValidationEnabled = true,
+                ParameterBindingMode = bindingMode,
+            });
         }
 
         public static void AddParameter(DbCommand command, string name, DbType dbType, object value)
