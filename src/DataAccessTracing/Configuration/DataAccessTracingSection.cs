@@ -5,11 +5,16 @@ using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing.Configuration
 {
-    // 構成ファイルの dataAccessTracing セクション。DataAccessTrace.DefaultOptions の作成時に、指定された属性だけを反映する。
+    // 構成ファイルの dataAccessTracing セクション。
+    // isDbProviderFactoriesReplacementEnabled 以外の属性は DataAccessTracingOptions のプロパティに対応し、DataAccessTrace.DefaultOptions の作成時に、指定された属性だけを反映する。
     // 属性名と DataAccessTracingOptions のプロパティの対応を ApplyTo の 1 か所にまとめるため、属性はプログラムで定義する。
     internal sealed class DataAccessTracingSection : ConfigurationSection
     {
         private const string SectionName = "dataAccessTracing";
+
+        // DbProviderFactories の置き換え (ConfiguredTracingProviderFactory と ReplaceDbProviderFactoriesWithTracingProviders) を有効にするか。
+        // オプションではなく、セクションがない場合と同じく既定で有効にするため、既定値を指定する。
+        private static readonly ConfigurationProperty s_isDbProviderFactoriesReplacementEnabled = new("isDbProviderFactoriesReplacementEnabled", typeof(bool), true);
 
         private static readonly ConfigurationProperty s_traceHandler
             = CreateProperty("traceHandler", typeof(Type), new TypeNameConverter(), new SubclassTypeValidator(typeof(DataAccessTraceHandler)));
@@ -26,6 +31,7 @@ namespace DataAccessTracing.Configuration
 
         private static readonly ConfigurationPropertyCollection s_properties = new()
         {
+            s_isDbProviderFactoriesReplacementEnabled,
             s_traceHandler,
             s_isParameterValidationEnabled,
             s_parameterBindingMode,
@@ -45,9 +51,16 @@ namespace DataAccessTracing.Configuration
 
         protected override ConfigurationPropertyCollection Properties => s_properties;
 
+        // 構成ファイルのセクション。セクションが登録されていなければ null。
+        private static DataAccessTracingSection? Current => ConfigurationManager.GetSection(SectionName) as DataAccessTracingSection;
+
+        // 構成ファイルで DbProviderFactories の置き換えが有効か。セクションがなければ有効。
+        internal static bool IsDbProviderFactoriesReplacementEnabledInConfiguration => Current?.IsDbProviderFactoriesReplacementEnabled ?? true;
+
         // 構成ファイルにセクションがあれば、指定された値をオプションに反映する。
-        internal static void ApplyConfiguration(DataAccessTracingOptions options)
-            => (ConfigurationManager.GetSection(SectionName) as DataAccessTracingSection)?.ApplyTo(options);
+        internal static void ApplyConfiguration(DataAccessTracingOptions options) => Current?.ApplyTo(options);
+
+        internal bool IsDbProviderFactoriesReplacementEnabled => (bool)this[s_isDbProviderFactoriesReplacementEnabled];
 
         internal void ApplyTo(DataAccessTracingOptions options)
         {

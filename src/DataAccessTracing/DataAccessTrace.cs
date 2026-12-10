@@ -20,12 +20,22 @@ namespace DataAccessTracing
         /// <remarks>
         /// This method can be called multiple times to replace database provider factories
         /// registered since the previous call.
+        /// On .NET Framework, this method does nothing when the <c>isDbProviderFactoriesReplacementEnabled</c> attribute
+        /// of the <c>dataAccessTracing</c> section in the configuration file is <see langword="false"/>.
         /// </remarks>
         public static void ReplaceDbProviderFactoriesWithTracingProviders()
         {
             // DbProviderFactories.RegisterFactory で追加できるので、 何度でも実行できるように s_replaced はチェックしない。
 
 #if NETFRAMEWORK
+            // 一時的に無効にしたい場合に、コードを変えずに構成ファイルで切り替えられるようにする。
+            // 置き換えていないため、プロバイダーテーブルが見つからない場合と同じく、置き換え済み (s_replaced) にはしない。
+            if (!Configuration.DataAccessTracingSection.IsDbProviderFactoriesReplacementEnabledInConfiguration)
+            {
+                DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: DbProviderFactories replacement is disabled in the configuration file.");
+                return;
+            }
+
             // Force Creation
             _ = DbProviderFactories.GetFactoryClasses();
 

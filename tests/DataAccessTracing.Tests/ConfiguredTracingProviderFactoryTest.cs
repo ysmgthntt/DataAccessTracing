@@ -1,6 +1,8 @@
 #if NETFRAMEWORK
 using System.Data;
 using System.Data.Common;
+using System.Security;
+using System.Security.Permissions;
 using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
@@ -27,16 +29,18 @@ namespace DataAccessTracing.Tests
             return TestProviderFactory.Instance;
         }
 
+        private static DbProviderFactory Create(DataTable table, Func<string, DbProviderFactory> getFactory, bool isReplacementEnabled = true)
+            => ConfiguredTracingProviderFactory.InstanceCreator.Create(table, getFactory, isReplacementEnabled);
+
         [Fact]
         public void Create_WrapsProviderSpecifiedByDescription()
         {
             var table = CreateProviderTable();
             table.Rows.Add("Configured", "Test.Inner", "Test.Configured", s_configuredTypeName);
 
-            var factory = ConfiguredTracingProviderFactory.InstanceCreator.Create(table, GetInnerFactory);
+            var factory = Create(table, GetInnerFactory);
 
-            Assert.IsType<TracingProviderFactory>(factory);
-            Assert.Same(TestProviderFactory.Instance, factory.InnerFactory);
+            Assert.Same(TestProviderFactory.Instance, Assert.IsType<TracingProviderFactory>(factory).InnerFactory);
         }
 
         [Fact]
@@ -46,9 +50,30 @@ namespace DataAccessTracing.Tests
             table.Rows.Add("Configured", "Test.Inner", "Test.Configured", s_configuredTypeName);
             var replaced = TracingProviderFactory<TestProviderFactory>.Instance;
 
-            var factory = ConfiguredTracingProviderFactory.InstanceCreator.Create(table, _ => replaced);
+            var factory = Create(table, _ => replaced);
 
             Assert.Same(replaced, factory);
+        }
+
+        [Fact]
+        public void Create_ReturnsInnerFactory_WhenReplacementIsDisabled()
+        {
+            var table = CreateProviderTable();
+            table.Rows.Add("Configured", "Test.Inner", "Test.Configured", s_configuredTypeName);
+
+            var factory = Create(table, GetInnerFactory, isReplacementEnabled: false);
+
+            Assert.Same(TestProviderFactory.Instance, factory);
+        }
+
+        [Fact]
+        public void Create_ValidatesEntry_WhenReplacementIsDisabled()
+        {
+            // 置き換えが無効でも、設定の誤りは例外になる。
+            var table = CreateProviderTable();
+            table.Rows.Add("Configured", "", "Test.Configured", s_configuredTypeName);
+
+            Assert.Throws<InvalidOperationException>(() => Create(table, GetInnerFactory, isReplacementEnabled: false));
         }
 
         [Fact]
@@ -60,15 +85,15 @@ namespace DataAccessTracing.Tests
             table.Rows.Add("Null", "Test.Inner", "Test.Null", DBNull.Value);
             table.Rows.Add("Configured", "Test.Inner", "Test.Configured", s_configuredTypeName);
 
-            var factory = ConfiguredTracingProviderFactory.InstanceCreator.Create(table, GetInnerFactory);
+            var factory = Create(table, GetInnerFactory);
 
-            Assert.Same(TestProviderFactory.Instance, factory.InnerFactory);
+            Assert.Same(TestProviderFactory.Instance, Assert.IsType<TracingProviderFactory>(factory).InnerFactory);
         }
 
         [Fact]
         public void Create_Throws_WhenNoEntryExists()
         {
-            var exception = Assert.Throws<InvalidOperationException>(() => ConfiguredTracingProviderFactory.InstanceCreator.Create(CreateProviderTable(), GetInnerFactory));
+            var exception = Assert.Throws<InvalidOperationException>(() => Create(CreateProviderTable(), GetInnerFactory));
 
             Assert.Equal("No DbProviderFactories entry with the type 'DataAccessTracing.ConfiguredTracingProviderFactory' was found.", exception.Message);
         }
@@ -80,7 +105,7 @@ namespace DataAccessTracing.Tests
             table.Rows.Add("Configured1", "Test.Inner", "Test.Configured1", s_configuredTypeName);
             table.Rows.Add("Configured2", "Test.Inner", "Test.Configured2", s_configuredTypeName);
 
-            var exception = Assert.Throws<InvalidOperationException>(() => ConfiguredTracingProviderFactory.InstanceCreator.Create(table, GetInnerFactory));
+            var exception = Assert.Throws<InvalidOperationException>(() => Create(table, GetInnerFactory));
 
             Assert.Equal("Multiple DbProviderFactories entries with the type 'DataAccessTracing.ConfiguredTracingProviderFactory' were found: Configured1, Configured2", exception.Message);
         }
@@ -93,7 +118,7 @@ namespace DataAccessTracing.Tests
                 var table = CreateProviderTable();
                 table.Rows.Add("Configured", description, "Test.Configured", s_configuredTypeName);
 
-                var exception = Assert.Throws<InvalidOperationException>(() => ConfiguredTracingProviderFactory.InstanceCreator.Create(table, GetInnerFactory));
+                var exception = Assert.Throws<InvalidOperationException>(() => Create(table, GetInnerFactory));
 
                 Assert.Equal("The description of the DbProviderFactories entry 'Configured' must be the invariant name of the provider to wrap.", exception.Message);
             }
@@ -105,7 +130,7 @@ namespace DataAccessTracing.Tests
             var table = CreateProviderTable();
             table.Rows.Add("Configured", "test.configured", "Test.Configured", s_configuredTypeName);
 
-            var exception = Assert.Throws<InvalidOperationException>(() => ConfiguredTracingProviderFactory.InstanceCreator.Create(table, GetInnerFactory));
+            var exception = Assert.Throws<InvalidOperationException>(() => Create(table, GetInnerFactory));
 
             Assert.Equal("The description of the DbProviderFactories entry 'Configured' must not refer to the entry itself.", exception.Message);
         }
@@ -117,10 +142,67 @@ namespace DataAccessTracing.Tests
             table.Rows.Add("Configured", "No.Such.Provider", "Test.Configured", s_configuredTypeName);
             var inner = new ArgumentException("Unable to find the requested provider.");
 
-            var exception = Assert.Throws<InvalidOperationException>(() => ConfiguredTracingProviderFactory.InstanceCreator.Create(table, _ => throw inner));
+            var exception = Assert.Throws<InvalidOperationException>(() => Create(table, _ => throw inner));
 
             Assert.Equal("Failed to get the provider 'No.Such.Provider' specified in the description of the DbProviderFactories entry 'Configured'.", exception.Message);
             Assert.Same(inner, exception.InnerException);
+        }
+
+        // ---- 委譲 ----
+
+        // すべてのメンバーで、あらかじめ作成したオブジェクトを返すファクトリー。
+        private sealed class FixedResultProviderFactory : DbProviderFactory
+        {
+            private sealed class TestDataSourceEnumerator : DbDataSourceEnumerator
+            {
+                public override DataTable GetDataSources() => new();
+            }
+
+            public readonly DbCommand Command = new TestCommand();
+            public readonly DbCommandBuilder CommandBuilder = new TestCommandBuilder();
+            public readonly DbConnection Connection = new TestConnection();
+            public readonly DbConnectionStringBuilder ConnectionStringBuilder = new();
+            public readonly DbDataAdapter DataAdapter = new TestDataAdapter();
+            public readonly DbDataSourceEnumerator DataSourceEnumerator = new TestDataSourceEnumerator();
+            public readonly DbParameter Parameter = new TestParameter();
+            public readonly CodeAccessPermission Permission = new SecurityPermission(PermissionState.None);
+            public PermissionState? PermissionStateArgument;
+
+            public override bool CanCreateDataSourceEnumerator => true;
+            public override DbCommand CreateCommand() => Command;
+            public override DbCommandBuilder CreateCommandBuilder() => CommandBuilder;
+            public override DbConnection CreateConnection() => Connection;
+            public override DbConnectionStringBuilder CreateConnectionStringBuilder() => ConnectionStringBuilder;
+            public override DbDataAdapter CreateDataAdapter() => DataAdapter;
+            public override DbDataSourceEnumerator CreateDataSourceEnumerator() => DataSourceEnumerator;
+            public override DbParameter CreateParameter() => Parameter;
+
+            public override CodeAccessPermission CreatePermission(PermissionState state)
+            {
+                PermissionStateArgument = state;
+                return Permission;
+            }
+        }
+
+        [Fact]
+        public void Members_AreDelegatedToTarget()
+        {
+            var target = new FixedResultProviderFactory();
+
+            var factory = new ConfiguredTracingProviderFactory(target);
+
+            Assert.Same(target, factory.Target);
+            Assert.True(factory.CanCreateDataSourceEnumerator);
+            Assert.Same(target.Command, factory.CreateCommand());
+            Assert.Same(target.CommandBuilder, factory.CreateCommandBuilder());
+            Assert.Same(target.Connection, factory.CreateConnection());
+            Assert.Same(target.ConnectionStringBuilder, factory.CreateConnectionStringBuilder());
+            Assert.Same(target.DataAdapter, factory.CreateDataAdapter());
+            Assert.Same(target.DataSourceEnumerator, factory.CreateDataSourceEnumerator());
+            Assert.Same(target.Parameter, factory.CreateParameter());
+            Assert.Same(target.Permission, factory.CreatePermission(PermissionState.Unrestricted));
+            Assert.Equal(PermissionState.Unrestricted, target.PermissionStateArgument);
+            Assert.Contains(target.ToString(), factory.ToString());
         }
 
         // ---- テストの App.config を使った確認 ----
@@ -146,9 +228,9 @@ namespace DataAccessTracing.Tests
             Assert.Same(ConfiguredTracingProviderFactory.Instance, factory);
             Assert.Same(factory, DbProviderFactories.GetFactory("Tests.ConfiguredTracing"));
             // ReplaceDbProviderFactoriesWithTracingProviders の後に初めて取得した場合は、置き換え済みの TracingProviderFactory<T> が
-            // そのまま使われる。どちらのテストが先に実行されるかで型が変わるため、ラップ先で確認する。
+            // 委譲先になる。どちらのテストが先に実行されるかで型が変わるため、ラップ先で確認する。
 #pragma warning disable xUnit2032 // Type assertions based on 'assignable from' are confusingly named
-            var tracing = Assert.IsAssignableFrom<TracingProviderFactory>(factory);
+            var tracing = Assert.IsAssignableFrom<TracingProviderFactory>(Assert.IsType<ConfiguredTracingProviderFactory>(factory).Target);
 #pragma warning restore xUnit2032 // Type assertions based on 'assignable from' are confusingly named
             Assert.IsType<ConfiguredInnerProviderFactory>(tracing.InnerFactory);
 
@@ -165,10 +247,14 @@ namespace DataAccessTracing.Tests
 
         private const string ResultKey = TestHelper.DomainResultKey;
 
-        private static string RunInDomain(string configuredDescription, CrossAppDomainDelegate callback)
+        private static string RunInDomain(string configuredDescription, CrossAppDomainDelegate callback, string dataAccessTracingSection = "")
             => TestHelper.RunInDomain($"""
                 <?xml version="1.0" encoding="utf-8" ?>
                 <configuration>
+                  <configSections>
+                    <section name="dataAccessTracing" type="DataAccessTracing.Configuration.DataAccessTracingSection, DataAccessTracing" />
+                  </configSections>
+                  {dataAccessTracingSection}
                   <system.data>
                     <DbProviderFactories>
                       <add name="Inner" invariant="Test.Inner" description="Inner provider"
@@ -186,13 +272,35 @@ namespace DataAccessTracing.Tests
             var result = RunInDomain("Test.Inner", static () =>
             {
                 var factory = DbProviderFactories.GetFactory("Test.Configured");
-                var result = factory is TracingProviderFactory tracing && ReferenceEquals(factory, ConfiguredTracingProviderFactory.Instance)
+                var result = factory is ConfiguredTracingProviderFactory { Target: TracingProviderFactory tracing } && ReferenceEquals(factory, ConfiguredTracingProviderFactory.Instance)
                     ? tracing.InnerFactory.GetType().FullName
                     : "Unexpected factory: " + factory;
                 AppDomain.CurrentDomain.SetData(ResultKey, result);
             });
 
             Assert.Equal(typeof(TestProviderFactory).FullName, result);
+        }
+
+        [Fact]
+        public void Instance_DelegatesToInnerFactory_WhenReplacementIsDisabled()
+        {
+            var result = RunInDomain("Test.Inner", static () =>
+            {
+                var factory = DbProviderFactories.GetFactory("Test.Configured");
+                using var connection = factory.CreateConnection()!;
+                // ReplaceDbProviderFactoriesWithTracingProviders も置き換えを行わない。
+                DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders();
+                AppDomain.CurrentDomain.SetData(ResultKey, string.Join(",", new[]
+                {
+                    ((ConfiguredTracingProviderFactory)factory).Target.GetType().Name,
+                    connection.GetType().Name,
+                    DbProviderFactories.GetFactory("Test.Inner").GetType().Name,
+                    // 明示的に作成した TracingProviderFactory は、構成ファイルの設定の影響を受けない。
+                    new TracingProviderFactory(TestProviderFactory.Instance).CreateConnection()!.GetType().Name,
+                }));
+            }, """<dataAccessTracing isDbProviderFactoriesReplacementEnabled="false" />""");
+
+            Assert.Equal("TestProviderFactory,TestConnection,TestProviderFactory,TracingConnection", result);
         }
 
         [Fact]
