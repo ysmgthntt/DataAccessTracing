@@ -163,50 +163,22 @@ namespace DataAccessTracing.Tests
         // テストの App.config とは異なる構成や、作成に失敗する構成を確認する。Instance の初期化はやり直せないため、
         // 構成ファイルを指定した別の AppDomain で実行する。
 
-        private const string ResultKey = "Result";
+        private const string ResultKey = TestHelper.DomainResultKey;
 
         private static string RunInDomain(string configuredDescription, CrossAppDomainDelegate callback)
-        {
-            var configPath = Path.GetTempFileName();
-            try
-            {
-                File.WriteAllText(configPath, $"""
-                    <?xml version="1.0" encoding="utf-8" ?>
-                    <configuration>
-                      <system.data>
-                        <DbProviderFactories>
-                          <add name="Inner" invariant="Test.Inner" description="Inner provider"
-                               type="{typeof(TestProviderFactory).AssemblyQualifiedName}" />
-                          <add name="Configured" invariant="Test.Configured" description="{configuredDescription}"
-                               type="{s_configuredTypeName}" />
-                        </DbProviderFactories>
-                      </system.data>
-                    </configuration>
-                    """);
-                var setup = new AppDomainSetup
-                {
-                    ApplicationBase = AppDomain.CurrentDomain.BaseDirectory,
-                    ConfigurationFile = configPath,
-                };
-                // .NET Framework 3.5 (CLR 2.0) では既定で完全信頼にならず、internal の TestProviderFactory.Instance を
-                // DbProviderFactories から取得できないため、完全信頼を指定する。
-                var domain = AppDomain.CreateDomain(nameof(ConfiguredTracingProviderFactoryTest), null, setup,
-                    new System.Security.PermissionSet(System.Security.Permissions.PermissionState.Unrestricted));
-                try
-                {
-                    domain.DoCallBack(callback);
-                    return (string)domain.GetData(ResultKey);
-                }
-                finally
-                {
-                    AppDomain.Unload(domain);
-                }
-            }
-            finally
-            {
-                File.Delete(configPath);
-            }
-        }
+            => TestHelper.RunInDomain($"""
+                <?xml version="1.0" encoding="utf-8" ?>
+                <configuration>
+                  <system.data>
+                    <DbProviderFactories>
+                      <add name="Inner" invariant="Test.Inner" description="Inner provider"
+                           type="{typeof(TestProviderFactory).AssemblyQualifiedName}" />
+                      <add name="Configured" invariant="Test.Configured" description="{configuredDescription}"
+                           type="{s_configuredTypeName}" />
+                    </DbProviderFactories>
+                  </system.data>
+                </configuration>
+                """, callback);
 
         [Fact]
         public void Instance_IsReturnedByDbProviderFactories()
