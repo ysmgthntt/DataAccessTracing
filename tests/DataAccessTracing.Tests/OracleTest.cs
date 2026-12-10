@@ -56,9 +56,35 @@ namespace DataAccessTracing.Tests
             Assert.Equal("SELECT 'B' AS A, 'A' AS B FROM DUAL", expanded);
         }
 
-        private (Row Row, string Expanded) Query(DbProviderFactory innerFactory, ParameterBindingMode bindingMode)
+        // 同じ名前のプレースホルダーが複数回出てくる場合も、名前バインドでは同じパラメーターの値が入り、展開結果もそれと一致する。
+        [Fact]
+        public void DapperBindsRepeatedPlaceholdersByName()
+        {
+            var (row, expanded) = Query(new BindByNameOracleClientFactory(), ParameterBindingMode.Named, RepeatedCommandText);
+            Assert.Equal("A", row.A);
+            Assert.Equal("B", row.B);
+            Assert.Equal("A", row.A2);
+            Assert.Equal("SELECT 'A' AS A, 'B' AS B, 'A' AS A2 FROM DUAL", expanded);
+        }
+
+        // 位置バインドで同じ名前が複数回出てくる場合、Dapper は名前ごとに 1 つだけパラメーターを追加するため、パラメーターが不足する。
+        // Oracle はパラメーターを使い切った後、既に出てきた名前にその名前の最初の値を使うため、:a の 2 回目にも 1 回目と同じ値が入る。
+        // 展開結果がそれと一致することを確認する。
+        [Fact]
+        public void DapperBindsRepeatedPlaceholdersByPosition()
+        {
+            var (row, expanded) = Query(OracleClientFactory.Instance, ParameterBindingMode.OraclePositional, RepeatedCommandText);
+            Assert.Equal("B", row.A);
+            Assert.Equal("A", row.B);
+            Assert.Equal("B", row.A2);
+            Assert.Equal("SELECT 'B' AS A, 'A' AS B, 'B' AS A2 FROM DUAL", expanded);
+        }
+
+        private const string RepeatedCommandText = "SELECT :a AS A, :b AS B, :a AS A2 FROM DUAL";
+
+        private (Row Row, string Expanded) Query(DbProviderFactory innerFactory, ParameterBindingMode bindingMode, string commandText = CommandText)
             => TestHelper.QueryWithExpandedCommandText(innerFactory, ConnectionString, bindingMode,
-                connection => connection.QuerySingle<Row>(CommandText, s_parameters));
+                connection => connection.QuerySingle<Row>(commandText, s_parameters));
 
         // 名前バインドを設定した接続を作成するファクトリー。接続から作成したコマンドは接続の BindByName を引き継ぐ。
         private sealed class BindByNameOracleClientFactory : DbProviderFactory
@@ -71,6 +97,8 @@ namespace DataAccessTracing.Tests
             public string? A { get; set; }
 
             public string? B { get; set; }
+
+            public string? A2 { get; set; }
         }
     }
 }

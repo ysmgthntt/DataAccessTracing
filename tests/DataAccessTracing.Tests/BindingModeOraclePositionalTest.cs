@@ -100,6 +100,27 @@ namespace DataAccessTracing.Tests
             empty.Begin();
         }
 
+        // Oracle はパラメーターを使い切った後、既に出てきた名前には、その名前の最初の値を使う (大文字と小文字は区別しない)。
+        // 実際の Oracle での挙動は OracleTest.DapperBindsRepeatedPlaceholdersByPosition で確認している。
+        [Fact]
+        public void RepeatedNamesReuseFirstValueAfterParametersAreUsedUp()
+        {
+            TestParameterCollection parameters = [Parameter("x", 1), Parameter("y", 2), Parameter("z", 3)];
+            var info = CreateInfo("SELECT :a, :b, :A, :a, :b, :c FROM dual", parameters);
+            Assert.Equal("SELECT 1, 2, 3, 1, 2, :c FROM dual", info.GetParameterExpandedCommandText());
+            info.Begin();
+        }
+
+        // 最初に出力パラメーターに対応した名前は値を持たないため、パラメーターを使い切った後も置き換えない。
+        [Fact]
+        public void RepeatedNameFirstBoundToOutputParameterRemainsAfterParametersAreUsedUp()
+        {
+            TestParameterCollection parameters = [Parameter("out", 1, ParameterDirection.Output), Parameter("in", 2)];
+            var info = CreateInfo("SELECT :out, :out, :out FROM dual", parameters);
+            Assert.Equal("SELECT :out, 2, :out FROM dual", info.GetParameterExpandedCommandText());
+            info.Begin();
+        }
+
         [Fact]
         public void ExcessParametersAreReportedOnlyWhenValidationIsEnabled()
         {

@@ -160,13 +160,17 @@ namespace DataAccessTracing.Formatting
             return sql;
         }
 
+        // Oracle は、パラメーターが残っている間はプレースホルダーごとに順に割り当て、使い切った後は、既に出てきた名前に
+        // その名前の最初の値を使う (名前ごとに 1 つだけパラメーターを追加する Dapper など)。名前の大文字と小文字は区別しない。
+        // 出てきていない名前は Oracle ではエラーになるため、置き換えずに残す。出力パラメーターの名前は値を持たないため、null で記録する。
         private string ExpandOraclePositional()
         {
             var sb = new StringBuilder(_commandText.Length);
+            Dictionary<string, string?>? firstValues = null;
             int parameterIndex = 0;
             int position = 0;
             int copiedPosition = 0;
-            while (parameterIndex < _parameters.Count)
+            while (true)
             {
                 int start = _commandText.IndexOf(':', position);
                 if (start < 0)
@@ -179,12 +183,26 @@ namespace DataAccessTracing.Formatting
                 if (end == start + 1)
                     continue;
 
-                sb.Append(_commandText, copiedPosition, start - copiedPosition);
-                var parameter = _parameters[parameterIndex++];
-                if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
-                    sb.Append(FormatParameterValue(parameter));
+                string name = _commandText.Substring(start + 1, end - start - 1);
+                string? value;
+                if (parameterIndex < _parameters.Count)
+                {
+                    var parameter = _parameters[parameterIndex++];
+                    value = parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput
+                        ? FormatParameterValue(parameter)
+                        : null;
+                    (firstValues ??= new(StringComparer.OrdinalIgnoreCase)).TryAdd(name, value);
+                }
                 else
-                    sb.Append(_commandText, start, end - start);
+                {
+                    value = firstValues is not null && firstValues.TryGetValue(name, out var firstValue) ? firstValue : null;
+                }
+
+                if (value is null)
+                    continue;
+
+                sb.Append(_commandText, copiedPosition, start - copiedPosition);
+                sb.Append(value);
                 copiedPosition = end;
             }
             sb.Append(_commandText, copiedPosition, _commandText.Length - copiedPosition);
