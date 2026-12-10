@@ -17,6 +17,7 @@
     <Compile Include="..\DataAccessTracing.Tests\BindingModePositionalTest.cs" Link="BindingModePositionalTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CallerMethodFixture.cs" Link="CallerMethodFixture.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.cs" Link="CommandExecutionInfoTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\ConfiguredTracingProviderFactoryTest.cs" Link="ConfiguredTracingProviderFactoryTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.cs" Link="DataAccessTraceTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DefaultDataAccessTraceHandlerTest.cs" Link="DefaultDataAccessTraceHandlerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DisposeFromFinalizerTest.cs" Link="DisposeFromFinalizerTest.cs" />

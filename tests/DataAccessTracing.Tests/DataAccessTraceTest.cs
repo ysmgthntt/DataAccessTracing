@@ -170,12 +170,18 @@ namespace DataAccessTracing.Tests
                 Assert.Equal(before.Rows.Count, after.Rows.Count);
                 foreach (DataRow row in before.Rows)
                 {
+                    var typeName = row["AssemblyQualifiedName"].ToString()!;
+#if NETFRAMEWORK
+                    // App.config の ConfiguredTracingProviderFactory は置き換えの対象外で、ラップ先や作成の時点が他の行と異なるため、
+                    // ConfiguredTracingProviderFactoryTest で確認する。
+                    if (Type.GetType(typeName) == typeof(ConfiguredTracingProviderFactory))
+                        continue;
+#endif
                     var name = row["InvariantName"].ToString()!;
                     var factory = DbProviderFactories.GetFactory(name);
 #pragma warning disable xUnit2032 // Type assertions based on 'assignable from' are confusingly named
                     tracingFactory = Assert.IsAssignableFrom<TracingProviderFactory>(factory);
 #pragma warning restore xUnit2032 // Type assertions based on 'assignable from' are confusingly named
-                    var typeName = row["AssemblyQualifiedName"].ToString()!;
                     Type originalType = Type.GetType(typeName)!;
                     Assert.Equal(originalType, tracingFactory.InnerFactory.GetType());
                     Assert.True(tracingFactory.IsParameterValidationEnabled);
@@ -336,10 +342,12 @@ namespace DataAccessTracing.Tests
             var replacedTypeName = typeof(TracingProviderFactory<TestProviderFactory>).AssemblyQualifiedName!;
             const string notFoundTypeName = "No.Such.ProviderFactory, No.Such.Assembly";
             var notFactoryTypeName = typeof(string).AssemblyQualifiedName!;
+            var configuredTypeName = typeof(ConfiguredTracingProviderFactory).AssemblyQualifiedName!;
             table.Rows.Add("Valid1", validTypeName);
             table.Rows.Add("NotFound", notFoundTypeName);
             table.Rows.Add("NotFactory", notFactoryTypeName);
             table.Rows.Add("Replaced", replacedTypeName);
+            table.Rows.Add("Configured", configuredTypeName);
             table.Rows.Add("Valid2", validTypeName);
             colTypeName.ReadOnly = true;
 
@@ -350,13 +358,15 @@ namespace DataAccessTracing.Tests
             Assert.Equal(notFoundTypeName, table.Rows[1][colTypeName]);
             Assert.Equal(notFactoryTypeName, table.Rows[2][colTypeName]);
             Assert.Equal(replacedTypeName, table.Rows[3][colTypeName]);
-            Assert.Equal(replacedTypeName, table.Rows[4][colTypeName]);
+            Assert.Equal(configuredTypeName, table.Rows[4][colTypeName]);
+            Assert.Equal(replacedTypeName, table.Rows[5][colTypeName]);
             Assert.True(colTypeName.ReadOnly);
 
-            Assert.Equal(3, handler.Messages.Count);
+            Assert.Equal(4, handler.Messages.Count);
             Assert.Equal($"DataAccessTracing: Failed to get type for - NotFound Type not found: {notFoundTypeName}", handler.Messages[0]);
             Assert.True(handler.Messages[1].StartsWith("DataAccessTracing: Failed to create tracing provider type for - NotFactory ", StringComparison.Ordinal), handler.Messages[1]);
             Assert.Equal("DataAccessTracing: Already replaced - Replaced", handler.Messages[2]);
+            Assert.Equal("DataAccessTracing: Already replaced - Configured", handler.Messages[3]);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE1006")]
