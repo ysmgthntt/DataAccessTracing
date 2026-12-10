@@ -1,6 +1,6 @@
 ﻿using System.Diagnostics;
 
-namespace DataAccessTracing.Diagnostics
+namespace DataAccessTracing.Monitoring
 {
     internal sealed class SystemStopwatch : IStopwatch
     {

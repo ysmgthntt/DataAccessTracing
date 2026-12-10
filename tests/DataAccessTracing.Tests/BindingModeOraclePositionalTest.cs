@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Text;
 using System.Text.RegularExpressions;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests

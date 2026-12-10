@@ -2,6 +2,7 @@
 using System.Reflection;
 using DataAccessTracing;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Internal;
 using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests

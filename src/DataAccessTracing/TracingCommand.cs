@@ -5,6 +5,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Internal;
+using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing
 {

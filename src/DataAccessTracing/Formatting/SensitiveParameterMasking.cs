@@ -1,4 +1,4 @@
-namespace DataAccessTracing
+namespace DataAccessTracing.Formatting
 {
     internal sealed class SensitiveParameterMasking(string[] keywords, bool isParameterInfoValueMaskingEnabled)
     {

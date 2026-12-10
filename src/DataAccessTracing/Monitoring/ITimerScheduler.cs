@@ -1,4 +1,4 @@
-namespace DataAccessTracing.Diagnostics
+namespace DataAccessTracing.Monitoring
 {
     internal interface ITimerScheduler
     {

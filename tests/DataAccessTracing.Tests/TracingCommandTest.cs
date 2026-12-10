@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Data.Common;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
 #pragma warning disable IDE0017

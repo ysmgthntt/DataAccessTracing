@@ -1,5 +1,5 @@
-﻿#if NET35
-#pragma warning disable IDE0130
+﻿#pragma warning disable IDE0130
+#if NET35
 namespace System.Runtime.CompilerServices
 {
     [AttributeUsage(AttributeTargets.Parameter, Inherited = false)]

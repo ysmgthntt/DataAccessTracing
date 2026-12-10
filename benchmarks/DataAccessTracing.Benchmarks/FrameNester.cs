@@ -2,6 +2,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DataAccessTracing;
+using DataAccessTracing.Internal;
 
 #pragma warning disable IDE0130
 

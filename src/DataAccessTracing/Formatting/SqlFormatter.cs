@@ -1,6 +1,6 @@
 ﻿using System.Text;
 
-namespace DataAccessTracing
+namespace DataAccessTracing.Formatting
 {
     // 人が読みやすいよう、主な句・条件の AND / OR・リストのカンマの前で改行し、キーワードを SELECT の幅に右揃えする。
     // SQL を構文解析せず、字句 (リテラル・引用符付き識別子・コメント・括弧) だけを見て改行する位置を決める。
