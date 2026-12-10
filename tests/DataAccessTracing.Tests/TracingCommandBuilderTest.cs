@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using System.Data.Common;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
 
@@ -55,6 +56,38 @@ namespace DataAccessTracing.Tests
             Assert.IsType<TracingCommand>(updateCommand);
             Assert.Same(tracingConnection, updateCommand.Connection);
             Assert.Same(tracingTransaction, updateCommand.Transaction);
+        }
+
+        [Fact]
+        public void PropertiesAreForwarded()
+        {
+            using var inner = new TestCommandBuilder();
+            using var builder = new TracingCommandBuilder(inner, new TracingContext(new TestTraceHandler()));
+
+            builder.CatalogLocation = CatalogLocation.End;
+            Assert.Equal(CatalogLocation.End, inner.CatalogLocation);
+            inner.CatalogLocation = CatalogLocation.Start;
+            Assert.Equal(CatalogLocation.Start, builder.CatalogLocation);
+            builder.CatalogSeparator = ":";
+            Assert.Equal(":", inner.CatalogSeparator);
+            inner.CatalogSeparator = "/";
+            Assert.Equal("/", builder.CatalogSeparator);
+            builder.SchemaSeparator = ":";
+            Assert.Equal(":", inner.SchemaSeparator);
+            inner.SchemaSeparator = "/";
+            Assert.Equal("/", builder.SchemaSeparator);
+            builder.QuotePrefix = "[";
+            Assert.Equal("[", inner.QuotePrefix);
+            inner.QuotePrefix = "\"";
+            Assert.Equal("\"", builder.QuotePrefix);
+            builder.QuoteSuffix = "]";
+            Assert.Equal("]", inner.QuoteSuffix);
+            inner.QuoteSuffix = "\"";
+            Assert.Equal("\"", builder.QuoteSuffix);
+            builder.ConflictOption = ConflictOption.OverwriteChanges;
+            Assert.Equal(ConflictOption.OverwriteChanges, inner.ConflictOption);
+            inner.ConflictOption = ConflictOption.CompareRowVersion;
+            Assert.Equal(ConflictOption.CompareRowVersion, builder.ConflictOption);
         }
 
         [Fact]

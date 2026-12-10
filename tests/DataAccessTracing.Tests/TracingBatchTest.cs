@@ -1170,6 +1170,36 @@ namespace DataAccessTracing.Tests
                 Assert.Equal("SELECT @p", info.CommandText);
             }
         }
+
+        [Fact]
+        public void DisposeLeak()
+        {
+            int leakCount = 0;
+            void Test()
+            {
+                Guid id = default;
+                var handler = new TestTraceHandler
+                {
+                    DisposeLeakDetected = (info) =>
+                    {
+                        Assert.Equal(DbObjectKind.Batch, info.Kind);
+                        Assert.Equal(id, info.Id);
+                        Assert.Equal(nameof(TracingBatchTest), info.CreationMethod?.DeclaringType?.Name);
+                        Assert.Equal(nameof(DisposeLeak), info.CreationMethod?.Name);
+                        leakCount++;
+                    },
+                };
+#pragma warning disable CA2000
+                var batch = new TracingBatch(new TestBatch(), handler);
+#pragma warning restore CA2000
+                id = batch.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
+                Assert.Equal(0, leakCount);
+            }
+            Test();
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(1, leakCount);
+        }
     }
 }
 #endif

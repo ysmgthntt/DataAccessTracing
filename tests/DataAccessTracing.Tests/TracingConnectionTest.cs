@@ -602,6 +602,37 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void LongOpenConnectionMonitorReplacedWhenOpenedAgainWithoutClose()
+        {
+            var scheduler = new TestTimerScheduler();
+            var opened = new List<Guid>();
+            var detected = new List<Guid>();
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (info) => opened.Add(info.ConnectionId),
+                ConnectionClosed = (_) => { },
+                LongOpenConnectionDetected = (info) => detected.Add(info.ConnectionId),
+            };
+
+            using var innerConnection = new TestConnection();
+            using var connection = CreateLongOpenMonitoredConnection(innerConnection, traceHandler, TimeSpan.FromSeconds(30), scheduler);
+            connection.ConnectionString = "test";
+            connection.Open();
+            // Close を通知せずに、 Open を再度通知するプロバイダーを再現する。
+            innerConnection.RaiseStateChange(ConnectionState.Open, ConnectionState.Open);
+            Assert.Equal(2, opened.Count);
+
+            // 前回の監視は停止し、新しい Open の監視に置き換える。
+            Assert.Equal(2, scheduler.Timers.Count);
+            Assert.True(scheduler.Timers[0].IsDisposed);
+            Assert.False(scheduler.Timers[1].IsDisposed);
+            scheduler.Timers[0].Fire();
+            Assert.Empty(detected);
+            scheduler.Timers[1].Fire();
+            Assert.Equal(opened[1], Assert.Single(detected));
+        }
+
+        [Fact]
         public void LongOpenConnectionNotDetectedWhenClosedBeforeThreshold()
         {
             var scheduler = new TestTimerScheduler();

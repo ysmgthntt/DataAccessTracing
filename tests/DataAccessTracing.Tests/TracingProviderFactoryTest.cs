@@ -1,4 +1,5 @@
-﻿using System.Data.Common;
+﻿using System.Data;
+using System.Data.Common;
 using System.Reflection;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
@@ -110,6 +111,53 @@ namespace DataAccessTracing.Tests
         // DbProviderFactory の既定の実装は、作成メソッドで null を返す。
         private sealed class EmptyProviderFactory : DbProviderFactory
         {
+        }
+
+        private sealed class TestDataSourceEnumerator : DbDataSourceEnumerator
+        {
+            public override DataTable GetDataSources() => new();
+        }
+
+        // 転送の確認用に、作成するオブジェクトを保持して返すファクトリー。
+        // Can* は作成メソッドが null を返しても true を返し、作成を試して判定する既定の実装と区別できるようにする。
+        private sealed class ForwardingProviderFactory : DbProviderFactory
+        {
+            public DbConnectionStringBuilder ConnectionStringBuilder { get; } = new();
+            public TestDataSourceEnumerator DataSourceEnumerator { get; } = new();
+            public TestParameter Parameter { get; } = new();
+
+            public override bool CanCreateDataSourceEnumerator => true;
+            public override DbConnectionStringBuilder CreateConnectionStringBuilder() => ConnectionStringBuilder;
+            public override DbDataSourceEnumerator CreateDataSourceEnumerator() => DataSourceEnumerator;
+            public override DbParameter CreateParameter() => Parameter;
+#if !NETFRAMEWORK
+            public override bool CanCreateCommandBuilder => true;
+            public override bool CanCreateDataAdapter => true;
+#endif
+#if NET
+            public TestBatchCommand BatchCommand { get; } = new();
+            public override DbBatchCommand CreateBatchCommand() => BatchCommand;
+#endif
+        }
+
+        [Fact]
+        public void MembersAreForwardedToInnerFactory()
+        {
+            var inner = new ForwardingProviderFactory();
+            var factory = new TracingProviderFactory(inner, new TestTraceHandler());
+
+            Assert.Equal($"{typeof(TracingProviderFactory).FullName}, InnerFactory: {inner}", factory.ToString());
+            Assert.True(factory.CanCreateDataSourceEnumerator);
+            Assert.Same(inner.ConnectionStringBuilder, factory.CreateConnectionStringBuilder());
+            Assert.Same(inner.DataSourceEnumerator, factory.CreateDataSourceEnumerator());
+            Assert.Same(inner.Parameter, factory.CreateParameter());
+#if !NETFRAMEWORK
+            Assert.True(factory.CanCreateCommandBuilder);
+            Assert.True(factory.CanCreateDataAdapter);
+#endif
+#if NET
+            Assert.Same(inner.BatchCommand, factory.CreateBatchCommand());
+#endif
         }
 
         [Fact]

@@ -631,6 +631,31 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void LongRunningTransactionMonitorStoppedWhenFinalized()
+        {
+            var scheduler = new TestTimerScheduler();
+            int leakCount = 0;
+            // Dispose 漏れとして通知するため、長時間トランザクションとしては通知しない。
+            var traceHandler = CreateLongRunningTraceHandler((_) => Assert.Fail());
+            traceHandler.DisposeLeakDetected = (_) => leakCount++;
+
+            using var innerConnection = new TestConnection();
+            using var connection = CreateOpenedConnection(innerConnection, traceHandler, TimeSpan.FromSeconds(30), scheduler);
+            void BeginWithoutDispose()
+            {
+#pragma warning disable CA2000
+                connection.BeginTransaction();
+#pragma warning restore CA2000
+            }
+            BeginWithoutDispose();
+            GC.Collect(2);
+            GC.WaitForPendingFinalizers();
+
+            Assert.Equal(1, leakCount);
+            Assert.True(Assert.Single(scheduler.Timers).IsDisposed);
+        }
+
+        [Fact]
         public void LongRunningTransactionHandlerExceptionIsIgnored()
         {
             var scheduler = new TestTimerScheduler();
