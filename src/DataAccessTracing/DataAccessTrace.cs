@@ -146,8 +146,60 @@ namespace DataAccessTracing
         /// <remarks>
         /// These values are used when no options are supplied and are copied by new <see cref="DataAccessTracingOptions"/>.
         /// Settings must be changed before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// On .NET Framework, the initial values can be specified in the <c>dataAccessTracing</c> section of the configuration file;
+        /// if the section is invalid, every access throws the configuration exception.
         /// </remarks>
+#if !NETFRAMEWORK
         public static DataAccessTracingOptions DefaultOptions { get; } = DataAccessTracingOptions.CreateDefault();
+#else
+        public static DataAccessTracingOptions DefaultOptions
+        {
+            get
+            {
+                // 構成ファイルの誤りで型の初期化に失敗すると DataAccessTrace 全体が使えなくなるため、初回のアクセスで作成する。
+                // 作成に失敗した場合は保持せず、アクセスのたびに原因の例外を投げる。
+                if (s_defaultOptions is { } created)
+                    return created;
+
+                lock (s_defaultOptionsLock)
+                {
+                    // ロックを待っている間に、別のスレッドが作成を終えている場合がある。
+                    if (s_defaultOptions is { } createdByOtherThread)
+                        return createdByOtherThread;
+
+                    // 作成中の再入を許すと、作成が再帰してスタックオーバーフロー (プロセスの終了) になる。
+                    if (s_creatingDefaultOptions)
+                        throw new InvalidOperationException($"{nameof(DataAccessTrace)}.{nameof(DefaultOptions)} cannot be accessed while it is being created, such as from the constructor of the configured trace handler.");
+
+                    s_creatingDefaultOptions = true;
+                    try
+                    {
+                        var options = DataAccessTracingOptions.CreateDefault();
+                        Configuration.DataAccessTracingSection.ApplyConfiguration(options);
+                        s_defaultOptions = options;
+                        return options;
+                    }
+                    finally
+                    {
+                        s_creatingDefaultOptions = false;
+                    }
+                }
+            }
+        }
+
+        // DefaultOptions のバッキングフィールド。
+        // ロックの外で読み取るため、作成済みのインスタンスが他のスレッドから確実に見えるよう volatile にする
+        // (field キーワードには volatile を付けられないため、フィールドを宣言する)。
+        private static volatile DataAccessTracingOptions? s_defaultOptions;
+
+        // DefaultOptions の作成を 1 回に限るためのロック。
+        // 構成で指定されたハンドラーのコンストラクターは副作用を持ち得るため、同時にアクセスされても複数作成しない。
+        // また、先に作成を終えたスレッドの後で置き換えが行われると、作成中の別のスレッドの設定が凍結チェックで失敗するため、作成中は待たせる。
+        private static readonly object s_defaultOptionsLock = new();
+
+        // DefaultOptions を作成中か。lock は同じスレッドから再入できるため、作成中の再入 (ハンドラーのコンストラクターからの参照など) を検出する。
+        private static bool s_creatingDefaultOptions;
+#endif
 
         // メッセージには利用者が呼び出したメンバー名を使う。メソッドの場合は verb に "called" を指定する。
         internal static void ThrowIfReplaced(string name, string verb = "set")

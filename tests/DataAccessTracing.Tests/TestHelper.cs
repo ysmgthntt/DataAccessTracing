@@ -44,6 +44,53 @@ namespace DataAccessTracing.Tests
         public static SensitiveParameterMasking GetDefaultOptionsSensitiveParameterMasking()
             => DataAccessTrace.DefaultOptions.GetPrivateFieldValue<SensitiveParameterMasking>("_sensitiveParameterMasking")!;
 
+#if NETFRAMEWORK
+        // ---- 構成ファイル ----
+
+        // 別の AppDomain で実行したコールバックが、AppDomain.SetData で結果を設定するキー。
+        public const string DomainResultKey = "Result";
+
+        // 構成ファイルの内容を一時ファイルに書き込み、そのパスを渡して処理する。
+        public static T UseTemporaryConfigFile<T>(string configXml, Func<string, T> action)
+        {
+            var configPath = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(configPath, configXml);
+                return action(configPath);
+            }
+            finally
+            {
+                File.Delete(configPath);
+            }
+        }
+
+        // 指定した構成ファイルを使う AppDomain でコールバックを実行し、DomainResultKey に設定された結果を返す。
+        // DefaultOptions や ConfiguredTracingProviderFactory.Instance など、やり直せない静的な初期化を確認するために使う。
+        public static string RunInDomain(string configXml, CrossAppDomainDelegate callback)
+            => UseTemporaryConfigFile(configXml, configPath =>
+            {
+                var setup = new AppDomainSetup
+                {
+                    ApplicationBase = AppDomain.CurrentDomain.BaseDirectory,
+                    ConfigurationFile = configPath,
+                };
+                // .NET Framework 3.5 (CLR 2.0) では既定で完全信頼にならず、internal の型のメンバーを
+                // DbProviderFactories などからリフレクションで取得できないため、完全信頼を指定する。
+                var domain = AppDomain.CreateDomain(nameof(RunInDomain), null, setup,
+                    new System.Security.PermissionSet(System.Security.Permissions.PermissionState.Unrestricted));
+                try
+                {
+                    domain.DoCallBack(callback);
+                    return (string)domain.GetData(DomainResultKey);
+                }
+                finally
+                {
+                    AppDomain.Unload(domain);
+                }
+            });
+#endif
+
         // ---- 実際の DB を使うテスト ----
 
         // パラメーターを渡して実行した結果と、展開後のコマンドテキストをパラメーターなしで実行した結果が同じであることを確認し、展開後のコマンドテキストを返す。
