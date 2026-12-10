@@ -98,13 +98,20 @@ namespace DataAccessTracing.Formatting
             return sql;
         }
 
-        // 直後に識別子の文字が続く場合は、より長い別の名前 (@id に対する @idx など) の一部のため、一致とみなさない。
+        // 前後の文字で、より長い別の語の一部かどうかを判定し、その場合は一致とみなさない。
+        // 直後に識別子の文字が続く場合は別の語 (@id に対する @idx など)。
+        // 直前は名前の 1 文字目で判定を分ける。@ などの記号で始まる名前は、 SELECT@id のように識別子の直後にも書けるため、
+        // 直前が同じ記号の場合 (@@ROWCOUNT など) だけを別の語とする。記号を付けない名前は、直前が識別子の文字の場合 (id に対する paid など) を別の語とする。
         private bool IsParameterNameAt(int position, string name)
         {
             int end = position + name.Length;
             return end <= _commandText.Length
                 && string.Compare(_commandText, position, name, 0, name.Length, _context.ParameterNameComparison) == 0
-                && (end == _commandText.Length || !IsIdentifierCharacter(_commandText[end]));
+                && (end == _commandText.Length || !IsIdentifierCharacter(_commandText[end]))
+                && (position == 0 || !IsPartOfPrecedingWord(_commandText[position - 1], name[0]));
+
+            static bool IsPartOfPrecedingWord(char preceding, char first)
+                => IsIdentifierCharacter(first) ? IsIdentifierCharacter(preceding) : preceding == first;
         }
 
         // 名前の続きになり得る文字。英字・数字・結合文字と _ $ # (Oracle の識別子の規則) を対象とする。

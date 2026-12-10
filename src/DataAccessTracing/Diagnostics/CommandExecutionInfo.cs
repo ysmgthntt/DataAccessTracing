@@ -145,7 +145,9 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the command text with parameter placeholders replaced by their values.
         /// </summary>
         /// <remarks>
-        /// Expansion follows the configured binding mode without parsing SQL, so literals and comments may be affected.
+        /// Expansion is intended for diagnostics and follows the configured binding mode without parsing SQL, so literals and comments may be affected.
+        /// Provider-specific conventions, such as parameter names registered without their prefix, are not fully handled,
+        /// so the result may not be directly executable.
         /// Oracle positional expansion treats each occurrence separately and may differ from PL/SQL or provider behavior.
         /// Values of parameters whose names match a sensitive keyword are replaced with <c>'***'</c>.
         /// Other values may still contain sensitive or personal information; handle the result with care.
