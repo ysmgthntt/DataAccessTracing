@@ -5,5 +5,9 @@
         [Fact]
         // No test
         public void DataReaderDispose() { }
+
+        [Fact]
+        // No test
+        public void NamedExpansionMatchesCaseInsensitiveParameterNames() { }
     }
 }
