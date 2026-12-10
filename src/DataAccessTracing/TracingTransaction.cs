@@ -65,6 +65,9 @@ namespace DataAccessTracing
 
         internal DbTransaction InnerTransaction => _innerTransaction;
 
+        // Commit / Rollback / Dispose で完了したか。 Wrap で作成した場合、元のトランザクションの完了は捕捉できない。
+        internal bool IsCompleted { get; private set; }
+
         internal static TracingTransaction Wrap(DbTransaction innerTransaction, TracingContext context, TracingConnection? assignedConnection)
         {
             var innerConnection = innerTransaction.Connection;
@@ -82,7 +85,8 @@ namespace DataAccessTracing
 
         public override IsolationLevel IsolationLevel => _innerTransaction.IsolationLevel;
 
-        protected override DbConnection? DbConnection => _connection;
+        // SqlClient は完了したトランザクションの Connection を null にし、 Npgsql は Dispose 後に例外を投げるため、内部のトランザクションに合わせる。
+        protected override DbConnection? DbConnection => _innerTransaction.Connection is null ? null : _connection;
 
         public override void Commit()
         {
@@ -171,6 +175,7 @@ namespace DataAccessTracing
 
         private void EndTransaction()
         {
+            IsCompleted = true;
             _longRunningWatch?.Stop();
             _info.End();
         }

@@ -396,6 +396,68 @@ namespace DataAccessTracing.Tests
             Assert.Same(connection, cmd.Connection);
         }
 
+        [Fact]
+        public void CompletedTransactionIsNotUsedForExecution()
+        {
+            var transactionInfos = new List<TransactionInfo?>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                CommitTransaction = _ => { },
+                CommandExecuting = info => transactionInfos.Add(info.TransactionInfo),
+                CommandExecuted = _ => { },
+            };
+            using var connection = new TestConnection(true);
+            using var tracingConnection = new TracingConnection(connection, handler);
+            using var innerTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, tracingConnection);
+            using var inner = new TestCommand();
+            using var command = new TracingCommand(inner, handler, tracingConnection) { Connection = tracingConnection, Transaction = transaction };
+            command.ExecuteNonQuery();
+            transaction.Commit();
+
+            // Npgsql のように、完了したトランザクションが内部のコマンドに残る場合も、実行には使われない。
+            Assert.Same(transaction, command.Transaction);
+            command.ExecuteNonQuery();
+
+            // SqlClient のように、内部のコマンドが完了したトランザクションを null に戻した場合は、ラッパーも null を返す。
+            inner.Transaction = null;
+            Assert.Null(command.Transaction);
+            command.ExecuteNonQuery();
+
+            Assert.Equal(new TransactionInfo?[] { transaction.Info, null, null }, transactionInfos);
+        }
+
+        [Fact]
+        public void TransactionRolledBackByCloseIsNotUsedForExecution()
+        {
+            var transactionInfos = new List<TransactionInfo?>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                CommandExecuting = info => transactionInfos.Add(info.TransactionInfo),
+                CommandExecuted = _ => { },
+            };
+            using var connection = new TestConnection(true) { ConnectionString = "test" };
+            using var tracingConnection = new TracingConnection(connection, handler);
+            using var innerTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, tracingConnection);
+            using var inner = new TestCommand();
+            using var command = new TracingCommand(inner, handler, tracingConnection) { Connection = tracingConnection, Transaction = transaction };
+            command.ExecuteNonQuery();
+
+            // 接続の Close で暗黙にロールバックされたトランザクションは、内部のコマンドに残っていても実行には使われない。
+            tracingConnection.Close();
+            tracingConnection.Open();
+            command.ExecuteNonQuery();
+
+            Assert.Equal(new TransactionInfo?[] { transaction.Info, null }, transactionInfos);
+        }
+
         private const string TestCommandText = "SELECT @P1, @P2 ";
 
         // Release ビルドでインライン化によりフレームが消えないようにする。

@@ -58,7 +58,8 @@ namespace DataAccessTracing
 
         protected override DbTransaction? DbTransaction
         {
-            get => _transaction;
+            // プロバイダーによっては完了したトランザクションを null に戻すため、内部のバッチに合わせる。
+            get => _innerBatch.Transaction is null ? null : _transaction;
             set
             {
                 var tracingTransaction = value switch
@@ -229,11 +230,17 @@ namespace DataAccessTracing
         private string GetCommandText()
             => string.Join(";" + Environment.NewLine, _innerBatch.BatchCommands.Select(c => c.CommandText));
 
+        // 実行に使われるトランザクション。完了したトランザクションは、プロバイダーによっては Transaction に残るが、実行には使われない。
+        // 接続の Close で暗黙にロールバックされたものも除く。生のトランザクションを利用者が直接 Commit した場合は、
+        // 内部のバッチが null に戻さない限り、完了を判別できない。
+        private TracingTransaction? ActiveTransaction
+            => _transaction is { IsCompleted: false, Info.IsConnectionOpenSinceBegin: true } && _innerBatch.Transaction is not null ? _transaction : null;
+
         internal void Used()
         {
             _info.Used();
             _connection?.Info.Used();
-            _transaction?.Info.Used();
+            ActiveTransaction?.Info.Used();
         }
 
         private BatchExecutionInfo.Disposer BeginExecution(out BatchExecutionInfo info, [CallerMemberName] string methodName = "")
@@ -242,7 +249,7 @@ namespace DataAccessTracing
             var callerMethod = CallerMethodResolver.GetCallerMethod(2 /* 3 */, _context);
             var stopwatch = _context.StopwatchFactory();
             var connectionInfo = _connection?.Info;
-            var transactionInfo = _transaction?.Info;
+            var transactionInfo = ActiveTransaction?.Info;
             var batchExecutionId = Guid.NewGuid();
             var commands = _innerBatch.BatchCommands;
             var commandExecutions = new CommandExecutionInfo[commands.Count];

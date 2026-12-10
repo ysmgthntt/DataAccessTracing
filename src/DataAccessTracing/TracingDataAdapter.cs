@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Data;
 using System.Data.Common;
 using System.Linq.Expressions;
@@ -165,7 +165,8 @@ namespace DataAccessTracing
                     var selectCommand = _adapter.SelectCommand as TracingCommand;
                     var connectionInfo = selectCommand?.Connection is TracingConnection connection && connection.InnerConnection == command.Connection
                         ? connection.Info : null;
-                    var transactionInfo = selectCommand?.Transaction is TracingTransaction transaction && transaction.InnerTransaction == command.Transaction
+                    // 完了したトランザクションを除くため、 Transaction ではなく ActiveTransaction を使う。
+                    var transactionInfo = selectCommand?.ActiveTransaction is TracingTransaction transaction && transaction.InnerTransaction == command.Transaction
                         ? transaction.Info : null;
                     return new CommandExecutionInfo(commandInfo, connectionInfo, transactionInfo, command.CommandText, command.CommandType,
                         command.Parameters, nameof(Update), _caller, context, context.StopwatchFactory());

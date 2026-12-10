@@ -168,7 +168,8 @@ namespace DataAccessTracing.Tests.Mocks
         {
             if (Connection is not TestConnection || Connection.State != ConnectionState.Open)
                 throw new InvalidOperationException();
-            (Transaction as TestTransaction)?.CheckAvailable();
+            // SqlClient や Npgsql は、完了したトランザクションが設定されていてもトランザクションの外で実行するため、トランザクションの状態は確認しない。
+            //(Transaction as TestTransaction)?.CheckAvailable();
         }
     }
 }
