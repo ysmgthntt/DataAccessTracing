@@ -20,6 +20,7 @@
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.cs" Link="DataAccessTraceTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DisposeFromFinalizerTest.cs" Link="DisposeFromFinalizerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingOptionsTest.cs" Link="DataAccessTracingOptionsTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SqlFormatterTest.cs" Link="SqlFormatterTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestCommand.cs" Link="Mocks\TestCommand.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestCommandBuilder.cs" Link="Mocks\TestCommandBuilder.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestConnection.cs" Link="Mocks\TestConnection.cs" />

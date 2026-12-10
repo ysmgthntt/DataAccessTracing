@@ -11,10 +11,15 @@ namespace DataAccessTracing
     {
         internal string Text { get; }
 
+        // 整形は求められた場合だけ行う。ストアドプロシージャは SQL ではなくパラメーターの一覧を付けたテキストのため、整形しない。
+        internal string FormattedText => field ??= _commandType == CommandType.StoredProcedure ? Text : SqlFormatter.Format(Text);
+
         // パラメーターの検証が有効な場合だけ検出する。
         internal List<ParameterInfo>? MissingParameters { get; private set; }
 
         private readonly string _commandText;
+
+        private readonly CommandType _commandType;
 
         private readonly List<ParameterInfo> _parameters;
 
@@ -23,6 +28,7 @@ namespace DataAccessTracing
         internal CommandTextExpansion(string commandText, CommandType commandType, List<ParameterInfo> parameters, TracingContext context)
         {
             _commandText = commandText;
+            _commandType = commandType;
             _parameters = parameters;
             _context = context;
             Text = _parameters.Count == 0 ? commandText
@@ -102,7 +108,8 @@ namespace DataAccessTracing
         }
 
         // 名前の続きになり得る文字。英字・数字・結合文字と _ $ # (Oracle の識別子の規則) を対象とする。
-        private static bool IsIdentifierCharacter(char character)
+        // SqlFormatter でも、語の区切りを同じ規則で判定するために使う。
+        internal static bool IsIdentifierCharacter(char character)
             => character is '_' or '$' or '#' || char.GetUnicodeCategory(character) is
                 UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or
                 UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark or
