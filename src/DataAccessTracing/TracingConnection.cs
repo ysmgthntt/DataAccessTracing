@@ -187,7 +187,11 @@ namespace DataAccessTracing
             return new TracingCommand(innerCommand, _context, this);
         }
 
+        /* GetService は override しない。 protected で、このクラスは internal sealed のため、外部から呼ばれることがない。
+           DbConnection は IServiceProvider を実装しないため、このキャストは必ず InvalidCastException になっていた。
+           主要なプロバイダー (SqlClient / Npgsql / Oracle / Odbc / OleDb) も override せず、 Component の実装 (Site に問い合わせる) のままである。
         protected override object? GetService(Type service) => ((IServiceProvider)_innerConnection).GetService(service);
+        */
 
         protected override void Dispose(bool disposing)
         {
