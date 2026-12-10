@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Text;
 
 namespace DataAccessTracing.Diagnostics
 {
@@ -13,6 +14,17 @@ namespace DataAccessTracing.Diagnostics
     /// </remarks>
     public class DefaultDataAccessTraceHandler : DataAccessTraceHandler
     {
+        /// <summary>
+        /// Gets or sets a value indicating whether the exception and the command text are written when a command execution fails.
+        /// </summary>
+        /// <remarks>
+        /// The command text is written by <see cref="CommandExecutionInfo.GetFormattedExpandedCommandText"/>,
+        /// which is easier to read than the single-line text written by <see cref="OnCommandExecuting(CommandExecutionInfo)"/>.
+        /// For a failed batch, the failing command cannot be identified, so all commands in the batch are written.
+        /// The default is <see langword="false"/>.
+        /// </remarks>
+        public bool IsCommandExceptionTraceEnabled { get; set; }
+
         /// <inheritdoc />
         protected internal override void OnConnectionOpened(ConnectionInfo info)
         {
@@ -60,8 +72,36 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected override void OnCommandException(CommandExecutionInfo info)
         {
-            // 例外は呼び出し元に伝わるため出力しない。
+            // 例外は呼び出し元に伝わるため、既定では出力しない。
+            // 有効な場合は、どの SQL で失敗したかを読みやすく示すため、整形したコマンドテキストを例外と合わせて出力する。
+            // バッチのコマンドは失敗したものを特定できず、 OnBatchException でバッチ全体を出力するため、ここでは出力しない。
+            if (!IsCommandExceptionTraceEnabled || info.IsInBatch)
+                return;
+
+            var nl = Environment.NewLine;
+            Trace.WriteLine($"Command Exception: {info.ExecutionMethodName}, {FormatException(info.Exception)}{nl}{info.GetFormattedExpandedCommandText()}{nl}Execution Id: {info.ExecutionId}");
         }
+
+#if NET
+        /// <inheritdoc />
+        protected override void OnBatchException(BatchExecutionInfo info)
+        {
+            // 例外からは失敗したコマンドを特定できないため、先頭のコマンドを代表にせず、バッチのすべてのコマンドを出力する。
+            if (IsCommandExceptionTraceEnabled)
+            {
+                var nl = Environment.NewLine;
+                var sb = new StringBuilder();
+                sb.Append(null, $"Batch Exception: {info.ExecutionMethodName}, {FormatException(info.Exception)}");
+                foreach (var executionInfo in info.CommandExecutions)
+                    sb.Append(null, $"{nl}{executionInfo.GetFormattedExpandedCommandText()}{nl}Execution Id: {executionInfo.ExecutionId}");
+                sb.Append(null, $"{nl}Batch Id: {info.BatchExecutionId}");
+                Trace.WriteLine(sb.ToString());
+            }
+
+            // 継承先で override された OnCommandException も、これまでどおり先頭のコマンドで呼ばれるようにする。
+            base.OnBatchException(info);
+        }
+#endif
 
         /// <inheritdoc />
         protected internal override void OnDataReaderClosed(DataReaderInfo info)
@@ -120,6 +160,9 @@ namespace DataAccessTracing.Diagnostics
 
         private static string FormatOpenMethod(ConnectionInfo info)
             => info.OpenMethod is null ? "" : $", Open Method: {GetFullMethodName(info.OpenMethod)}";
+
+        private static string FormatException(Exception? exception)
+            => exception is null ? "" : $"{exception.GetType().FullName}: {exception.Message}";
 
         private static string FormatBatchId(Guid? batchExecutionId)
             => batchExecutionId.HasValue ? $", Batch Id: {batchExecutionId}" : "";
