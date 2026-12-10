@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
@@ -94,7 +94,8 @@ namespace DataAccessTracing
 
         protected override DbTransaction? DbTransaction
         {
-            get => _transaction;
+            // SqlCommand は完了したトランザクションを null に戻すため、内部のコマンドに合わせる。
+            get => _innerCommand.Transaction is null ? null : _transaction;
             set
             {
                 var tracingTransaction = value switch
@@ -275,11 +276,17 @@ namespace DataAccessTracing
 
         //
 
+        // 実行に使われるトランザクション。完了したトランザクションは、プロバイダーによっては Transaction に残るが、実行には使われない。
+        // 接続の Close で暗黙にロールバックされたものも除く。生のトランザクションを利用者が直接 Commit した場合は、
+        // SqlClient のように内部のコマンドが null に戻さない限り、完了を判別できない。
+        internal TracingTransaction? ActiveTransaction
+            => _transaction is { IsCompleted: false, Info.IsConnectionOpenSinceBegin: true } && _innerCommand.Transaction is not null ? _transaction : null;
+
         internal void Used()
         {
             _info.Used();
             _connection?.Info.Used();
-            _transaction?.Info.Used();
+            ActiveTransaction?.Info.Used();
         }
 
         internal DbCommand GetInnerCommand()
@@ -291,7 +298,7 @@ namespace DataAccessTracing
         internal bool Wraps(IDbCommand command) => _innerCommand == command;
 
         internal CommandExecutionInfo CreateExecutionInfo(string methodName, MethodBase? callerMethod)
-            => new(_info, _connection?.Info, _transaction?.Info, _innerCommand.CommandText, _innerCommand.CommandType, _innerCommand.Parameters,
+            => new(_info, _connection?.Info, ActiveTransaction?.Info, _innerCommand.CommandText, _innerCommand.CommandType, _innerCommand.Parameters,
                 methodName, callerMethod, _context, _context.StopwatchFactory());
 
         internal CommandExecutionInfo.Disposer BeginExecution(out CommandExecutionInfo info, [CallerMemberName] string methodName = "")

@@ -808,6 +808,44 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void UpdateDataSetDoesNotUseCompletedTransactionOfSelectCommand()
+        {
+            var transactionInfos = new List<TransactionInfo?>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                CommitTransaction = _ => { },
+                CommandExecuting = info => transactionInfos.Add(info.TransactionInfo),
+                CommandExecuted = _ => { },
+            };
+            using var connection = new TestConnection(true);
+            using var tracingConnection = new TracingConnection(connection, handler);
+            using var innerTransaction = new TestTransaction(connection, IsolationLevel.ReadCommitted);
+            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, tracingConnection);
+            using var innerSelectCommand = new TestCommand();
+            using var selectCommand = new TracingCommand(innerSelectCommand, handler, tracingConnection) { Connection = tracingConnection, Transaction = transaction };
+            // ラッパーのないコマンド（内部の CommandBuilder が作ったものなど）は、 SelectCommand からトランザクションの情報を取得する。
+            using var insertCommand = new TestCommand { Connection = connection, Transaction = innerTransaction, ExecuteNonQueryResult = 1 };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler)) { SelectCommand = selectCommand, InsertCommand = insertCommand };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+
+            table.Rows.Add("first");
+            adapter.Update(dataSet);
+
+            // Npgsql のように、完了したトランザクションが SelectCommand に残る場合も、実行には使われない。
+            transaction.Commit();
+            table.Rows.Add("second");
+            adapter.Update(dataSet);
+
+            Assert.Equal(new TransactionInfo?[] { transaction.Info, null }, transactionInfos);
+        }
+
+        [Fact]
         public void PropertiesAndOperationsAreForwarded()
         {
             using var inner = new TestDataAdapter();

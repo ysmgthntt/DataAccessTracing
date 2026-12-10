@@ -59,6 +59,21 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ConnectionIsNullWhenInnerTransactionReleasesConnection()
+        {
+            var handler = new TestTraceHandler { BeginTransaction = _ => { }, CommitTransaction = _ => { } };
+            using var connection = new TestConnection();
+            using var tracingConnection = new TracingConnection(connection, handler);
+            using var inner = new TestTransaction(connection, IsolationLevel.ReadCommitted) { ReleasesConnectionOnCompletion = true };
+            using var transaction = new TracingTransaction(inner, new TracingContext(handler), null, tracingConnection);
+            Assert.Same(tracingConnection, transaction.Connection);
+
+            // SqlClient のように、完了したトランザクションの Connection が null になる場合は、ラッパーも null を返す。
+            transaction.Commit();
+            Assert.Null(transaction.Connection);
+        }
+
+        [Fact]
         public void WrapDetachedTransactionDoesNotShareStopwatchWithConnectionInfo()
         {
             var stopwatches = new List<TestStopwatch>();

@@ -515,7 +515,8 @@ namespace DataAccessTracing.Tests
                 {
                     BatchExecutionInfo? seen = null;
                     var handler = new BatchTraceHandler { Executing = info => seen = info };
-                    using var innerConnection = new TestConnection();
+                    // トランザクションは、開始時の接続が Open のままの場合だけ実行に使われる。
+                    using var innerConnection = new TestConnection(true);
                     using var connection = new TracingConnection(innerConnection, handler);
                     using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
                     using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, connection);
@@ -1032,11 +1033,14 @@ namespace DataAccessTracing.Tests
         {
             var handler = new TestTraceHandler
             {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
                 BeginTransaction = _ => { },
                 CommandExecuting = _ => { },
                 CommandExecuted = _ => { },
             };
-            using var innerConnection = new TestConnection();
+            // トランザクションは、開始時の接続が Open のままの場合だけ実行に使われる。
+            using var innerConnection = new TestConnection(true);
             using var connection = new TracingConnection(innerConnection, handler);
             using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
             using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, connection);
@@ -1055,6 +1059,42 @@ namespace DataAccessTracing.Tests
             Assert.True(connection.Info.IsUsed);
             Assert.True(transaction.Info.IsUsed);
             Assert.True(batch.GetPrivateFieldValue<CommandInfo>("_info")!.IsUsed);
+        }
+
+        [Fact]
+        public void CompletedTransactionIsNotUsedForExecution()
+        {
+            var transactionInfos = new List<TransactionInfo?>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                BeginTransaction = _ => { },
+                CommitTransaction = _ => { },
+                CommandExecuting = info => transactionInfos.Add(info.TransactionInfo),
+                CommandExecuted = _ => { },
+            };
+            using var innerConnection = new TestConnection(true);
+            using var connection = new TracingConnection(innerConnection, handler);
+            using var innerTransaction = new TestTransaction(innerConnection, IsolationLevel.ReadCommitted);
+            using var transaction = new TracingTransaction(innerTransaction, new TracingContext(handler), null, connection);
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, handler, connection);
+            batch.Transaction = transaction;
+            inner.BatchCommands.Add(inner.CreateBatchCommand());
+            batch.ExecuteNonQuery();
+            transaction.Commit();
+
+            // Npgsql のように、完了したトランザクションが内部のバッチに残る場合も、実行には使われない。
+            Assert.Same(transaction, batch.Transaction);
+            batch.ExecuteNonQuery();
+
+            // 内部のバッチが完了したトランザクションを null に戻した場合は、ラッパーも null を返す。
+            inner.Transaction = null;
+            Assert.Null(batch.Transaction);
+            batch.ExecuteNonQuery();
+
+            Assert.Equal(new TransactionInfo?[] { transaction.Info, null, null }, transactionInfos);
         }
 
         [Fact]

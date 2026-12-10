@@ -8,7 +8,12 @@ namespace DataAccessTracing.Tests.Mocks
     {
         public override IsolationLevel IsolationLevel { get => isolationLevel; }
 
-        protected override DbConnection? DbConnection { get => connection ?? throw new ArgumentNullException(nameof(connection)); }
+        protected override DbConnection? DbConnection
+            => ReleasesConnectionOnCompletion && (_commit || _rollback || IsDisposed) ? null
+            : connection ?? throw new ArgumentNullException(nameof(connection));
+
+        // SqlClient のように、完了したら Connection を null にする。
+        public bool ReleasesConnectionOnCompletion { get; set; }
 
         private bool _commit;
 
