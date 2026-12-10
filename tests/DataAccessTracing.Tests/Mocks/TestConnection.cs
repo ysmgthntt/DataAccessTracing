@@ -79,6 +79,10 @@ namespace DataAccessTracing.Tests.Mocks
                 OnStateChange(new StateChangeEventArgs(oldState, _state));
         }
 
+        // 状態を変えずに StateChange だけを発生させる。 Close を通知せずに Open を再度通知するプロバイダーなどの再現用。
+        public void RaiseStateChange(ConnectionState originalState, ConnectionState currentState)
+            => OnStateChange(new StateChangeEventArgs(originalState, currentState));
+
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
         {
             if (_state != ConnectionState.Open)

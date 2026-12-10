@@ -330,6 +330,22 @@ namespace DataAccessTracing.Tests
             Assert.Equal(TestContext.Current.CancellationToken, inner.CancellationToken);
         }
 
+        [Fact]
+        public void FactoryWrapsCustomDataSourceOnEveryCall()
+        {
+            var innerFactory = new DataSourceProviderFactory();
+            var factory = new TracingProviderFactory(innerFactory, new TestTraceHandler());
+            using var first = Assert.IsType<TracingDataSource>(factory.CreateDataSource("first"));
+            var firstInner = innerFactory.LastDataSource;
+
+            // 2 回目以降は初回の判定結果を使い、内部のデータソースを破棄せずにラップする。
+            using var second = Assert.IsType<TracingDataSource>(factory.CreateDataSource("second"));
+            var secondInner = Assert.IsType<TestDataSource>(innerFactory.LastDataSource);
+            Assert.NotSame(firstInner, secondInner);
+            Assert.Equal("second", innerFactory.ConnectionString);
+            Assert.Equal(0, secondInner.DisposeCount);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

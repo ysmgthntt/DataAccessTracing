@@ -15,6 +15,28 @@ namespace DataAccessTracing.Tests.Mocks
             base.Dispose(disposing);
         }
 
+        // 1 以外にするとバッチ更新になる。バッチ更新では、コマンドを実行せずに各行の更新件数を 1 とする。
+        public override int UpdateBatchSize { get; set; } = 1;
+
+        private int _batchCount;
+
+        protected override void InitializeBatching() => _batchCount = 0;
+
+        protected override int AddToBatch(IDbCommand command) => _batchCount++;
+
+        protected override int ExecuteBatch() => _batchCount;
+
+        protected override bool GetBatchedRecordsAffected(int commandIdentifier, out int recordsAffected, out Exception? error)
+        {
+            recordsAffected = 1;
+            error = null;
+            return true;
+        }
+
+        protected override void ClearBatch() => _batchCount = 0;
+
+        protected override void TerminateBatching() => _batchCount = 0;
+
         protected override RowUpdatingEventArgs CreateRowUpdatingEvent(DataRow row, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
             => new TestRowUpdatingEventArgs(row, command, statementType, tableMapping);
 

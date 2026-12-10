@@ -753,6 +753,45 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void BatchUpdateIsNotTraced()
+        {
+            // バッチ更新では行ごとの開始と終了を対応付けられないため、トレースの対象外とする。
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = (_) => Assert.Fail(),
+                CommandExecuted = (_) => Assert.Fail(),
+            };
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, CommandText = "INSERT test" };
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler)) { InsertCommand = command, UpdateBatchSize = 2 };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+            table.Rows.Add("second");
+
+            Assert.Equal(2, adapter.Update(dataSet));
+            Assert.Null(adapter.GetPrivateFieldValue<object>("_updateRowUpdating"));
+        }
+
+        [Fact]
+        public void PropertiesAndOperationsAreForwarded()
+        {
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler()));
+
+            adapter.ReturnProviderSpecificTypes = true;
+            Assert.True(inner.ReturnProviderSpecificTypes);
+            inner.ReturnProviderSpecificTypes = false;
+            Assert.False(adapter.ReturnProviderSpecificTypes);
+            adapter.UpdateBatchSize = 2;
+            Assert.Equal(2, inner.UpdateBatchSize);
+            inner.UpdateBatchSize = 3;
+            Assert.Equal(3, adapter.UpdateBatchSize);
+        }
+
+        [Fact]
         public void UpdateDataSetMeasuresDurationOfEachCommand()
         {
             var stopwatches = new List<TestStopwatch>();

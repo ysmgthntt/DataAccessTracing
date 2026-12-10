@@ -45,14 +45,112 @@ namespace DataAccessTracing.Tests
             return listener.GetMessages(id);
         }
 
-        private static CommandExecutionInfo CreateExecutionInfo(TracingContext context, string commandText, Guid? batchExecutionId = null, MethodBase? callerMethod = null)
+        private static CommandExecutionInfo CreateExecutionInfo(TracingContext context, string commandText, Guid? batchExecutionId = null, MethodBase? callerMethod = null,
+            IStopwatch? stopwatch = null)
         {
             TestParameterCollection parameters =
             [
                 new TestParameter { ParameterName = "@a", Value = 1, DbType = DbType.Int32 },
             ];
             return new CommandExecutionInfo(new CommandInfo(context), null, null, commandText, CommandType.Text, parameters,
-                "ExecuteNonQuery", callerMethod, context, SystemStopwatch.Factory(), batchExecutionId);
+                "ExecuteNonQuery", callerMethod, context, stopwatch ?? SystemStopwatch.Factory(), batchExecutionId);
+        }
+
+        [Fact]
+        public void OnConnectionClosedWritesDuration()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var stopwatch = new TestStopwatch();
+            var info = new ConnectionInfo(new TracingContext(handler), stopwatch);
+            var connectionId = info.Open(null);
+            info.Start();
+            stopwatch.Advance(TimeSpan.FromSeconds(3));
+            info.Close();
+
+            var message = Assert.Single(CaptureMessages(connectionId, () => handler.OnConnectionClosed(info)));
+            Assert.Equal($"Connection Closed Id: {connectionId}, Duration: {TimeSpan.FromSeconds(3)}", message);
+        }
+
+        [Fact]
+        public void TransactionEventsWriteConnectionIdAndDuration()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var context = new TracingContext(handler);
+            var connection = new ConnectionInfo(context, new TestStopwatch());
+            var connectionId = connection.Open(null);
+            var stopwatch = new TestStopwatch();
+            var info = new TransactionInfo(null, connection, IsolationLevel.ReadCommitted, stopwatch);
+            info.Begin();
+            stopwatch.Advance(TimeSpan.FromSeconds(2));
+            info.End();
+
+            var messages = CaptureMessages(info.Id, () =>
+            {
+                handler.OnBeginTransaction(info);
+                handler.OnCommitTransaction(info);
+                handler.OnRollbackTransaction(info);
+            });
+            var duration = TimeSpan.FromSeconds(2);
+            Assert.Equal(new[]
+            {
+                $"Begin Transaction Id: {info.Id}, Connection Id: {connectionId}",
+                $"Commit Transaction Id: {info.Id}, Connection Id: {connectionId}, Duration: {duration}",
+                $"Rollback Transaction Id: {info.Id}, Connection Id: {connectionId}, Duration: {duration}",
+            }, messages);
+        }
+
+        [Fact]
+        public void OnCommandExecutedAndOnDataReaderClosedWriteResults()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var batchExecutionId = Guid.NewGuid();
+            var stopwatch = new TestStopwatch();
+            var info = CreateExecutionInfo(new TracingContext(handler), "UPDATE T SET A = @a", batchExecutionId, stopwatch: stopwatch);
+            info.Begin();
+            stopwatch.Advance(TimeSpan.FromSeconds(1));
+            info.RecordsAffected = 3;
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.NotifyCommandExecuted(info)));
+            Assert.Equal($"Command Executed: ExecuteNonQuery, Duration: {TimeSpan.FromSeconds(1)}, RecordsAffected: 3, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}", message);
+
+            var reader = new DataReaderInfo(null, info.ExecutionId, batchExecutionId, new TestStopwatch());
+            reader.Close(5);
+            message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnDataReaderClosed(reader)));
+            Assert.Equal($"RowCount: 5, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}", message);
+        }
+
+        [Fact]
+        public void DetectionEventsWriteDetails()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var method = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(DetectionEventsWriteDetails))!;
+            var methodName = $"{typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(DetectionEventsWriteDetails)}";
+            // 接続の作成元のメソッドが空になるよう、呼び出し元の取得を無効にする。
+            var context = new TracingContext(handler, isCallerMethodCaptureEnabled: false);
+            var connectionStopwatch = new TestStopwatch();
+            var connection = new ConnectionInfo(context, connectionStopwatch);
+            var connectionId = connection.Open(method);
+            connection.Start();
+            connectionStopwatch.Advance(TimeSpan.FromSeconds(4));
+
+            var message = Assert.Single(CaptureMessages(connectionId, () => handler.OnLongOpenConnectionDetected(connection)));
+            Assert.Equal($"Long open connection detected Id: {connectionId}, Duration: {TimeSpan.FromSeconds(4)}, Open Method: {methodName}, Creation Method: ", message);
+            message = Assert.Single(CaptureMessages(connectionId, () => handler.OnTooManyOpenConnectionsDetected(connection, 7)));
+            Assert.Equal($"Too many open connections detected Count: 7, Id: {connectionId}, Open Method: {methodName}, Creation Method: ", message);
+
+            var transactionStopwatch = new TestStopwatch();
+            var transaction = new TransactionInfo(method, connection, IsolationLevel.ReadCommitted, transactionStopwatch);
+            transaction.Begin();
+            transactionStopwatch.Advance(TimeSpan.FromSeconds(5));
+            message = Assert.Single(CaptureMessages(transaction.Id, () => handler.OnLongRunningTransactionDetected(transaction)));
+            Assert.Equal($"Long running transaction detected Id: {transaction.Id}, Connection Id: {connectionId}, Duration: {TimeSpan.FromSeconds(5)}, Creation Method: {methodName}", message);
+
+            var reader = new DataReaderInfo(method, Guid.NewGuid(), null, new TestStopwatch());
+            message = Assert.Single(CaptureMessages(reader.Id, () => DataAccessTraceHandler.NotifyDisposeLeak(handler, reader)));
+            Assert.Equal($"Dispose leak detected DataReader Id: {reader.Id}, Creation Method: {methodName}", message);
+
+            var diagnosticId = Guid.NewGuid();
+            message = Assert.Single(CaptureMessages(diagnosticId, () => handler.OnDiagnosticMessage($"diagnostic {diagnosticId}")));
+            Assert.Equal($"diagnostic {diagnosticId}", message);
         }
 
         [Fact]
