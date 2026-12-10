@@ -104,9 +104,9 @@ namespace DataAccessTracing
             return innerCommand is null ? null : new TracingCommand(innerCommand, ContextStore.Current, null);
         }
 
-        // DeriveParameters を提供する TracingCommandBuilder<T> を返せるかどうかの判定結果。
+        // TracingCommandBuilder を作成するデリゲート。DeriveParameters を提供する TracingCommandBuilder<T> を返せるかどうかを初回に判定して決める。
         // TracingCommandBuilder<T> の static キャッシュとは目的が異なり、作成したビルダーの型で判定できるため、ここで別に持つ。
-        private bool? _canDeriveParameters;
+        private Func<DbCommandBuilder, TracingContext, TracingCommandBuilder>? _commandBuilderFactory;
 
         /// <inheritdoc />
         public override DbCommandBuilder? CreateCommandBuilder()
@@ -115,19 +115,30 @@ namespace DataAccessTracing
             if (innerBuilder is null)
                 return null;
 
-            _canDeriveParameters ??= innerBuilder.GetType().GetMethod("DeriveParameters", BindingFlags.Public | BindingFlags.Static) is not null
-                // TracingCommandBuilder<T> の static な DeriveParameters は、ビルダーの型を調べるために TracingProviderFactory<T> 経由で T.Instance を参照する。
-                // Instance フィールドのないファクトリー (RegisterFactory でインスタンスを登録したものなど) では使えないため、ジェネリック版を作らない。
-                && _innerFactory.GetType().GetField("Instance", BindingFlags.Public | BindingFlags.Static) is { } fi
-                && typeof(DbProviderFactory).IsAssignableFrom(fi.FieldType);
+            _commandBuilderFactory ??= CreateCommandBuilderFactory(innerBuilder.GetType());
+            return _commandBuilderFactory(innerBuilder, ContextStore.Current);
 
-            if (!_canDeriveParameters.Value)
-                return new TracingCommandBuilder(innerBuilder, ContextStore.Current);
+            Func<DbCommandBuilder, TracingContext, TracingCommandBuilder> CreateCommandBuilderFactory(Type innerBuilderType)
+            {
+                var canDeriveParameters = innerBuilderType.GetMethod("DeriveParameters", BindingFlags.Public | BindingFlags.Static) is not null
+                    // TracingCommandBuilder<T> の static な DeriveParameters は、ビルダーの型を調べるために TracingProviderFactory<T> 経由で T.Instance を参照する。
+                    // Instance フィールドのないファクトリー (RegisterFactory でインスタンスを登録したものなど) では使えないため、ジェネリック版を作らない。
+                    && _innerFactory.GetType().GetField("Instance", BindingFlags.Public | BindingFlags.Static) is { } fi
+                    && typeof(DbProviderFactory).IsAssignableFrom(fi.FieldType);
 
-            var t = typeof(TracingCommandBuilder<>).MakeGenericType(_innerFactory.GetType());
-            var cb = (DbCommandBuilder?)Activator.CreateInstance(t, innerBuilder, ContextStore.Current);
-            return cb;
+                if (!canDeriveParameters)
+                    return static (builder, context) => new TracingCommandBuilder(builder, context);
+
+                var mi = typeof(TracingProviderFactory).GetMethod(nameof(CreateGenericCommandBuilder), BindingFlags.NonPublic | BindingFlags.Static)!
+                    .MakeGenericMethod(_innerFactory.GetType());
+                return (Func<DbCommandBuilder, TracingContext, TracingCommandBuilder>)Delegate.CreateDelegate(typeof(Func<DbCommandBuilder, TracingContext, TracingCommandBuilder>), mi);
+            }
         }
+
+        // リフレクションで MakeGenericMethod するため、ローカル関数ではなくメソッドにしている。
+        private static TracingCommandBuilder<TDbProviderFactory> CreateGenericCommandBuilder<TDbProviderFactory>(DbCommandBuilder innerBuilder, TracingContext context)
+            where TDbProviderFactory : DbProviderFactory
+            => new TracingCommandBuilder<TDbProviderFactory>(innerBuilder, context);
 
         /// <inheritdoc />
         public override DbConnection? CreateConnection()
