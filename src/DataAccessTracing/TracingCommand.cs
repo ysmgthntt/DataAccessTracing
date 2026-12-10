@@ -295,7 +295,7 @@ namespace DataAccessTracing
         internal CommandExecutionInfo.Disposer BeginExecution(out CommandExecutionInfo info, [CallerMemberName] string methodName = "")
         {
             Used();
-            var callerMethod = DataAccessTrace.GetCallerMethod(2 /* 3 */, _context);
+            var callerMethod = CallerMethodResolver.GetCallerMethod(2 /* 3 */, _context);
             info = CreateExecutionInfo(methodName, callerMethod);
             var disposer = info.GetDisposer();
             try

@@ -407,13 +407,13 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void GetCallerMethodTest()
         {
-            Assert.Equal(nameof(GetCallerMethodTest), DataAccessTrace.GetCallerMethod(0, GlobalContext)?.Name);
+            Assert.Equal(nameof(GetCallerMethodTest), CallerMethodResolver.GetCallerMethod(0, GlobalContext)?.Name);
 #pragma warning disable IDE0039
-            Func<string?> getCallerMethodNameFunc = () => DataAccessTrace.GetCallerMethod(0, GlobalContext)?.Name;
+            Func<string?> getCallerMethodNameFunc = () => CallerMethodResolver.GetCallerMethod(0, GlobalContext)?.Name;
 #pragma warning restore IDE0039
             Assert.Equal(nameof(GetCallerMethodTest), getCallerMethodNameFunc());
             static string? GetCallerMethodName()
-                => DataAccessTrace.GetCallerMethod(0, GlobalContext)?.Name;
+                => CallerMethodResolver.GetCallerMethod(0, GlobalContext)?.Name;
             Assert.True(GetCallerMethodName()?.Contains(nameof(GetCallerMethodTest)) ?? false);
             var programMainMethod = Program.GetCallerMethod();
             Assert.Equal("Program", programMainMethod?.DeclaringType?.Name);
@@ -427,7 +427,7 @@ namespace DataAccessTracing.Tests
                 // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
                 [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
                 static MethodBase? GetCallerMethodCore()
-                    => DataAccessTrace.GetCallerMethod(0, GlobalContext);
+                    => CallerMethodResolver.GetCallerMethod(0, GlobalContext);
 
                 return GetCallerMethodCore();
             }
@@ -438,7 +438,7 @@ namespace DataAccessTracing.Tests
         public async Task GetCallerMethodAsyncTest()
         {
             static async Task<MethodBase?> GetCallerMethodAsync()
-                => DataAccessTrace.GetCallerMethod(0, GlobalContext);
+                => CallerMethodResolver.GetCallerMethod(0, GlobalContext);
             var method = await GetCallerMethodAsync();
             var declaringType = method?.DeclaringType;
             var fullName = declaringType?.FullName;
@@ -460,9 +460,9 @@ namespace DataAccessTracing.Tests
             // await の前 (元のメソッドから同期的に呼ばれる) と後 (元のメソッドのフレームがない) の両方で取得する。
             public static async Task<(MethodBase? BeforeAwait, MethodBase? AfterAwait)> GetCallerMethodsAsync(TracingContext context)
             {
-                var beforeAwait = DataAccessTrace.GetCallerMethod(0, context);
+                var beforeAwait = CallerMethodResolver.GetCallerMethod(0, context);
                 await Task.Delay(1).ConfigureAwait(false);
-                var afterAwait = DataAccessTrace.GetCallerMethod(0, context);
+                var afterAwait = CallerMethodResolver.GetCallerMethod(0, context);
                 return (beforeAwait, afterAwait);
             }
 
@@ -470,27 +470,27 @@ namespace DataAccessTracing.Tests
             public static async Task<MethodBase?> OverloadAsync(TracingContext context)
             {
                 await Task.Delay(1).ConfigureAwait(false);
-                return DataAccessTrace.GetCallerMethod(0, context);
+                return CallerMethodResolver.GetCallerMethod(0, context);
             }
 
             public static async Task<MethodBase?> OverloadAsync(TracingContext context, int _)
             {
                 await Task.Delay(1).ConfigureAwait(false);
-                return DataAccessTrace.GetCallerMethod(0, context);
+                return CallerMethodResolver.GetCallerMethod(0, context);
             }
 
             public static async Task<MethodBase?> GenericMethodAsync<T>(TracingContext context)
             {
                 await Task.Delay(1).ConfigureAwait(false);
-                return DataAccessTrace.GetCallerMethod(0, context);
+                return CallerMethodResolver.GetCallerMethod(0, context);
             }
 
             // 非同期の反復子は、列挙する側の MoveNextAsync から再開されるステートマシンの MoveNext で取得する。
             public static async IAsyncEnumerable<MethodBase?> AsyncIterator(TracingContext context)
             {
-                yield return DataAccessTrace.GetCallerMethod(0, context);
+                yield return CallerMethodResolver.GetCallerMethod(0, context);
                 await Task.Delay(1).ConfigureAwait(false);
-                yield return DataAccessTrace.GetCallerMethod(0, context);
+                yield return CallerMethodResolver.GetCallerMethod(0, context);
             }
         }
 
@@ -499,7 +499,7 @@ namespace DataAccessTracing.Tests
             public static async Task<MethodBase?> GetCallerMethodAsync(TracingContext context)
             {
                 await Task.Delay(1).ConfigureAwait(false);
-                return DataAccessTrace.GetCallerMethod(0, context);
+                return CallerMethodResolver.GetCallerMethod(0, context);
             }
         }
 
@@ -569,7 +569,7 @@ namespace DataAccessTracing.Tests
             static async Task<MethodBase?> LocalFunctionAsync()
             {
                 await Task.Delay(1).ConfigureAwait(false);
-                return DataAccessTrace.GetCallerMethod(0, AsyncResolutionContext);
+                return CallerMethodResolver.GetCallerMethod(0, AsyncResolutionContext);
             }
             var method = await LocalFunctionAsync();
             var expected = Assert.Single(typeof(DataAccessTraceTest).GetMethods(AllDeclared),
@@ -584,7 +584,7 @@ namespace DataAccessTracing.Tests
             Func<Task<MethodBase?>> lambdaAsync = async () =>
             {
                 await Task.Delay(1).ConfigureAwait(false);
-                return DataAccessTrace.GetCallerMethod(0, AsyncResolutionContext);
+                return CallerMethodResolver.GetCallerMethod(0, AsyncResolutionContext);
             };
             var method = await lambdaAsync();
             Assert.Equal("MoveNext", method?.Name);

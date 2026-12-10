@@ -200,11 +200,11 @@ namespace System.Tests
         // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInSystem()
-            => DataAccessTrace.GetCallerMethod(0, DataAccessTracing.Tests.StackTraceExcludedNamespacePrefixesTest.DefaultPrefixesContext);
+            => CallerMethodResolver.GetCallerMethod(0, DataAccessTracing.Tests.StackTraceExcludedNamespacePrefixesTest.DefaultPrefixesContext);
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInSystem(TracingContext context)
-            => DataAccessTrace.GetCallerMethod(0, context);
+            => CallerMethodResolver.GetCallerMethod(0, context);
 
         public static MethodBase? GetCallerMethod()
             => GetCallerMethodInSystem();
@@ -223,11 +223,11 @@ namespace Microsoft.Tests
         // Release ビルドでインライン化や末尾呼び出しの最適化によりフレームが消えないようにする。
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInMicrosoft()
-            => DataAccessTrace.GetCallerMethod(0, DataAccessTracing.Tests.StackTraceExcludedNamespacePrefixesTest.DefaultPrefixesContext);
+            => CallerMethodResolver.GetCallerMethod(0, DataAccessTracing.Tests.StackTraceExcludedNamespacePrefixesTest.DefaultPrefixesContext);
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining | System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private static MethodBase? GetCallerMethodInMicrosoft(TracingContext context)
-            => DataAccessTrace.GetCallerMethod(0, context);
+            => CallerMethodResolver.GetCallerMethod(0, context);
 
         public static MethodBase? GetCallerMethod()
             => GetCallerMethodInMicrosoft();
