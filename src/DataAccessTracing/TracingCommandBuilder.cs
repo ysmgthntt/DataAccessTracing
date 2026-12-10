@@ -237,16 +237,9 @@ namespace DataAccessTracing
         ~TracingCommandBuilder() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
     }
 
-    internal sealed class TracingCommandBuilder<TDbProviderFactory> : TracingCommandBuilder
+    internal sealed class TracingCommandBuilder<TDbProviderFactory>(DbCommandBuilder innerBuilder, TracingContext context) : TracingCommandBuilder(innerBuilder, context)
         where TDbProviderFactory : DbProviderFactory
     {
-        // public for Activator
-#pragma warning disable IDE0290
-        public TracingCommandBuilder(DbCommandBuilder innerBuilder, TracingContext context) : base(innerBuilder, context)
-        {
-        }
-#pragma warning restore IDE0290
-
         // null は未初期化、Value が null はプロバイダーがパラメーター探索に対応していないことを表す。
         // volatile により初期化済みの StrongBox として公開されるため、複数スレッドから呼ばれても判定は一致する（生成が重複するだけ）。
         private static volatile StrongBox<Action<DbCommand>?>? s_deriveParametersMethod;
