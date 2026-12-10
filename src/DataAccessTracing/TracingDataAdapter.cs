@@ -84,51 +84,98 @@ namespace DataAccessTracing
             if (_innerAdapter.UpdateBatchSize != 1)
                 return _innerAdapter.Update(dataSet);
 
-            CommandExecutionInfo? pending = null;
-            DataRow? pendingRow = null;
-            var commandInfos = new Dictionary<IDbCommand, CommandInfo>();
-            var caller = CallerMethodResolver.GetCallerMethod(2, _context);
-            CommandExecutionInfo CreateExecutionInfo(RowUpdatingEventArgs e, DbCommand command)
-            {
-                var statementCommand = e.StatementType switch
-                {
-                    StatementType.Insert => InsertCommand,
-                    StatementType.Update => UpdateCommand,
-                    StatementType.Delete => DeleteCommand,
-                    _ => null,
-                };
-                if (statementCommand is TracingCommand tracingCommand && tracingCommand.Wraps(command))
-                    return tracingCommand.CreateExecutionInfo(nameof(Update), caller);
+            var updating = _updateRowUpdating ??= new RowUpdateEventProxy<RowUpdatingEventArgs>(_innerAdapter, nameof(RowUpdating));
+            var updated = _updateRowUpdated ??= new RowUpdateEventProxy<RowUpdatedEventArgs>(_innerAdapter, nameof(RowUpdated));
+            if (!updating.IsAvailable || !updated.IsAvailable)
+                return _innerAdapter.Update(dataSet);
 
-                // アダプターに設定されたコマンドは上で処理済みのため、ここに来るのはラッパーのないコマンド（内部の CommandBuilder が作ったものなど）だけである。
-                // それらのコマンドは SelectCommand の接続とトランザクションを引き継いでいるため、 SelectCommand から情報を取得する。
-                if (!commandInfos.TryGetValue(command, out var commandInfo))
-                {
-                    commandInfo = new CommandInfo(_context);
-                    commandInfos.Add(command, commandInfo);
-                }
-                var selectCommand = SelectCommand as TracingCommand;
-                var connectionInfo = selectCommand?.Connection is TracingConnection connection && connection.InnerConnection == command.Connection
-                    ? connection.Info : null;
-                var transactionInfo = selectCommand?.Transaction is TracingTransaction transaction && transaction.InnerTransaction == command.Transaction
-                    ? transaction.Info : null;
-                return new CommandExecutionInfo(commandInfo, connectionInfo, transactionInfo, command.CommandText, command.CommandType,
-                    command.Parameters, nameof(Update), caller, _context, _context.StopwatchFactory());
-            }
-            void TraceRowUpdating(RowUpdatingEventArgs e)
+            // The tracer holds per-Update state, including caller and the pending execution.
+            // Reusing an earlier tracer would reference the previous Update's state.
+            using var tracer = new RowUpdateTracer(this, CallerMethodResolver.GetCallerMethod(2, _context), updating, updated);
+            return _innerAdapter.Update(dataSet);
+        }
+
+        // 1 回の Update で、行ごとの RowUpdating から RowUpdated までを 1 回のコマンドの実行として通知する。
+        // 作成時に内部のアダプターのイベントを購読し、 Dispose で購読を解除する。
+        private sealed class RowUpdateTracer : IDisposable
+        {
+            private readonly TracingDataAdapter _adapter;
+            private readonly MethodBase? _caller;
+            private readonly RowUpdateEventProxy<RowUpdatingEventArgs> _updating;
+            private readonly RowUpdateEventProxy<RowUpdatedEventArgs> _updated;
+            private readonly Dictionary<IDbCommand, CommandInfo> _commandInfos = new();
+            private CommandExecutionInfo? _pending;
+            private DataRow? _pendingRow;
+
+            public RowUpdateTracer(TracingDataAdapter adapter, MethodBase? caller,
+                RowUpdateEventProxy<RowUpdatingEventArgs> updating, RowUpdateEventProxy<RowUpdatedEventArgs> updated)
             {
-                pending?.Dispose();
-                pending = null;
-                pendingRow = null;
+                _adapter = adapter;
+                _caller = caller;
+                _updating = updating;
+                _updated = updated;
+
+                updating.AddEventHandler(OnRowUpdating);
+                try
+                {
+                    updated.AddEventHandler(OnRowUpdated);
+                }
+                catch
+                {
+                    // コンストラクターで例外が発生すると Dispose が呼ばれないため、先に購読した RowUpdating をここで解除する。
+                    updating.RemoveEventHandler();
+                    throw;
+                }
+            }
+
+            public void Dispose()
+            {
+                DisposePending();
+                _updated.RemoveEventHandler();
+                _updating.RemoveEventHandler();
+            }
+
+            private void OnRowUpdating(RowUpdatingEventArgs e)
+            {
+                CommandExecutionInfo CreateExecutionInfo(DbCommand command)
+                {
+                    var statementCommand = e.StatementType switch
+                    {
+                        StatementType.Insert => _adapter.InsertCommand,
+                        StatementType.Update => _adapter.UpdateCommand,
+                        StatementType.Delete => _adapter.DeleteCommand,
+                        _ => null,
+                    };
+                    if (statementCommand is TracingCommand tracingCommand && tracingCommand.Wraps(command))
+                        return tracingCommand.CreateExecutionInfo(nameof(Update), _caller);
+
+                    // アダプターに設定されたコマンドは上で処理済みのため、ここに来るのはラッパーのないコマンド（内部の CommandBuilder が作ったものなど）だけである。
+                    // それらのコマンドは SelectCommand の接続とトランザクションを引き継いでいるため、 SelectCommand から情報を取得する。
+                    var context = _adapter._context;
+                    if (!_commandInfos.TryGetValue(command, out var commandInfo))
+                    {
+                        commandInfo = new CommandInfo(context);
+                        _commandInfos.Add(command, commandInfo);
+                    }
+                    var selectCommand = _adapter.SelectCommand as TracingCommand;
+                    var connectionInfo = selectCommand?.Connection is TracingConnection connection && connection.InnerConnection == command.Connection
+                        ? connection.Info : null;
+                    var transactionInfo = selectCommand?.Transaction is TracingTransaction transaction && transaction.InnerTransaction == command.Transaction
+                        ? transaction.Info : null;
+                    return new CommandExecutionInfo(commandInfo, connectionInfo, transactionInfo, command.CommandText, command.CommandType,
+                        command.Parameters, nameof(Update), _caller, context, context.StopwatchFactory());
+                }
+
+                DisposePending();
                 if (e.Status != UpdateStatus.Continue || e.Command is not DbCommand command)
                     return;
 
-                var info = CreateExecutionInfo(e, command);
+                var info = CreateExecutionInfo(command);
                 try
                 {
-                    _traceHandler.NotifyCommandExecuting(info);
-                    pending = info;
-                    pendingRow = e.Row;
+                    _adapter._traceHandler.NotifyCommandExecuting(info);
+                    _pending = info;
+                    _pendingRow = e.Row;
                 }
                 catch
                 {
@@ -136,23 +183,24 @@ namespace DataAccessTracing
                     throw;
                 }
             }
-            void TraceRowUpdated(RowUpdatedEventArgs e)
+
+            private void OnRowUpdated(RowUpdatedEventArgs e)
             {
-                if (pending is null || !ReferenceEquals(pendingRow, e.Row))
+                if (_pending is null || !ReferenceEquals(_pendingRow, e.Row))
                     return;
-                var info = pending;
-                pending = null;
-                pendingRow = null;
+                var info = _pending;
+                _pending = null;
+                _pendingRow = null;
                 try
                 {
                     if (e.Errors is not null)
                     {
-                        _traceHandler.NotifyCommandException(info, e.Errors);
+                        _adapter._traceHandler.NotifyCommandException(info, e.Errors);
                     }
                     else
                     {
                         info.RecordsAffected = e.RecordsAffected;
-                        _traceHandler.NotifyCommandExecuted(info);
+                        _adapter._traceHandler.NotifyCommandExecuted(info);
                     }
                 }
                 finally
@@ -161,24 +209,12 @@ namespace DataAccessTracing
                 }
             }
 
-            var updating = _updateRowUpdating ??= new RowUpdateEventProxy<RowUpdatingEventArgs>(_innerAdapter, nameof(RowUpdating));
-            var updated = _updateRowUpdated ??= new RowUpdateEventProxy<RowUpdatedEventArgs>(_innerAdapter, nameof(RowUpdated));
-            if (!updating.IsAvailable || !updated.IsAvailable)
-                return _innerAdapter.Update(dataSet);
-
-            // The callbacks capture per-Update state, including caller and pending.
-            // Reusing an earlier callback would reference the previous Update's state.
-            updating.AddEventHandler(TraceRowUpdating);
-            updated.AddEventHandler(TraceRowUpdated);
-            try
+            // RowUpdated が対応して発生しなかった実行を破棄する。
+            private void DisposePending()
             {
-                return _innerAdapter.Update(dataSet);
-            }
-            finally
-            {
-                pending?.Dispose();
-                updated.RemoveEventHandler();
-                updating.RemoveEventHandler();
+                _pending?.Dispose();
+                _pending = null;
+                _pendingRow = null;
             }
         }
 
