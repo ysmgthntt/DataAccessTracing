@@ -9,5 +9,13 @@
         [Fact]
         // No test
         public void DapperBindsByPositionWithoutBindByNameConfiguration() { }
+
+        [Fact]
+        // No test
+        public void DapperBindsRepeatedPlaceholdersByName() { }
+
+        [Fact]
+        // No test
+        public void DapperBindsRepeatedPlaceholdersByPosition() { }
     }
 }

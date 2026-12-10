@@ -23,3 +23,23 @@ namespace DataAccessTracing
     }
 }
 #endif
+#if NET35 || NET45
+namespace DataAccessTracing
+{
+    internal static class DictionaryExtensions
+    {
+        extension<TKey, TValue>(System.Collections.Generic.Dictionary<TKey, TValue> dictionary)
+            where TKey : notnull
+        {
+            public bool TryAdd(TKey key, TValue value)
+            {
+                if (dictionary.ContainsKey(key))
+                    return false;
+
+                dictionary.Add(key, value);
+                return true;
+            }
+        }
+    }
+}
+#endif
