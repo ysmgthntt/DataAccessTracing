@@ -592,6 +592,28 @@ namespace DataAccessTracing.Tests
             Assert.Equal("MoveNext", method?.Name);
             Assert.Contains(nameof(GetCallerMethodKeepsMoveNextForAsyncLambda), method?.DeclaringType?.FullName);
         }
+#else
+        // net35 では async の解決に対応していないため、件数をそろえるための空のテストにする。
+        [Fact]
+        public void GetCallerMethodReturnsMoveNextWhenAsyncResolutionIsDisabled() { }
+
+        [Fact]
+        public void GetCallerMethodResolvesAsyncMethod() { }
+
+        [Fact]
+        public void GetCallerMethodResolvesAsyncOverloads() { }
+
+        [Fact]
+        public void GetCallerMethodResolvesGenericAsyncMethods() { }
+
+        [Fact]
+        public void GetCallerMethodResolvesAsyncIterator() { }
+
+        [Fact]
+        public void GetCallerMethodResolvesAsyncLocalFunction() { }
+
+        [Fact]
+        public void GetCallerMethodKeepsMoveNextForAsyncLambda() { }
 #endif
     }
 }

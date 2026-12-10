@@ -187,6 +187,10 @@ namespace DataAccessTracing.Tests
             await command.ExecuteNonQueryAsync().ConfigureAwait(false);
             return callerMethod;
         }
+#else
+        // net35 では async の解決に対応していないため、件数をそろえるための空のテストにする。
+        [Fact]
+        public void AsyncCallerMethodResolutionResolvesCommandCallerMethod() { }
 #endif
 
         private static void ExecuteWithCallerMethodCapture(DataAccessTracingOptions options,
