@@ -776,6 +776,38 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void BatchUpdateRunsOnInnerAdapterWithOtherOverloads()
+        {
+            // Update(DataSet) 以外のオーバーロードも、バッチ更新は内部のアダプターで実行し、トレースの対象外とする。
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = (_) => Assert.Fail(),
+                CommandExecuted = (_) => Assert.Fail(),
+            };
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, CommandText = "INSERT test" };
+            using var tracingCommand = new TracingCommand(command, handler);
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(handler)) { InsertCommand = tracingCommand, UpdateBatchSize = 2 };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+
+            void AddRows()
+            {
+                table.Rows.Add("first");
+                table.Rows.Add("second");
+            }
+
+            AddRows();
+            Assert.Equal(2, adapter.Update(table));
+            AddRows();
+            Assert.Equal(2, adapter.Update(dataSet, "Table"));
+            AddRows();
+            Assert.Equal(2, adapter.Update(table.Select("", "", DataViewRowState.Added)));
+        }
+
+        [Fact]
         public void PropertiesAndOperationsAreForwarded()
         {
             using var inner = new TestDataAdapter();
