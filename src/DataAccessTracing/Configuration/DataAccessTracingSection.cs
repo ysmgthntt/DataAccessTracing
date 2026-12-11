@@ -6,6 +6,7 @@ namespace DataAccessTracing.Configuration
 {
     // 構成ファイルの dataAccessTracing セクション。
     // isDbProviderFactoriesReplacementEnabled 以外の属性は DataAccessTracingOptions のプロパティに対応し、DataAccessTrace.DefaultOptions の作成時に、指定された属性だけを反映する。
+    // additional で始まる属性は、一覧のプロパティに追加する値 (置き換え用の属性があれば、その値に追加する)。
     // 属性名と DataAccessTracingOptions のプロパティの対応を ApplyTo の 1 か所にまとめるため、属性はプログラムで定義する。
     // ハンドラーの設定は子要素の traceHandler (DefaultOptions のハンドラー) と defaultDataAccessTraceHandler (DefaultDataAccessTraceHandler の初期値) で行う。
     internal sealed class DataAccessTracingSection : ConfigurationSection
@@ -22,9 +23,11 @@ namespace DataAccessTracing.Configuration
         private static readonly ConfigurationProperty s_isParameterValidationEnabled = CreateProperty("isParameterValidationEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_parameterBindingMode = CreateProperty("parameterBindingMode", typeof(ParameterBindingMode));
         private static readonly ConfigurationProperty s_sensitiveParameterNameKeywords = CreateProperty("sensitiveParameterNameKeywords", typeof(string));
+        private static readonly ConfigurationProperty s_additionalSensitiveParameterNameKeywords = CreateProperty("additionalSensitiveParameterNameKeywords", typeof(string));
         private static readonly ConfigurationProperty s_isParameterInfoValueMaskingEnabled = CreateProperty("isParameterInfoValueMaskingEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_isCallerMethodCaptureEnabled = CreateProperty("isCallerMethodCaptureEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_stackTraceExcludedNamespacePrefixes = CreateProperty("stackTraceExcludedNamespacePrefixes", typeof(string));
+        private static readonly ConfigurationProperty s_additionalStackTraceExcludedNamespacePrefixes = CreateProperty("additionalStackTraceExcludedNamespacePrefixes", typeof(string));
         private static readonly ConfigurationProperty s_isAsyncCallerMethodResolutionEnabled = CreateProperty("isAsyncCallerMethodResolutionEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_longOpenConnectionThreshold = CreateProperty("longOpenConnectionThreshold", typeof(TimeSpan));
         private static readonly ConfigurationProperty s_longRunningTransactionThreshold = CreateProperty("longRunningTransactionThreshold", typeof(TimeSpan));
@@ -38,9 +41,11 @@ namespace DataAccessTracing.Configuration
             s_isParameterValidationEnabled,
             s_parameterBindingMode,
             s_sensitiveParameterNameKeywords,
+            s_additionalSensitiveParameterNameKeywords,
             s_isParameterInfoValueMaskingEnabled,
             s_isCallerMethodCaptureEnabled,
             s_stackTraceExcludedNamespacePrefixes,
+            s_additionalStackTraceExcludedNamespacePrefixes,
             s_isAsyncCallerMethodResolutionEnabled,
             s_longOpenConnectionThreshold,
             s_longRunningTransactionThreshold,
@@ -79,10 +84,15 @@ namespace DataAccessTracing.Configuration
 
             Apply<bool>(s_isParameterValidationEnabled, value => options.IsParameterValidationEnabled = value);
             Apply<ParameterBindingMode>(s_parameterBindingMode, value => options.ParameterBindingMode = value);
+            // 追加用の属性は、置き換え用の属性を反映した後の一覧 (指定がなければ初期値) に追加する。
             Apply<string>(s_sensitiveParameterNameKeywords, value => options.SensitiveParameterNameKeywords = SplitList(value));
+            Apply<string>(s_additionalSensitiveParameterNameKeywords,
+                value => options.SensitiveParameterNameKeywords = options.SensitiveParameterNameKeywords.Concat(SplitList(value)).ToArray());
             Apply<bool>(s_isParameterInfoValueMaskingEnabled, value => options.IsParameterInfoValueMaskingEnabled = value);
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);
             Apply<string>(s_stackTraceExcludedNamespacePrefixes, value => options.StackTraceExcludedNamespacePrefixes = SplitList(value));
+            Apply<string>(s_additionalStackTraceExcludedNamespacePrefixes,
+                value => options.StackTraceExcludedNamespacePrefixes = options.StackTraceExcludedNamespacePrefixes.Concat(SplitList(value)).ToArray());
             Apply<bool>(s_isAsyncCallerMethodResolutionEnabled, value => options.IsAsyncCallerMethodResolutionEnabled = value);
             Apply<TimeSpan>(s_longOpenConnectionThreshold, value => options.LongOpenConnectionThreshold = value);
             Apply<TimeSpan>(s_longRunningTransactionThreshold, value => options.LongRunningTransactionThreshold = value);
