@@ -66,10 +66,8 @@ namespace DataAccessTracing.Configuration
 
             void SetProperty(string name, string value)
             {
-                var setter = char.IsLower(name[0])
-                    ? type.GetProperty(char.ToUpperInvariant(name[0]) + name.Substring(1), BindingFlags.Public | BindingFlags.Instance)?.GetSetMethod()
-                    : null;
-                if (setter is null || setter.GetParameters().Length != 1)
+                var setter = char.IsLower(name[0]) ? FindSetter(type, char.ToUpperInvariant(name[0]) + name.Substring(1)) : null;
+                if (setter is null)
                 {
                     throw new ConfigurationErrorsException(
                         $"The attribute '{name}' of the 'traceHandler' element does not match any settable public property of '{type.FullName}'.",
@@ -85,6 +83,27 @@ namespace DataAccessTracing.Configuration
                 {
                     throw CreateError($"The value of the attribute '{name}' of the 'traceHandler' element is invalid.", ex);
                 }
+            }
+
+            // new で隠したプロパティがあっても AmbiguousMatchException にならないよう、C# と同じく最も派生したクラスのプロパティを使う。
+            // そのため、型の階層を派生クラスから 1 段ずつ探す。インデクサーは対象外。
+            static MethodInfo? FindSetter(Type type, string propertyName)
+            {
+                for (var current = type; current is not null; current = current.BaseType)
+                {
+                    var property = current.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                        .FirstOrDefault(property => property.Name == propertyName && property.GetIndexParameters().Length == 0);
+                    if (property is null)
+                        continue;
+                    if (property.GetSetMethod() is { } setter)
+                        return setter;
+
+                    // get だけを override したプロパティは set アクセサーを持たないため、基底クラスの set アクセサーを探す。
+                    // override でなければ (読み取り専用か、new で隠した読み取り専用のプロパティ)、設定できない。
+                    if (property.GetGetMethod() is not { } getter || getter.GetBaseDefinition() == getter)
+                        return null;
+                }
+                return null;
             }
 
             ConfigurationErrorsException CreateError(string message, Exception ex)

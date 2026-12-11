@@ -40,6 +40,19 @@ namespace DataAccessTracing.Tests
 
         private sealed class DerivedDefaultTraceHandler : DefaultDataAccessTraceHandler { }
 
+        private class BaseTraceHandlerWithProperties : DataAccessTraceHandler
+        {
+            public int Hidden { get; set; }
+            public virtual int Overridden { get; set; }
+        }
+
+        // 基底クラスのプロパティを new で隠したり、get だけを override したりしたハンドラー。
+        private sealed class DerivedTraceHandlerWithProperties : BaseTraceHandlerWithProperties
+        {
+            public new string? Hidden { get; set; }
+            public override int Overridden => base.Overridden;
+        }
+
         private static string CreateConfig(string sectionXml) => $"""
             <?xml version="1.0" encoding="utf-8" ?>
             <configuration>
@@ -244,6 +257,24 @@ namespace DataAccessTracing.Tests
             Assert.Equal(TimeSpan.FromSeconds(30), handler.Interval);
             Assert.Equal(ParameterBindingMode.OraclePositional, handler.Mode);
             Assert.Equal("abc", handler.Text);
+        }
+
+        [Fact]
+        public void ApplyTo_SetsMostDerivedTraceHandlerProperties()
+        {
+            // C# と同じく、new で隠したプロパティは派生クラスのものを使い、get だけを override したプロパティは基底クラスの set アクセサーを使う。
+            var options = ApplySection($"""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <traceHandler type="{typeof(DerivedTraceHandlerWithProperties).AssemblyQualifiedName}" hidden="abc" overridden="3" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """);
+
+            var handler = Assert.IsType<DerivedTraceHandlerWithProperties>(options.TraceHandler);
+            Assert.Equal("abc", handler.Hidden);
+            Assert.Equal(0, ((BaseTraceHandlerWithProperties)handler).Hidden);
+            Assert.Equal(3, handler.Overridden);
         }
 
         [Fact]
