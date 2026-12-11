@@ -17,5 +17,13 @@
         /// Such a condition is not always true because it is not true when the value is <c>NULL</c>.
         /// </remarks>
         SelfComparison,
+
+        /// <summary>
+        /// A condition in a WHERE, HAVING, ON or WHEN clause compares a value with <c>NULL</c> using a comparison operator, such as <c>A = NULL</c>.
+        /// </summary>
+        /// <remarks>
+        /// Such a comparison is never true. Use <c>IS NULL</c> or <c>IS NOT NULL</c> instead.
+        /// </remarks>
+        NullComparison,
     }
 }

@@ -20,6 +20,9 @@ namespace DataAccessTracing.Tests
         private static void AssertSelfComparison(params string[] commandTexts)
             => AssertReason(InvalidCommandTextReason.SelfComparison, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertNullComparison(params string[] commandTexts)
+            => AssertReason(InvalidCommandTextReason.NullComparison, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -168,6 +171,108 @@ namespace DataAccessTracing.Tests
         {
             // Oracle では '' は NULL になるが、そう書くこと自体を誤りとして検出する。
             AssertAlwaysTrue("SELECT A FROM T WHERE '' = ''");
+        }
+
+        [Fact]
+        public void DetectsNullComparisons()
+        {
+            AssertNullComparison(
+                "SELECT A FROM T WHERE A = NULL",
+                "SELECT A FROM T WHERE A=NULL",
+                "SELECT A FROM T WHERE A <> NULL",
+                "SELECT A FROM T WHERE A != NULL",
+                "SELECT A FROM T WHERE A > NULL",
+                "SELECT A FROM T WHERE A >= null",
+                "SELECT A FROM T WHERE NULL = A",
+                "SELECT A FROM T WHERE NULL = NULL");
+        }
+
+        [Fact]
+        public void DetectsParenthesizedNullComparisons()
+        {
+            AssertNullComparison(
+                "SELECT A FROM T WHERE A = (NULL)",
+                "SELECT A FROM T WHERE A <> ((NULL))",
+                "SELECT A FROM T WHERE (NULL) = A",
+                "SELECT A FROM T WHERE (( /* comment */ NULL )) >= A",
+                "SELECT A FROM T WHERE B = 1 AND (NULL) = A",
+                "SELECT A FROM T WHERE F((NULL) = A) = 1");
+        }
+
+        [Fact]
+        public void DoesNotDetectNullInFunctionOrArray()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE F(NULL) = A",
+                "SELECT A FROM T WHERE F((NULL)) = A",
+                "SELECT A FROM T WHERE \"F\" (NULL) = A",
+                "SELECT A FROM T WHERE A = F((NULL))",
+                "SELECT A FROM T WHERE ARRAY[NULL] = ARRAY[1]",
+                "SELECT A FROM T WHERE (NULL) <=> A",
+                "SELECT A FROM T WHERE A <=> ((NULL))",
+                "SELECT A FROM T WHERE (:null) = A");
+        }
+
+        [Fact]
+        public void DetectsNullComparisonsInAnyCondition()
+        {
+            AssertNullComparison(
+                "SELECT A FROM T WHERE B = @b AND A = NULL",
+                "SELECT A FROM T WHERE (B = @b OR A = NULL)",
+                "SELECT A FROM T WHERE B IN (SELECT B FROM U WHERE C = NULL)",
+                "SELECT A FROM T WHERE B = CASE WHEN C = 1 THEN 1 END AND A = NULL",
+                "SELECT A FROM T GROUP BY A HAVING MAX(B) = NULL",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND U.B = NULL",
+                "SELECT CASE WHEN A = NULL THEN 1 END FROM T",
+                "UPDATE T SET A = 1 WHERE B = NULL",
+                "DELETE FROM T WHERE A = NULL",
+                "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED AND T.B = NULL THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectNullAssignments()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = NULL",
+                "UPDATE T SET A = NULL WHERE B = @b",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1), B = NULL WHERE D = @d",
+                "INSERT INTO T (A) VALUES (NULL)",
+                "INSERT INTO T (A) VALUES (1) ON DUPLICATE KEY UPDATE A = NULL",
+                "INSERT INTO T (A) VALUES (1) ON CONFLICT (A) DO UPDATE SET B = NULL",
+                "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED THEN UPDATE SET B = NULL",
+                "SELECT CASE WHEN A = 1 THEN NULL ELSE NULL END FROM T WHERE B = @b",
+                "SELECT A FROM T WHERE B = CASE WHEN C = 1 THEN NULL END",
+                "EXEC P @a = NULL",
+                "DECLARE @a INT = NULL",
+                "SET @a = NULL",
+                "SELECT NULL");
+        }
+
+        [Fact]
+        public void DoesNotDetectCorrectNullChecks()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A IS NULL",
+                "SELECT A FROM T WHERE A IS NOT NULL",
+                "SELECT A FROM T WHERE A <=> NULL",
+                "SELECT A FROM T WHERE A IS NOT DISTINCT FROM NULL",
+                "SELECT A FROM T WHERE COALESCE(A, NULL) = 1",
+                "SELECT A FROM T WHERE NULLIF(A, 0) = 1",
+                "SELECT A FROM T WHERE A = 'NULL'",
+                "SELECT A FROM T WHERE A = \"NULL\"",
+                "SELECT A FROM T WHERE A = 1 -- = NULL",
+                "SELECT A FROM T WHERE :null = 1",
+                "SELECT A FROM T WHERE A = :null",
+                "SELECT A FROM T WHERE @null = 1");
+        }
+
+        [Fact]
+        public void DetectsNullComparisonsAfterIsDistinctFrom()
+        {
+            // IS [NOT] DISTINCT FROM の FROM で、条件の外とみなさない。
+            AssertNullComparison(
+                "SELECT A FROM T WHERE A IS DISTINCT FROM B AND C = NULL",
+                "SELECT A FROM T WHERE A IS NOT DISTINCT FROM NULL AND C = NULL");
         }
 
         [Fact]
