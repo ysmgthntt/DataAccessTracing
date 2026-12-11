@@ -14,6 +14,17 @@ namespace DataAccessTracing.Diagnostics
     /// </remarks>
     public class DefaultDataAccessTraceHandler : DataAccessTraceHandler
     {
+#if NETFRAMEWORK
+        /// <summary>
+        /// Initializes a new instance of the <see cref="DefaultDataAccessTraceHandler"/> class.
+        /// </summary>
+        /// <remarks>
+        /// The initial property values are read from the <c>defaultDataAccessTraceHandler</c> element
+        /// of the <c>dataAccessTracing</c> section in the configuration file, if present.
+        /// </remarks>
+        public DefaultDataAccessTraceHandler() => Configuration.DataAccessTracingSection.ApplyConfiguration(this);
+#endif
+
         /// <summary>
         /// Gets or sets a value indicating whether the exception and the command text are written when a command execution fails.
         /// </summary>
@@ -21,7 +32,7 @@ namespace DataAccessTracing.Diagnostics
         /// The command text is written by <see cref="CommandExecutionInfo.GetFormattedExpandedCommandText"/>,
         /// which is easier to read than the single-line text written by <see cref="OnCommandExecuting(CommandExecutionInfo)"/>.
         /// For a failed batch, the failing command cannot be identified, so all commands in the batch are written.
-        /// The default is <see langword="false"/>.
+        /// The default is <see langword="false"/>. On .NET Framework, the default can be changed in the configuration file.
         /// </remarks>
         public bool IsCommandExceptionTraceEnabled { get; set; }
 

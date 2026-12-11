@@ -15,6 +15,31 @@ namespace DataAccessTracing.Tests
             public int Value => value;
         }
 
+        // traceHandler 要素の属性で設定するプロパティを持つハンドラー。
+        private sealed class ConfigurableTraceHandler : DataAccessTraceHandler
+        {
+            private int _positive = 1;
+
+            public bool Flag { get; set; }
+            public int Count { get; set; }
+            public TimeSpan Interval { get; set; }
+            public ParameterBindingMode Mode { get; set; }
+            public string? Text { get; set; }
+            public int ReadOnlyValue => 0;
+            public int Positive
+            {
+                get => _positive;
+                set => _positive = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+            }
+            public string this[int index]
+            {
+                get => "";
+                set { }
+            }
+        }
+
+        private sealed class DerivedDefaultTraceHandler : DefaultDataAccessTraceHandler { }
+
         private static string CreateConfig(string sectionXml) => $"""
             <?xml version="1.0" encoding="utf-8" ?>
             <configuration>
@@ -44,6 +69,23 @@ namespace DataAccessTracing.Tests
                 return options;
             });
 
+        // 親の構成ファイル (machine.config の代わり) でセクションを登録して設定し、子の構成ファイルで一部を指定したセクションを、初期値のオプションに反映して返す。
+        private static DataAccessTracingOptions ApplyInheritedSection(string parentSectionXml, string childSectionXml)
+            => TestHelper.UseTemporaryConfigFile(CreateConfig(parentSectionXml), parentPath =>
+                TestHelper.UseTemporaryConfigFile($"""
+                    <?xml version="1.0" encoding="utf-8" ?>
+                    <configuration>
+                      {childSectionXml}
+                    </configuration>
+                    """, childPath =>
+                {
+                    var fileMap = new ExeConfigurationFileMap { MachineConfigFilename = parentPath, ExeConfigFilename = childPath };
+                    var config = ConfigurationManager.OpenMappedExeConfiguration(fileMap, ConfigurationUserLevel.None);
+                    var options = new DataAccessTracingOptions(DataAccessTracingOptions.CreateDefault());
+                    ((DataAccessTracingSection)config.GetSection("dataAccessTracing")).ApplyTo(options);
+                    return options;
+                }));
+
         [Fact]
         public void IsDbProviderFactoriesReplacementEnabled_IsTrueUnlessDisabled()
         {
@@ -57,7 +99,6 @@ namespace DataAccessTracing.Tests
         {
             var options = ApplySection($"""
                 <dataAccessTracing
-                    traceHandler="{typeof(ConfiguredTraceHandler).AssemblyQualifiedName}"
                     isParameterValidationEnabled="true"
                     parameterBindingMode="OraclePositional"
                     sensitiveParameterNameKeywords="secret,pin"
@@ -67,7 +108,9 @@ namespace DataAccessTracing.Tests
                     isAsyncCallerMethodResolutionEnabled="true"
                     longOpenConnectionThreshold="00:00:30"
                     longRunningTransactionThreshold="00:01:00"
-                    openConnectionCountThreshold="50" />
+                    openConnectionCountThreshold="50">
+                  <traceHandler type="{typeof(ConfiguredTraceHandler).AssemblyQualifiedName}" />
+                </dataAccessTracing>
                 """);
 
             Assert.IsType<ConfiguredTraceHandler>(options.TraceHandler);
@@ -131,11 +174,107 @@ namespace DataAccessTracing.Tests
         public void ApplyTo_Throws_WhenTraceHandlerCannotBeCreated()
         {
             var exception = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
-                <dataAccessTracing traceHandler="{typeof(TraceHandlerWithoutDefaultConstructor).AssemblyQualifiedName}" />
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(TraceHandlerWithoutDefaultConstructor).AssemblyQualifiedName}" />
+                </dataAccessTracing>
                 """));
 
-            Assert.Contains("'traceHandler'", exception.Message);
+            Assert.Contains("cannot be created", exception.Message);
             Assert.IsType<MissingMethodException>(exception.InnerException);
+            // CreateConfig の 6 行目にセクションがあり、次の行に traceHandler 要素がある。
+            Assert.Equal(7, exception.Line);
+        }
+
+        [Fact]
+        public void ApplyTo_SetsTraceHandlerProperties()
+        {
+            var options = ApplySection($"""
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}"
+                      flag="true" count="5" interval="00:00:30" mode="OraclePositional" text="abc" />
+                </dataAccessTracing>
+                """);
+
+            var handler = Assert.IsType<ConfigurableTraceHandler>(options.TraceHandler);
+            Assert.True(handler.Flag);
+            Assert.Equal(5, handler.Count);
+            Assert.Equal(TimeSpan.FromSeconds(30), handler.Interval);
+            Assert.Equal(ParameterBindingMode.OraclePositional, handler.Mode);
+            Assert.Equal("abc", handler.Text);
+        }
+
+        [Fact]
+        public void ApplyTo_UsesTraceHandlerOfParentConfiguration()
+        {
+            // 子の構成ファイルで traceHandler 要素を指定しなくても、親の構成ファイルのハンドラーを使う。
+            var options = ApplyInheritedSection($"""
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" />
+                </dataAccessTracing>
+                """, """
+                <dataAccessTracing openConnectionCountThreshold="10" />
+                """);
+
+            Assert.True(Assert.IsType<ConfigurableTraceHandler>(options.TraceHandler).Flag);
+            Assert.Equal(10, options.OpenConnectionCountThreshold);
+        }
+
+        [Fact]
+        public void ApplyTo_MergesTraceHandlerAttributesWithParentConfiguration()
+        {
+            // 子の構成ファイルで指定した属性だけを上書きし、指定していない属性は親の構成ファイルの値を使う。
+            var options = ApplyInheritedSection($"""
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" count="1" />
+                </dataAccessTracing>
+                """, """
+                <dataAccessTracing>
+                  <traceHandler count="2" text="child" />
+                </dataAccessTracing>
+                """);
+
+            var handler = Assert.IsType<ConfigurableTraceHandler>(options.TraceHandler);
+            Assert.True(handler.Flag);
+            Assert.Equal(2, handler.Count);
+            Assert.Equal("child", handler.Text);
+        }
+
+        [Fact]
+        public void ApplyTo_Throws_WhenTraceHandlerAttributeDoesNotMatchProperty()
+        {
+            // 存在しないプロパティ、先頭が大文字の属性名、set できないプロパティ、インデクサーは設定できない。
+            foreach (var attribute in new[] { "unknown", "Flag", "readOnlyValue", "item" })
+            {
+                var exception = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
+                    <dataAccessTracing>
+                      <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" {attribute}="1" />
+                    </dataAccessTracing>
+                    """));
+
+                Assert.Contains($"'{attribute}'", exception.Message);
+                Assert.Equal(7, exception.Line);
+            }
+        }
+
+        [Fact]
+        public void ApplyTo_Throws_WhenTraceHandlerPropertyValueIsInvalid()
+        {
+            var conversion = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" count="abc" />
+                </dataAccessTracing>
+                """));
+            Assert.Contains("'count'", conversion.Message);
+            Assert.Equal(7, conversion.Line);
+
+            // set アクセサーの例外は、TargetInvocationException を除いた原因の例外になる。
+            var setter = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" positive="0" />
+                </dataAccessTracing>
+                """));
+            Assert.Contains("'positive'", setter.Message);
+            Assert.IsType<ArgumentOutOfRangeException>(setter.InnerException);
         }
 
         [Fact]
@@ -144,8 +283,11 @@ namespace DataAccessTracing.Tests
             // 型や値の誤り、属性名の誤りは、構成の読み込みで例外になる。
             var sections = new[]
             {
-                $"""<dataAccessTracing traceHandler="{typeof(string).AssemblyQualifiedName}" />""",
-                """<dataAccessTracing traceHandler="No.Such.TraceHandler, No.Such.Assembly" />""",
+                $"""<dataAccessTracing><traceHandler type="{typeof(string).AssemblyQualifiedName}" /></dataAccessTracing>""",
+                """<dataAccessTracing><traceHandler type="No.Such.TraceHandler, No.Such.Assembly" /></dataAccessTracing>""",
+                """<dataAccessTracing><traceHandler /></dataAccessTracing>""",
+                """<dataAccessTracing><defaultDataAccessTraceHandler unknown="true" /></dataAccessTracing>""",
+                """<dataAccessTracing traceHandler="MyApp.MyTraceHandler, MyApp" />""",
                 """<dataAccessTracing parameterBindingMode="Unknown" />""",
                 """<dataAccessTracing isParameterValidationEnabled="yes" />""",
                 """<dataAccessTracing isParameterValidationEnable="true" />""",
@@ -216,7 +358,9 @@ namespace DataAccessTracing.Tests
         public void DefaultOptions_Throws_WhenTraceHandlerAccessesDefaultOptionsWhileCreating()
         {
             var result = TestHelper.RunInDomain(CreateConfig($"""
-                <dataAccessTracing traceHandler="{typeof(ReentrantTraceHandler).AssemblyQualifiedName}" />
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(ReentrantTraceHandler).AssemblyQualifiedName}" />
+                </dataAccessTracing>
                 """), static () =>
             {
                 // 作成が再帰してスタックオーバーフロー (プロセスの終了) にならず、原因の分かる例外になる。
@@ -258,7 +402,9 @@ namespace DataAccessTracing.Tests
         public void DefaultOptions_IsCreatedOnce_WhenAccessedConcurrently()
         {
             var result = TestHelper.RunInDomain(CreateConfig($"""
-                <dataAccessTracing traceHandler="{typeof(SlowTraceHandler).AssemblyQualifiedName}" />
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(SlowTraceHandler).AssemblyQualifiedName}" />
+                </dataAccessTracing>
                 """), static () =>
             {
                 DataAccessTracingOptions? first = null;
@@ -273,6 +419,76 @@ namespace DataAccessTracing.Tests
 
             // 作成は 1 回だけで、後からアクセスしたスレッドは作成の完了を待って同じインスタンスを使う。
             Assert.Equal("True,1", result);
+        }
+
+        // ---- DefaultDataAccessTraceHandler の初期値 ----
+
+        [Fact]
+        public void DefaultDataAccessTraceHandler_UsesConfigurationAsInitialValue()
+        {
+            var result = TestHelper.RunInDomain(CreateConfig("""
+                <dataAccessTracing>
+                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" />
+                </dataAccessTracing>
+                """), static () =>
+            {
+                // コードで作成したインスタンス、派生クラス、DefaultOptions のハンドラーのすべてに反映する。
+                AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
+                {
+                    new DefaultDataAccessTraceHandler().IsCommandExceptionTraceEnabled.ToString(),
+                    new DerivedDefaultTraceHandler().IsCommandExceptionTraceEnabled.ToString(),
+                    ((DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler).IsCommandExceptionTraceEnabled.ToString(),
+                }));
+            });
+
+            Assert.Equal("True,True,True", result);
+        }
+
+        [Fact]
+        public void DefaultDataAccessTraceHandler_IsOverriddenByTraceHandlerElement()
+        {
+            var result = TestHelper.RunInDomain(CreateConfig($"""
+                <dataAccessTracing>
+                  <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isCommandExceptionTraceEnabled="false" />
+                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" />
+                </dataAccessTracing>
+                """), static () =>
+            {
+                // traceHandler 要素の値は、DefaultOptions のハンドラーだけに反映する。
+                AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
+                {
+                    ((DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler).IsCommandExceptionTraceEnabled.ToString(),
+                    new DefaultDataAccessTraceHandler().IsCommandExceptionTraceEnabled.ToString(),
+                }));
+            });
+
+            Assert.Equal("False,True", result);
+        }
+
+        [Fact]
+        public void DefaultDataAccessTraceHandler_Throws_WhenConfigurationIsInvalid()
+        {
+            var result = TestHelper.RunInDomain(CreateConfig("""
+                <dataAccessTracing>
+                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="yes" />
+                </dataAccessTracing>
+                """), static () =>
+            {
+                // 値の誤りは値を参照する作成時に、構成ファイルの位置を含む例外になる。
+                string result;
+                try
+                {
+                    result = "No exception: " + new DefaultDataAccessTraceHandler();
+                }
+                catch (ConfigurationErrorsException ex)
+                {
+                    result = $"{ex.GetType().Name},{ex.Line}";
+                }
+                AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, result);
+            });
+
+            // CreateConfig の 6 行目にセクションがあり、次の行に defaultDataAccessTraceHandler 要素がある。
+            Assert.Equal("ConfigurationErrorsException,7", result);
         }
     }
 }
