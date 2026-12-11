@@ -1,0 +1,47 @@
+﻿namespace DataAccessTracing.Diagnostics
+{
+    /// <summary>
+    /// Represents an exception that occurs when an invalid command text is detected.
+    /// </summary>
+    public sealed class InvalidCommandTextException : DataAccessTracingException
+    {
+        private readonly InvalidCommandTextDetails _details;
+
+        /// <summary>
+        /// Gets information about the command execution associated with the invalid command text.
+        /// </summary>
+        public CommandExecutionInfo ExecutionInfo => _details.ExecutionInfo;
+
+        /// <summary>
+        /// Gets the reason why the command text was detected as invalid.
+        /// </summary>
+        public InvalidCommandTextReason Reason => _details.Reason;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="InvalidCommandTextException"/> class.
+        /// </summary>
+        /// <param name="details">Details about the invalid command text.</param>
+        /// <remarks>
+        /// The message contains the reason. It does not contain the command text, which may contain sensitive information.
+        /// </remarks>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0290")]
+        public InvalidCommandTextException(InvalidCommandTextDetails details)
+            : base(CreateMessage(details))
+        {
+            _details = details;
+        }
+
+        private static string CreateMessage(InvalidCommandTextDetails details)
+        {
+            // base のコンストラクターにメッセージを渡すため、null チェックもここで行う (InvalidParameterException と同じ)。
+            ArgumentNullException.ThrowIfNull(details);
+
+            return details.Reason switch
+            {
+                InvalidCommandTextReason.AlwaysTrueCondition => "The WHERE clause starts with a condition that is always true.",
+                InvalidCommandTextReason.SelfComparison => "The WHERE clause starts with a comparison of the same column or parameter.",
+                _ => $"An invalid command text was detected ({details.Reason}).",
+            };
+        }
+    }
+}

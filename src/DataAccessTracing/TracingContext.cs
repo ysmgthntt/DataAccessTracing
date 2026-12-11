@@ -13,6 +13,7 @@ namespace DataAccessTracing
         bool isParameterValidationEnabled = false,
         ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
         SensitiveParameterMasking? sensitiveParameterMasking = null,
+        bool isCommandTextValidationEnabled = false,
         bool isCallerMethodCaptureEnabled = true,
         string[]? stackTraceExcludedNamespacePrefixes = null,
         bool isAsyncCallerMethodResolutionEnabled = false,
@@ -35,6 +36,9 @@ namespace DataAccessTracing
         internal StringComparer ParameterNameComparer { get; } = parameterBindingMode == ParameterBindingMode.NamedCaseSensitive
             ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? new(SensitiveParameterMasking.DefaultKeywords, false);
+
+        // コマンドテキスト
+        internal bool IsCommandTextValidationEnabled { get; } = isCommandTextValidationEnabled;
 
         // 呼び出し元メソッドの取得
         internal bool IsCallerMethodCaptureEnabled { get; } = isCallerMethodCaptureEnabled;
@@ -86,6 +90,7 @@ namespace DataAccessTracing
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             var prefixes = options.GetNamespacePrefixes(nameof(options));
             _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, masking,
+                options.IsCommandTextValidationEnabled,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
                 options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold));
         }

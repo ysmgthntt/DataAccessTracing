@@ -117,6 +117,7 @@ namespace DataAccessTracing.Tests
                       parameterBindingMode="OraclePositional"
                       sensitiveParameterNameKeywords="secret,pin"
                       isParameterInfoValueMaskingEnabled="true"
+                      isCommandTextValidationEnabled="true"
                       isCallerMethodCaptureEnabled="false"
                       stackTraceExcludedNamespacePrefixes="System.,MyCompany.Data."
                       isAsyncCallerMethodResolutionEnabled="true"
@@ -133,6 +134,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(ParameterBindingMode.OraclePositional, options.ParameterBindingMode);
             Assert.Equal(new[] { "secret", "pin" }, options.SensitiveParameterNameKeywords);
             Assert.True(options.IsParameterInfoValueMaskingEnabled);
+            Assert.True(options.IsCommandTextValidationEnabled);
             Assert.False(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(new[] { "System.", "MyCompany.Data." }, options.StackTraceExcludedNamespacePrefixes);
             Assert.True(options.IsAsyncCallerMethodResolutionEnabled);
@@ -153,6 +155,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(ParameterBindingMode.Named, options.ParameterBindingMode);
             Assert.Equal(initial.SensitiveParameterNameKeywords, options.SensitiveParameterNameKeywords);
             Assert.False(options.IsParameterInfoValueMaskingEnabled);
+            Assert.False(options.IsCommandTextValidationEnabled);
             Assert.True(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(initial.StackTraceExcludedNamespacePrefixes, options.StackTraceExcludedNamespacePrefixes);
             Assert.False(options.IsAsyncCallerMethodResolutionEnabled);

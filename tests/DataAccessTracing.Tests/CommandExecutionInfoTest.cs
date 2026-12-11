@@ -12,9 +12,10 @@ namespace DataAccessTracing.Tests
         private sealed class EmptyTraceHandler : DataAccessTraceHandler { }
 
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
-            string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named)
+            string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
+            bool isCommandTextValidationEnabled = false)
         {
-            var context = new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode);
+            var context = new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode, isCommandTextValidationEnabled: isCommandTextValidationEnabled);
             return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, null, context, SystemStopwatch.Factory());
         }
 
@@ -440,6 +441,144 @@ namespace DataAccessTracing.Tests
         public void InvalidParameterExceptionThrowsWhenDetailsIsNull()
         {
             Assert.Throws<ArgumentNullException>("details", () => new InvalidParameterException(null!));
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesAlwaysTrueCondition()
+        {
+            var notifications = new List<InvalidCommandTextDetails>();
+            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1 AND B = 2", CommandType.Text, [],
+                nameof(CommandTextValidationNotifiesAlwaysTrueCondition), handler, false, isCommandTextValidationEnabled: true);
+
+            info.Begin();
+
+            var notification = Assert.Single(notifications);
+            Assert.Equal(InvalidCommandTextReason.AlwaysTrueCondition, notification.Reason);
+            Assert.Same(info, notification.ExecutionInfo);
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesSelfComparison()
+        {
+            var notifications = new List<InvalidCommandTextDetails>();
+            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE A = A", CommandType.Text, [],
+                nameof(CommandTextValidationNotifiesSelfComparison), handler, false, isCommandTextValidationEnabled: true);
+
+            info.Begin();
+
+            var notification = Assert.Single(notifications);
+            Assert.Equal(InvalidCommandTextReason.SelfComparison, notification.Reason);
+            Assert.Same(info, notification.ExecutionInfo);
+        }
+
+        [Fact]
+        public void CommandTextValidationUsesParameterBindingMode()
+        {
+            // OraclePositional では、同じ名前のプレースホルダーにも別々の値が割り当てられる。
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "p", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "p", Value = 2, DbType = DbType.Int32 },
+            ];
+            var notifications = new List<InvalidCommandTextDetails>();
+            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE :p = :p", CommandType.Text, parameters,
+                nameof(CommandTextValidationUsesParameterBindingMode), handler, false, ParameterBindingMode.OraclePositional, isCommandTextValidationEnabled: true);
+
+            info.Begin();
+
+            Assert.Empty(notifications);
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyWhenDisabled()
+        {
+            var notifications = new List<InvalidCommandTextDetails>();
+            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1", CommandType.Text, [],
+                nameof(CommandTextValidationDoesNotNotifyWhenDisabled), handler, true);
+
+            info.Begin();
+
+            Assert.Empty(notifications);
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotCheckStoredProcedure()
+        {
+            var notifications = new List<InvalidCommandTextDetails>();
+            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var info = CreateCommandExecutionInfo("WHERE 1 = 1", CommandType.StoredProcedure, [],
+                nameof(CommandTextValidationDoesNotCheckStoredProcedure), handler, false, isCommandTextValidationEnabled: true);
+
+            info.Begin();
+
+            Assert.Empty(notifications);
+        }
+
+        [Fact]
+        public void CommandTextValidationUsesCommandTextBeforeParameterExpansion()
+        {
+            // 展開後は WHERE 1 = 1 になるが、パラメーターの値によって結果が変わる条件のため検出しない。
+            TestParameterCollection parameters = [new TestParameter { ParameterName = "@flag", Value = 1, DbType = DbType.Int32 }];
+            var notifications = new List<InvalidCommandTextDetails>();
+            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE @flag = 1", CommandType.Text, parameters,
+                nameof(CommandTextValidationUsesCommandTextBeforeParameterExpansion), handler, false, isCommandTextValidationEnabled: true);
+
+            info.Begin();
+
+            Assert.Equal("SELECT A FROM T WHERE 1 = 1", info.GetParameterExpandedCommandText());
+            Assert.Empty(notifications);
+        }
+
+        [Fact]
+        public void CommandTextValidationRunsAfterParameterValidation()
+        {
+            var notifications = new List<string>();
+            var handler = new TestTraceHandler
+            {
+                InvalidParameterDetected = details => notifications.Add(details.Reason.ToString()),
+                InvalidCommandTextDetected = details => notifications.Add(details.Reason.ToString()),
+            };
+            TestParameterCollection parameters = [new TestParameter { ParameterName = "@missing", Value = 1, DbType = DbType.Int32 }];
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1", CommandType.Text, parameters,
+                nameof(CommandTextValidationRunsAfterParameterValidation), handler, true, isCommandTextValidationEnabled: true);
+
+            info.Begin();
+
+            Assert.Equal(new[] { nameof(InvalidParameterReason.MissingInCommandText), nameof(InvalidCommandTextReason.AlwaysTrueCondition) }, notifications);
+        }
+
+        [Fact]
+        public void DefaultHandlerThrowsInvalidCommandTextException()
+        {
+            var info = CreateCommandExecutionInfo("SELECT 'command-text' FROM T WHERE 1 = 1", CommandType.Text, [],
+                nameof(DefaultHandlerThrowsInvalidCommandTextException), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
+            Assert.Equal(InvalidCommandTextReason.AlwaysTrueCondition, ex.Reason);
+            Assert.Same(info, ex.ExecutionInfo);
+            Assert.Equal("The WHERE clause starts with a condition that is always true.", ex.Message);
+        }
+
+        [Fact]
+        public void InvalidCommandTextExceptionMessageForSelfComparison()
+        {
+            var info = CreateCommandExecutionInfo("SELECT 'command-text' FROM T WHERE A = A", CommandType.Text, [],
+                nameof(InvalidCommandTextExceptionMessageForSelfComparison), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
+            Assert.Equal(InvalidCommandTextReason.SelfComparison, ex.Reason);
+            Assert.Equal("The WHERE clause starts with a comparison of the same column or parameter.", ex.Message);
+        }
+
+        [Fact]
+        public void InvalidCommandTextExceptionThrowsWhenDetailsIsNull()
+        {
+            Assert.Throws<ArgumentNullException>("details", () => new InvalidCommandTextException(null!));
         }
 
         [Fact]

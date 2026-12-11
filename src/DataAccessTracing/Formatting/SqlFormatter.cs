@@ -16,16 +16,6 @@ namespace DataAccessTracing.Formatting
         // LEFT OUTER JOIN などで JOIN の前に置かれる語。最初の語の前で改行する。
         private static readonly string[] s_joinModifiers = ["INNER", "LEFT", "RIGHT", "FULL", "CROSS", "NATURAL", "OUTER"];
 
-        // OpenParenthesis / CloseParenthesis には、 ( ) のほかに ARRAY[...] の角かっこも含む。
-        private enum TokenKind { Whitespace, Word, Quoted, Comment, OpenParenthesis, CloseParenthesis, Comma, Semicolon, Other }
-
-        private readonly struct Token(TokenKind kind, int start, int length)
-        {
-            public TokenKind Kind { get; } = kind;
-            public int Start { get; } = start;
-            public int Length { get; } = length;
-        }
-
         private enum Clause { None, Select, From, Join, Where, GroupBy, Having, OrderBy, Set, Values }
 
         // 括弧の中ごとの状態。副問い合わせの括弧の中 (と全体) だけを改行の対象にする。
@@ -42,31 +32,14 @@ namespace DataAccessTracing.Formatting
 
         internal static string Format(string sql)
         {
-            var tokens = Tokenize(sql);
-
-            // 方言によって終わりが変わり、正しく区切れているか判断できないリテラルか。
-            // バックスラッシュで引用符をエスケープする方言 (MySQL、 PostgreSQL の E'...') と、 Oracle の q'[...]' が該当する。
-            bool IsAmbiguousLiteral(int index)
-            {
-                var token = tokens[index];
-                char quote = sql[token.Start];
-                if (token.Kind != TokenKind.Quoted || quote is not ('\'' or '"' or '`'))
-                    return false;
-                for (int position = token.Start + 1; position < token.Start + token.Length - 1; position++)
-                {
-                    if (sql[position] == '\\' && sql[position + 1] == quote)
-                        return true;
-                }
-                return quote == '\'' && index > 0 && (IsWord(index - 1, "q") || IsWord(index - 1, "nq"))
-                    && tokens[index - 1].Start + tokens[index - 1].Length == token.Start;
-            }
+            var tokens = SqlTokenizer.Tokenize(sql);
 
             for (int i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
-                if (token.Kind == TokenKind.Whitespace && sql.IndexOfAny(s_lineBreakCharacters, token.Start, token.Length) >= 0)
+                if (token.Kind == SqlTokenKind.Whitespace && sql.IndexOfAny(s_lineBreakCharacters, token.Start, token.Length) >= 0)
                     return sql;
-                if (IsAmbiguousLiteral(i))
+                if (SqlTokenizer.IsAmbiguousLiteral(sql, tokens, i))
                     return sql;
             }
 
@@ -75,7 +48,7 @@ namespace DataAccessTracing.Formatting
                 if (index < 0 || index >= tokens.Count)
                     return false;
                 var token = tokens[index];
-                return token.Kind == TokenKind.Word && token.Length == word.Length
+                return token.Kind == SqlTokenKind.Word && token.Length == word.Length
                     && string.Compare(sql, token.Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
             }
 
@@ -93,7 +66,7 @@ namespace DataAccessTracing.Formatting
             {
                 for (index++; index < tokens.Count; index++)
                 {
-                    if (tokens[index].Kind is not (TokenKind.Whitespace or TokenKind.Comment))
+                    if (tokens[index].Kind is not (SqlTokenKind.Whitespace or SqlTokenKind.Comment))
                         return index;
                 }
                 return -1;
@@ -156,7 +129,7 @@ namespace DataAccessTracing.Formatting
                 if (IsWord(index, "INSERT") || IsWord(index, "UPDATE") || IsWord(index, "DELETE"))
                 {
                     // FOR UPDATE や MERGE の THEN UPDATE などと区別するため、文の先頭の場合だけ句として扱う。
-                    return previous < 0 || tokens[previous].Kind == TokenKind.Semicolon
+                    return previous < 0 || tokens[previous].Kind == SqlTokenKind.Semicolon
                         ? StartClause(Clause.None, length)
                         : -1;
                 }
@@ -191,7 +164,7 @@ namespace DataAccessTracing.Formatting
             for (int i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
-                if (token.Kind == TokenKind.Whitespace)
+                if (token.Kind == SqlTokenKind.Whitespace)
                     continue;
 
                 int breakColumn = -1;
@@ -199,23 +172,23 @@ namespace DataAccessTracing.Formatting
                 {
                     switch (token.Kind)
                     {
-                        case TokenKind.Word:
+                        case SqlTokenKind.Word:
                             int width = GetWordBreakWidth(i);
                             if (width >= 0)
                                 breakColumn = frame.Base + Math.Max(0, KeywordWidth - width);
                             break;
                         // カンマは右揃えしたキーワードの直前の列に置き、後ろを空白 1 つにして項目の先頭をそろえる。
-                        case TokenKind.Comma when frame.CaseDepth == 0
+                        case SqlTokenKind.Comma when frame.CaseDepth == 0
                             && frame.Clause is Clause.Select or Clause.From or Clause.GroupBy or Clause.OrderBy or Clause.Set or Clause.Values:
                             breakColumn = frame.Base + KeywordWidth - 1;
                             break;
-                        case TokenKind.Semicolon:
+                        case SqlTokenKind.Semicolon:
                             frame.Clause = Clause.None;
                             frame.IsInBetween = false;
                             break;
                     }
                 }
-                if (token.Kind == TokenKind.CloseParenthesis && frames.Count > 0)
+                if (token.Kind == SqlTokenKind.CloseParenthesis && frames.Count > 0)
                     frame = frames.Pop();
 
                 // 改行する場合は、直前の空白を改行とインデントに置き換える。
@@ -229,13 +202,13 @@ namespace DataAccessTracing.Formatting
                 {
                     sb.Append(' ');
                 }
-                else if (i > 0 && tokens[i - 1].Kind == TokenKind.Whitespace)
+                else if (i > 0 && tokens[i - 1].Kind == SqlTokenKind.Whitespace)
                 {
                     sb.Append(sql, tokens[i - 1].Start, tokens[i - 1].Length);
                 }
-                forceSingleSpace = breakColumn >= 0 && token.Kind == TokenKind.Comma;
+                forceSingleSpace = breakColumn >= 0 && token.Kind == SqlTokenKind.Comma;
 
-                if (token.Kind != TokenKind.Comment)
+                if (token.Kind != SqlTokenKind.Comment)
                 {
                     if (!frame.IsStarted)
                     {
@@ -246,144 +219,17 @@ namespace DataAccessTracing.Formatting
                 }
                 sb.Append(sql, token.Start, token.Length);
 
-                if (token.Kind == TokenKind.OpenParenthesis)
+                if (token.Kind == SqlTokenKind.OpenParenthesis)
                 {
                     frames.Push(frame);
                     int next = NextSignificant(i);
                     frame = new Frame(isQuery: IsWord(next, "SELECT") || IsWord(next, "WITH"));
                 }
             }
-            if (tokens.Count > 0 && tokens[tokens.Count - 1] is { Kind: TokenKind.Whitespace } trailing)
+            if (tokens.Count > 0 && tokens[tokens.Count - 1] is { Kind: SqlTokenKind.Whitespace } trailing)
                 sb.Append(sql, trailing.Start, trailing.Length);
 
             return sb.ToString();
-        }
-
-        private static List<Token> Tokenize(string sql)
-        {
-            static bool IsWordCharacter(char character)
-                => character == '@' || CommandTextExpansion.IsIdentifierCharacter(character);
-
-            // 閉じる文字を 2 つ重ねたものはエスケープとして読み飛ばす。閉じていない場合は末尾までとする。
-            static int SkipQuoted(string sql, int start, char close)
-            {
-                for (int position = start + 1; ; position += 2)
-                {
-                    position = sql.IndexOf(close, position);
-                    if (position < 0)
-                        return sql.Length;
-                    if (position + 1 >= sql.Length || sql[position + 1] != close)
-                        return position + 1;
-                }
-            }
-
-            // PostgreSQL のドル引用 ($$...$$ や $tag$...$tag$) の終わりの位置を返す。ドル引用でない場合は -1 を返す。
-            // タグは PostgreSQL の引用符なしの識別子と同じ規則 (ASCII の英字・数字・ _ と U+0080 以降の任意の文字。 $ は含まない) とする。
-            // 結合文字などの ASCII 以外の文字も識別子の文字として扱われる。 $1 などの位置指定パラメーターと区別するため、数字で始まらない。
-            static int SkipDollarQuoted(string sql, int start)
-            {
-                static bool IsTagCharacter(char character, bool isFirst)
-                    => character is '_' or (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or >= '\u0080'
-                        || (!isFirst && character is >= '0' and <= '9');
-
-                int tagEnd = start + 1;
-                while (tagEnd < sql.Length && IsTagCharacter(sql[tagEnd], tagEnd == start + 1))
-                    tagEnd++;
-                if (tagEnd >= sql.Length || sql[tagEnd] != '$')
-                    return -1;
-                var delimiter = sql.Substring(start, tagEnd + 1 - start);
-                int close = sql.IndexOf(delimiter, tagEnd + 1, StringComparison.Ordinal);
-                return close < 0 ? sql.Length : close + delimiter.Length;
-            }
-
-            var tokens = new List<Token>();
-
-            // 直前の (空白とコメントを除く) トークンが ARRAY か。
-            bool FollowsArrayKeyword()
-            {
-                for (int index = tokens.Count - 1; index >= 0; index--)
-                {
-                    var token = tokens[index];
-                    if (token.Kind is TokenKind.Whitespace or TokenKind.Comment)
-                        continue;
-                    return token.Kind == TokenKind.Word && token.Length == 5
-                        && string.Compare(sql, token.Start, "ARRAY", 0, 5, StringComparison.OrdinalIgnoreCase) == 0;
-                }
-                return false;
-            }
-
-            // PostgreSQL の ARRAY[...] の角かっこは、引用符付き識別子ではなく括弧として扱う。
-            // 中の文字列リテラルを正しく区切るためと、括弧の中と同じく要素の区切りのカンマで改行しないため。
-            int arrayBracketDepth = 0;
-            for (int position = 0; position < sql.Length;)
-            {
-                int start = position;
-                char character = sql[position];
-                char next = position + 1 < sql.Length ? sql[position + 1] : '\0';
-                TokenKind kind;
-                if (char.IsWhiteSpace(character))
-                {
-                    kind = TokenKind.Whitespace;
-                    do
-                        position++;
-                    while (position < sql.Length && char.IsWhiteSpace(sql[position]));
-                }
-                else if (character == '[' && FollowsArrayKeyword())
-                {
-                    kind = TokenKind.OpenParenthesis;
-                    arrayBracketDepth++;
-                    position++;
-                }
-                else if (character == ']' && arrayBracketDepth > 0)
-                {
-                    kind = TokenKind.CloseParenthesis;
-                    arrayBracketDepth--;
-                    position++;
-                }
-                else if (character is '\'' or '"' or '`' or '[')
-                {
-                    kind = TokenKind.Quoted;
-                    position = SkipQuoted(sql, position, character == '[' ? ']' : character);
-                }
-                else if (character == '$' && SkipDollarQuoted(sql, position) is int dollarQuotedEnd and >= 0)
-                {
-                    kind = TokenKind.Quoted;
-                    position = dollarQuotedEnd;
-                }
-                else if (character == '-' && next == '-')
-                {
-                    kind = TokenKind.Comment;
-                    int end = sql.IndexOfAny(s_lineBreakCharacters, position);
-                    position = end < 0 ? sql.Length : end;
-                }
-                else if (character == '/' && next == '*')
-                {
-                    kind = TokenKind.Comment;
-                    int end = sql.IndexOf("*/", position + 2, StringComparison.Ordinal);
-                    position = end < 0 ? sql.Length : end + 2;
-                }
-                else if (IsWordCharacter(character))
-                {
-                    kind = TokenKind.Word;
-                    do
-                        position++;
-                    while (position < sql.Length && IsWordCharacter(sql[position]));
-                }
-                else
-                {
-                    kind = character switch
-                    {
-                        '(' => TokenKind.OpenParenthesis,
-                        ')' => TokenKind.CloseParenthesis,
-                        ',' => TokenKind.Comma,
-                        ';' => TokenKind.Semicolon,
-                        _ => TokenKind.Other,
-                    };
-                    position++;
-                }
-                tokens.Add(new Token(kind, start, position - start));
-            }
-            return tokens;
         }
     }
 }
