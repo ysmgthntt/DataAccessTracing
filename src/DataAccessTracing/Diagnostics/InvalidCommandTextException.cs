@@ -42,6 +42,7 @@
                 InvalidCommandTextReason.SelfComparison => "The WHERE clause starts with a comparison of the same column or parameter.",
                 InvalidCommandTextReason.NullComparison => "A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead.",
                 InvalidCommandTextReason.MissingWhereClause => "An UPDATE or DELETE statement has no WHERE clause.",
+                InvalidCommandTextReason.MixedAndOr => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
                 _ => $"An invalid command text was detected ({details.Reason}).",
             };
         }

@@ -26,6 +26,9 @@ namespace DataAccessTracing.Tests
         private static void AssertMissingWhereClause(params string[] commandTexts)
             => AssertReason(InvalidCommandTextReason.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertMixedAndOr(params string[] commandTexts)
+            => AssertReason(InvalidCommandTextReason.MixedAndOr, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -167,6 +170,38 @@ namespace DataAccessTracing.Tests
             AssertNotDetected(
                 "SELECT A FROM T /* outer /* inner */ WHERE 1 = 1 AND x */",
                 "SELECT A FROM T /* /* */ */ WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void DoesNotValidateCommandTextWithHashComments()
+        {
+            // 単独の # は、 MySQL では行末までのコメントになる。
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = 1 OR B = 2 # AND C = 3",
+                "SELECT A FROM T WHERE B = 1 # AND C = NULL",
+                "SELECT A FROM T # WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void ValidatesCommandTextWithTemporaryTables()
+        {
+            // SQL Server の一時テーブル (#T、 ##T) は、 # のコメントとみなさない。
+            AssertAlwaysTrue("SELECT A FROM ##T WHERE 1 = 1");
+            AssertMissingWhereClause("DELETE FROM #T");
+            AssertMixedAndOr("SELECT A FROM #T WHERE A = 1 AND B = 2 OR C = 3");
+        }
+
+        [Fact]
+        public void DoesNotTreatNamedParametersAsKeywords()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = :and OR B = 2",
+                "SELECT A FROM T WHERE A = :or AND B = 2");
+            AssertMixedAndOr(
+                "SELECT A FROM T WHERE A = :between AND B = 2 OR C = 3",
+                "SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = 2 OR C = 3");
+            AssertNullComparison("SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = NULL");
+            AssertMissingWhereClause("UPDATE T SET A = :where");
         }
 
         [Fact]
@@ -373,6 +408,62 @@ namespace DataAccessTracing.Tests
                 "UPDATE T SET A = 1 FROM T LEFT JOIN U ON T.B = U.B WHERE U.B IS NULL",
                 "DELETE T FROM T LEFT MERGE JOIN U ON T.B = U.B WHERE U.C = 1",
                 "UPDATE T SET A = 1 FROM T INNER HASH JOIN U ON T.B = U.B");
+        }
+
+        [Fact]
+        public void DetectsMixedAndOr()
+        {
+            AssertMixedAndOr(
+                "SELECT A FROM T WHERE A = 1 AND B = 2 OR C = 3",
+                "SELECT A FROM T WHERE A = 1 OR B = 2 AND C = 3",
+                "select a from t where a = 1 and b = 2 or c = 3",
+                "SELECT A FROM T WHERE (A = 1 AND B = 2 OR C = 3)",
+                "SELECT A FROM T WHERE D = 4 AND (A = 1 AND B = 2 OR C = 3)",
+                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND C = 3 OR D = 4",
+                "SELECT A FROM T WHERE A = 1\r\n  AND B = 2\r\n   OR C = 3",
+                "SELECT A FROM T GROUP BY A HAVING COUNT(*) > 1 AND MAX(B) = 2 OR MIN(B) = 0",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND U.B = 1 OR U.C = 2",
+                "SELECT CASE WHEN A = 1 OR B = 2 AND C = 3 THEN 1 END FROM T",
+                "SELECT A FROM T WHERE B IN (SELECT B FROM U WHERE C = 1 AND D = 2 OR E = 3)",
+                "UPDATE T SET A = 1 WHERE B = 2 AND C = 3 OR D = 4",
+                "DELETE FROM T WHERE B = 2 OR C = 3 AND D = 4",
+                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 AND C = 3 OR D = 4");
+        }
+
+        [Fact]
+        public void DoesNotDetectAndOrSeparatedByParentheses()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE (A = 1 AND B = 2) OR C = 3",
+                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3)",
+                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND (C = 3 OR D = 4)",
+                "SELECT A FROM T WHERE A = 1 AND B = 2 AND C = 3",
+                "SELECT A FROM T WHERE A = 1 OR B = 2 OR C = 3",
+                "SELECT A FROM T WHERE A = 1 AND B IN (SELECT B FROM U WHERE C = 1 OR D = 2)",
+                "SELECT A FROM T WHERE CASE WHEN A = 1 OR B = 2 THEN 1 END = 1 AND C = 3");
+        }
+
+        [Fact]
+        public void DoesNotDetectAndOfBetween()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 OR C = 3",
+                "SELECT A FROM T WHERE B NOT BETWEEN 1 AND 2 OR C BETWEEN 3 AND 4",
+                "SELECT A FROM T WHERE B BETWEEN SYMMETRIC 2 AND 1 OR C = 3");
+        }
+
+        [Fact]
+        public void DoesNotDetectAndOrInDifferentClauses()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = 1 AND B = 2 GROUP BY A HAVING COUNT(*) > 1 OR MAX(B) = 2",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND T.B = U.B JOIN V ON V.A = T.A OR V.B = T.B",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND T.B = U.B WHERE T.C = 1 OR T.D = 2",
+                "SELECT CASE WHEN A = 1 AND B = 2 THEN 1 WHEN C = 3 OR D = 4 THEN 2 END FROM T",
+                "SELECT A FROM T WHERE A = 1 AND B = 2; SELECT A FROM T WHERE C = 3 OR D = 4",
+                "SELECT A FROM T WHERE A = 1 AND B = 2 UNION SELECT A FROM U WHERE C = 3 OR D = 4",
+                "SELECT A FROM T WHERE A = 'x AND y' OR B = 2",
+                "SELECT A FROM T WHERE A = 1 OR B = 2 -- AND C = 3");
         }
 
         [Fact]

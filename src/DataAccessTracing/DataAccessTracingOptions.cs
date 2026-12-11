@@ -215,7 +215,7 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// The default is <see langword="false"/>. When enabled, the command text is checked before execution, without full SQL parsing, for mistakes such as
-        /// <c>WHERE 1 = 1</c>, <c>WHERE A = A</c>, <c>A = NULL</c> and UPDATE or DELETE statements without a WHERE clause. See <see cref="InvalidCommandTextReason"/> for details.
+        /// <c>WHERE 1 = 1</c>, <c>WHERE A = A</c>, <c>A = NULL</c>, UPDATE or DELETE statements without a WHERE clause, and conditions that mix AND and OR without parentheses. See <see cref="InvalidCommandTextReason"/> for details.
         /// The command text is checked before parameter expansion. Stored procedure calls are not checked.
         /// When a mistake is detected, <see cref="DataAccessTraceHandler.OnInvalidCommandTextDetected"/> is called.
         /// </remarks>
