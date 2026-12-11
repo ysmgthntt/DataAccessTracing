@@ -587,6 +587,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void InvalidCommandTextExceptionMessageForMissingWhereClause()
+        {
+            var info = CreateCommandExecutionInfo("DELETE FROM T", CommandType.Text, [],
+                nameof(InvalidCommandTextExceptionMessageForMissingWhereClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
+            Assert.Equal(InvalidCommandTextReason.MissingWhereClause, ex.Reason);
+            Assert.Equal("An UPDATE or DELETE statement has no WHERE clause.", ex.Message);
+        }
+
+        [Fact]
         public void InvalidCommandTextExceptionThrowsWhenDetailsIsNull()
         {
             Assert.Throws<ArgumentNullException>("details", () => new InvalidCommandTextException(null!));

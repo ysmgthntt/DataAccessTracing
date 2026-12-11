@@ -21,15 +21,25 @@ namespace DataAccessTracing.Formatting
             ["SELECT", "FROM", "SET", "VALUES", "GROUP", "ORDER", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "WINDOW",
              "RETURNING", "OPTION", "THEN", "ELSE", "UPDATE", "INSERT", "DELETE", "MERGE", "INTO", "USING", "JOIN", "APPLY", "DO", "EXEC", "EXECUTE", "CALL", "DECLARE"];
 
+        // 文の始まりの語。 SQL Server ではセミコロンなしで文を続けられるため、 UPDATE / DELETE の文の終わりの判定に使う。
+        // WITH はテーブルヒント (UPDATE T WITH (ROWLOCK) ...) と区別できないため含めない。
+        private static readonly string[] s_statementStartWords = ["SELECT", "INSERT", "UPDATE", "DELETE", "MERGE"];
+
+        // SQL Server の結合ヒント (LEFT HASH JOIN など)。
+        private static readonly string[] s_joinHintWords = ["LOOP", "HASH", "MERGE", "REMOTE"];
+
+        // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
+        private static readonly string[] s_requiredWords = ["WHERE", "NULL", "UPDATE", "DELETE"];
+
         // コマンドテキストに書き方の誤りがあれば、その理由を返す。
         // - AlwaysTrueCondition: WHERE の直後の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
         // - SelfComparison: WHERE の直後の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)
+        // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // WHERE の直後の判定では、式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
         internal static InvalidCommandTextReason? Validate(string commandText, ParameterBindingMode bindingMode)
         {
-            // 多くのコマンドで字句に分けずに済むよう、 WHERE も NULL も含まなければすぐに返す。
-            if (commandText.IndexOf("WHERE", StringComparison.OrdinalIgnoreCase) < 0 && commandText.IndexOf("NULL", StringComparison.OrdinalIgnoreCase) < 0)
+            if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
                 return null;
 
             var allTokens = SqlTokenizer.Tokenize(commandText);
@@ -308,6 +318,83 @@ namespace DataAccessTracing.Formatting
 
             if (HasNullComparison())
                 return InvalidCommandTextReason.NullComparison;
+
+            // WHERE のない UPDATE / DELETE は、すべての行が対象になる可能性がある。
+            bool HasUpdateOrDeleteWithoutWhere()
+            {
+                // 文の主となる UPDATE / DELETE か。文の先頭か、 WITH 句 (WITH X AS (...)) の直後か、
+                // PostgreSQL の CTE の中 (WITH X AS (DELETE ...)、 AS MATERIALIZED (...)) の場合だけとし、
+                // SELECT ... FOR UPDATE、 ON DELETE CASCADE、 ON DUPLICATE KEY UPDATE、 MERGE の THEN UPDATE などを除く。
+                bool IsStatementVerb(int index, int statementStart, int parenthesisDepth)
+                    => (IsWord(index, "UPDATE") || IsWord(index, "DELETE"))
+                        && (parenthesisDepth == 0
+                            ? index == statementStart || (IsWord(statementStart, "WITH") && Is(index - 1, SqlTokenKind.CloseParenthesis))
+                            : Is(index - 1, SqlTokenKind.OpenParenthesis) && (IsWord(index - 2, "AS") || IsWord(index - 2, "MATERIALIZED")));
+
+                // 文の終わり (セミコロン、次の文の始まり、 CTE を閉じる括弧) までに、括弧の外の WHERE か内部結合の ON があるか。
+                // 内部結合の ON は行を絞り込む (SQL Server の UPDATE ... FROM T JOIN U ON ...、 MySQL の UPDATE T JOIN U ON ... SET ...)。
+                // 外部結合 (LEFT / RIGHT / FULL [OUTER] JOIN) の ON は、結合されない側の行も残すため絞り込みとみなさない。
+                // 副問い合わせの中の WHERE (SET A = (SELECT ... WHERE ...)) は、 UPDATE / DELETE の対象を絞り込まない。
+                bool HasFilter(int index)
+                {
+                    // MERGE は結合ヒント (LEFT MERGE JOIN) の場合を除く。
+                    bool IsStatementEnd(int index)
+                        => Is(index, SqlTokenKind.Semicolon)
+                            || (Array.Exists(s_statementStartWords, word => IsWord(index, word)) && !IsWord(index + 1, "JOIN"));
+
+                    // JOIN の前の語から外部結合か。 SQL Server の結合ヒント (LEFT HASH JOIN、 LEFT OUTER MERGE JOIN など) は飛ばす。
+                    bool IsOuterJoin(int index)
+                    {
+                        if (Array.Exists(s_joinHintWords, word => IsWord(index, word)))
+                            index--;
+                        return IsWord(index, "LEFT") || IsWord(index, "RIGHT") || IsWord(index, "FULL") || IsWord(index, "OUTER");
+                    }
+
+                    bool isOuterJoin = false;
+                    for (int depth = 0; index < tokens.Count && depth >= 0 && !(depth == 0 && IsStatementEnd(index)); index++)
+                    {
+                        if (Is(index, SqlTokenKind.OpenParenthesis))
+                            depth++;
+                        else if (Is(index, SqlTokenKind.CloseParenthesis))
+                            depth--;
+                        else if (depth > 0)
+                            continue;
+                        else if (IsWord(index, "JOIN"))
+                            isOuterJoin = IsOuterJoin(index - 1);
+                        else if (IsWord(index, "WHERE") || (IsWord(index, "ON") && !isOuterJoin))
+                            return true;
+                    }
+                    return false;
+                }
+
+                int parenthesisDepth = 0;
+                int statementStart = 0;
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    if (Is(i, SqlTokenKind.OpenParenthesis))
+                    {
+                        parenthesisDepth++;
+                    }
+                    else if (Is(i, SqlTokenKind.CloseParenthesis))
+                    {
+                        parenthesisDepth--;
+                    }
+                    else if (Is(i, SqlTokenKind.Semicolon))
+                    {
+                        parenthesisDepth = 0;
+                        statementStart = i + 1;
+                    }
+                    // SQL Server の UPDATE STATISTICS は、統計情報の更新で行の更新ではない。
+                    else if (IsStatementVerb(i, statementStart, parenthesisDepth) && !IsWord(i + 1, "STATISTICS") && !HasFilter(i + 1))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            if (HasUpdateOrDeleteWithoutWhere())
+                return InvalidCommandTextReason.MissingWhereClause;
             return null;
         }
     }
