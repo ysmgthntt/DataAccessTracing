@@ -16,6 +16,7 @@ namespace DataAccessTracing.Formatting
         // LEFT OUTER JOIN などで JOIN の前に置かれる語。最初の語の前で改行する。
         private static readonly string[] s_joinModifiers = ["INNER", "LEFT", "RIGHT", "FULL", "CROSS", "NATURAL", "OUTER"];
 
+        // OpenParenthesis / CloseParenthesis には、 ( ) のほかに ARRAY[...] の角かっこも含む。
         private enum TokenKind { Whitespace, Word, Quoted, Comment, OpenParenthesis, CloseParenthesis, Comma, Semicolon, Other }
 
         private readonly struct Token(TokenKind kind, int start, int length)
@@ -296,6 +297,24 @@ namespace DataAccessTracing.Formatting
             }
 
             var tokens = new List<Token>();
+
+            // 直前の (空白とコメントを除く) トークンが ARRAY か。
+            bool FollowsArrayKeyword()
+            {
+                for (int index = tokens.Count - 1; index >= 0; index--)
+                {
+                    var token = tokens[index];
+                    if (token.Kind is TokenKind.Whitespace or TokenKind.Comment)
+                        continue;
+                    return token.Kind == TokenKind.Word && token.Length == 5
+                        && string.Compare(sql, token.Start, "ARRAY", 0, 5, StringComparison.OrdinalIgnoreCase) == 0;
+                }
+                return false;
+            }
+
+            // PostgreSQL の ARRAY[...] の角かっこは、引用符付き識別子ではなく括弧として扱う。
+            // 中の文字列リテラルを正しく区切るためと、括弧の中と同じく要素の区切りのカンマで改行しないため。
+            int arrayBracketDepth = 0;
             for (int position = 0; position < sql.Length;)
             {
                 int start = position;
@@ -308,6 +327,18 @@ namespace DataAccessTracing.Formatting
                     do
                         position++;
                     while (position < sql.Length && char.IsWhiteSpace(sql[position]));
+                }
+                else if (character == '[' && FollowsArrayKeyword())
+                {
+                    kind = TokenKind.OpenParenthesis;
+                    arrayBracketDepth++;
+                    position++;
+                }
+                else if (character == ']' && arrayBracketDepth > 0)
+                {
+                    kind = TokenKind.CloseParenthesis;
+                    arrayBracketDepth--;
+                    position++;
                 }
                 else if (character is '\'' or '"' or '`' or '[')
                 {

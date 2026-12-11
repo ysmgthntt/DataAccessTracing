@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using System.Data.Common;
 using Dapper;
 using DataAccessTracing.Tests.Mocks;
 using Npgsql;
@@ -95,6 +96,52 @@ namespace DataAccessTracing.Tests
                     TestHelper.AddParameter(command, "@NAME", DbType.String, "a");
                 });
             Assert.Equal("SELECT 5 AS Id, 'a' AS Name, 'a' AS Name2", expanded);
+        }
+
+        // 配列のパラメーターは PostgreSQL の配列の書き方で展開され、展開後のコマンドテキストを実行しても同じ結果になる。
+        // 日時・Guid・時間間隔の配列は型変換を付けて展開され、text[] にならずに列と比較できる。
+        // 空やすべての要素が null の配列は、宣言された要素の型で型変換され、比較の相手がない cardinality や array_length でも実行できる。
+        // UTC の日時がセッションのタイムゾーンで解釈されないことを確認するため、セッションのタイムゾーンを UTC 以外にする。
+        [Fact]
+        public void ArrayParametersAreExpandedAsPostgreSqlArrays()
+        {
+            var expanded = TestHelper.AssertExpandedCommandTextReturnsSameRow(NpgsqlFactory.Instance, ConnectionString + ";Timezone=Asia/Tokyo",
+                "SELECT (SELECT COUNT(*) FROM TestTable WHERE Id = ANY(@ids)) AS Count, @names AS Names, "
+                    + "(SELECT COUNT(*) FROM TestTable WHERE Id = ANY(@empty)) AS EmptyCount, "
+                    + "(SELECT COUNT(*) FROM (VALUES (TIMESTAMP '2024-01-02 03:04:05')) AS v(t) WHERE t = ANY(@dates)) AS DateCount, "
+                    + "(SELECT COUNT(*) FROM (VALUES (TIMESTAMPTZ '2024-01-02 03:04:05+00')) AS v(t) WHERE t = ANY(@utcDates)) AS UtcDateCount, "
+                    + "(SELECT COUNT(*) FROM (VALUES ('3f2504e0-4f89-11d3-9a0c-0305e82c3301'::uuid)) AS v(u) WHERE u = ANY(@guids)) AS GuidCount, "
+                    + "(SELECT COUNT(*) FROM (VALUES ('3f2504e0-4f89-11d3-9a0c-0305e82c3301'::uuid)) AS v(u) WHERE u = ANY(@nullGuids)) AS NullGuidCount, "
+                    + "cardinality(@empty) AS EmptyCardinality, array_length(@nullGuids, 1) AS NullGuidLength, "
+                    + "@spans AS Spans",
+                command =>
+                {
+                    AddParameter(command, "@ids", new[] { 1, 3 });
+                    AddParameter(command, "@names", new List<string> { "a", "b'c" });
+                    AddParameter(command, "@empty", new int[0]);
+                    AddParameter(command, "@dates", new[] { new DateTime(2024, 1, 2, 3, 4, 5) });
+                    AddParameter(command, "@utcDates", new[] { new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc) });
+                    AddParameter(command, "@guids", new[] { new Guid("3f2504e0-4f89-11d3-9a0c-0305e82c3301") });
+                    AddParameter(command, "@nullGuids", new Guid?[] { null });
+                    AddParameter(command, "@spans", new[] { new TimeSpan(1, 2, 3), new TimeSpan(1, 2, 3, 4, 500), -new TimeSpan(1, 2, 3, 4) });
+                });
+            Assert.Equal("SELECT (SELECT COUNT(*) FROM TestTable WHERE Id = ANY(ARRAY[1, 3])) AS Count, ARRAY['a', 'b''c'] AS Names, "
+                + "(SELECT COUNT(*) FROM TestTable WHERE Id = ANY('{}'::integer[])) AS EmptyCount, "
+                + "(SELECT COUNT(*) FROM (VALUES (TIMESTAMP '2024-01-02 03:04:05')) AS v(t) WHERE t = ANY(ARRAY['2024-01-02 03:04:05']::timestamp[])) AS DateCount, "
+                + "(SELECT COUNT(*) FROM (VALUES (TIMESTAMPTZ '2024-01-02 03:04:05+00')) AS v(t) WHERE t = ANY(ARRAY['2024-01-02 03:04:05+00']::timestamptz[])) AS UtcDateCount, "
+                + "(SELECT COUNT(*) FROM (VALUES ('3f2504e0-4f89-11d3-9a0c-0305e82c3301'::uuid)) AS v(u) WHERE u = ANY(ARRAY['3f2504e0-4f89-11d3-9a0c-0305e82c3301']::uuid[])) AS GuidCount, "
+                + "(SELECT COUNT(*) FROM (VALUES ('3f2504e0-4f89-11d3-9a0c-0305e82c3301'::uuid)) AS v(u) WHERE u = ANY('{NULL}'::uuid[])) AS NullGuidCount, "
+                + "cardinality('{}'::integer[]) AS EmptyCardinality, array_length('{NULL}'::uuid[], 1) AS NullGuidLength, "
+                + "ARRAY['01:02:03', '1 02:03:04.5', '-1 -02:03:04']::interval[] AS Spans", expanded);
+
+            // 配列の DbType は設定せず、Npgsql に値の型から推論させる。
+            static void AddParameter(DbCommand command, string name, object value)
+            {
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = name;
+                parameter.Value = value;
+                command.Parameters.Add(parameter);
+            }
         }
 
         // Dapper はパラメーター名を記号なし (a, b) で登録するが、Named の展開は @a に記号ごと一致し、別名の A には一致しない。
