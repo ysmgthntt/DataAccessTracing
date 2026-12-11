@@ -134,6 +134,30 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextValidationIsDisabledByDefault()
+        {
+            Assert.False(DataAccessTrace.DefaultOptions.IsCommandTextValidationEnabled);
+            Assert.False(new DataAccessTracingOptions().IsCommandTextValidationEnabled);
+            Assert.False(new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.IsCommandTextValidationEnabled);
+        }
+
+        [Fact]
+        public void CommandTextValidationIsCopiedWhenFactoryIsCreated()
+        {
+            var options = new DataAccessTracingOptions { IsCommandTextValidationEnabled = true };
+            Assert.True(new DataAccessTracingOptions(options).IsCommandTextValidationEnabled);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.IsCommandTextValidationEnabled = false;
+            Assert.True(factory.ContextStore.Current.IsCommandTextValidationEnabled);
+            // パラメーター検証の切り替えで TracingContext が作り直されても維持される。
+            factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
+            Assert.True(factory.ContextStore.Current.IsCommandTextValidationEnabled);
+            // 既定値には影響しない。
+            Assert.False(DataAccessTrace.DefaultOptions.IsCommandTextValidationEnabled);
+        }
+
+        [Fact]
         public void AsyncCallerMethodResolutionIsDisabledByDefault()
         {
             Assert.False(DataAccessTrace.DefaultOptions.IsAsyncCallerMethodResolutionEnabled);

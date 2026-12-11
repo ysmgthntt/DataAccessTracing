@@ -199,14 +199,28 @@ namespace DataAccessTracing.Diagnostics
 
         internal void Begin()
         {
-            if (_context.IsParameterValidationEnabled)
-                ValidateParameters();
-
+            Validate();
             _sw.Start();
         }
 
+        // バッチでは、バッチの実行前にコマンドごとに呼び出す。
+        internal void Validate()
+        {
+            if (_context.IsParameterValidationEnabled)
+                ValidateParameters();
+            if (_context.IsCommandTextValidationEnabled)
+                ValidateCommandText();
+        }
+
+        // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけ検証する。
+        private void ValidateCommandText()
+        {
+            if (CommandType == CommandType.Text && CommandTextValidator.Validate(CommandText, _context.ParameterBindingMode) is { } reason)
+                _context.TraceHandler.OnInvalidCommandTextDetected(new InvalidCommandTextDetails(this, reason));
+        }
+
         [SuppressMessage("Style", "IDE0305")]
-        internal void ValidateParameters()
+        private void ValidateParameters()
         {
             // コマンドテキストにないパラメーターは展開時に検出するため、先に展開する。
             // また throw されると _parameterCollection は null になるため、その後も展開後のコマンドテキストを取得できるようにしておく。

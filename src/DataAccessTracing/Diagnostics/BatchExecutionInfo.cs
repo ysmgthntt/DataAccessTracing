@@ -106,10 +106,10 @@ namespace DataAccessTracing.Diagnostics
 
         internal void Begin()
         {
-            if (_context.IsParameterValidationEnabled)
+            if (_context.IsParameterValidationEnabled || _context.IsCommandTextValidationEnabled)
             {
                 foreach (var executionInfo in CommandExecutions)
-                    executionInfo.ValidateParameters();
+                    executionInfo.Validate();
             }
             _sw.Start();
         }

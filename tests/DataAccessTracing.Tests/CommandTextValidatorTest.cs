@@ -1,0 +1,327 @@
+﻿using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Formatting;
+
+namespace DataAccessTracing.Tests
+{
+    public class CommandTextValidatorTest
+    {
+        private static void AssertReason(InvalidCommandTextReason? expected, ParameterBindingMode bindingMode, string[] commandTexts)
+        {
+            foreach (var commandText in commandTexts)
+            {
+                var actual = CommandTextValidator.Validate(commandText, bindingMode);
+                Assert.True(expected == actual, $"{commandText}: expected {expected?.ToString() ?? "null"}, actual {actual?.ToString() ?? "null"}");
+            }
+        }
+
+        private static void AssertAlwaysTrue(params string[] commandTexts)
+            => AssertReason(InvalidCommandTextReason.AlwaysTrueCondition, ParameterBindingMode.Named, commandTexts);
+
+        private static void AssertSelfComparison(params string[] commandTexts)
+            => AssertReason(InvalidCommandTextReason.SelfComparison, ParameterBindingMode.Named, commandTexts);
+
+        private static void AssertNotDetected(params string[] commandTexts)
+            => AssertReason(null, ParameterBindingMode.Named, commandTexts);
+
+        [Fact]
+        public void DetectsSameNumbers()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE 1=1",
+                "SELECT A FROM T WHERE 1 = 1",
+                "SELECT A FROM T WHERE 0 = 0",
+                "select a from t where 1 = 1",
+                "SELECT A FROM T WHERE 1 = 1 AND A = @a",
+                "SELECT A FROM T WHERE 1 = 1 OR A = @a");
+        }
+
+        [Fact]
+        public void DetectsNumericComparisonsThatAreAlwaysTrue()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE 2 > 1",
+                "SELECT A FROM T WHERE 1 < 2",
+                "SELECT A FROM T WHERE 1 <> 2",
+                "SELECT A FROM T WHERE 1 != 2",
+                "SELECT A FROM T WHERE 1 >= 1",
+                "SELECT A FROM T WHERE 1 <= 2",
+                "SELECT A FROM T WHERE 1.5 > 1",
+                "SELECT A FROM T WHERE 1 = 1.0",
+                "SELECT A FROM T WHERE -1 < 0",
+                "SELECT A FROM T WHERE 0 > - 1",
+                "SELECT A FROM T WHERE +1 = 1");
+        }
+
+        [Fact]
+        public void DetectsSameStrings()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE 'a' = 'a'",
+                "SELECT A FROM T WHERE 'it''s' = 'it''s'",
+                "SELECT A FROM T WHERE 'a' >= 'a'");
+        }
+
+        [Fact]
+        public void DetectsTrue()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE TRUE",
+                "SELECT A FROM T WHERE true AND A = @a");
+        }
+
+        [Fact]
+        public void DetectsParenthesizedCondition()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE (1 = 1)",
+                "SELECT A FROM T WHERE ((1 = 1))",
+                "SELECT A FROM T WHERE (1 = 1 AND A = @a)",
+                "SELECT A FROM T WHERE (TRUE)");
+        }
+
+        [Fact]
+        public void DetectsConditionFollowedByOtherClauses()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE 1 = 1 ORDER BY A",
+                "SELECT A FROM T WHERE 1 = 1;",
+                "SELECT A FROM T WHERE 1 = 1 -- comment",
+                "SELECT A FROM T WHERE /* comment */ 1 = 1",
+                "SELECT A FROM (SELECT A FROM T WHERE 1 = 1) X",
+                "SELECT A FROM T\r\nWHERE 1 = 1\r\n  AND A = @a");
+        }
+
+        [Fact]
+        public void DetectsConditionFollowedByClauseKeywords()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE 1 = 1 GROUP BY A",
+                "SELECT A FROM T WHERE 1 = 1 HAVING COUNT(*) > 1",
+                "SELECT A FROM T WHERE 1 = 1 UNION SELECT A FROM U",
+                "SELECT A FROM T WHERE 1 = 1 INTERSECT SELECT A FROM U",
+                "SELECT A FROM T WHERE 1 = 1 EXCEPT SELECT A FROM U",
+                "SELECT A FROM T WHERE 1 = 1 MINUS SELECT A FROM U",
+                "SELECT A FROM T WHERE 1 = 1 LIMIT 10",
+                "SELECT A FROM T WHERE 1 = 1 OFFSET 10 ROWS",
+                "SELECT A FROM T WHERE 1 = 1 FETCH FIRST 10 ROWS ONLY",
+                "SELECT A FROM T WHERE 1 = 1 FOR UPDATE",
+                "SELECT A FROM T WHERE 1 = 1 WINDOW W AS (ORDER BY A)",
+                "DELETE FROM T WHERE 1 = 1 RETURNING A",
+                "SELECT A FROM T WHERE 1 = 1 OPTION (RECOMPILE)");
+        }
+
+        [Fact]
+        public void DoesNotDetectConditionFollowedByOperatorWords()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE TRUE IS FALSE",
+                "SELECT A FROM T WHERE 1 = 1 IS NULL",
+                "SELECT A FROM T WHERE 'a' = 'a' COLLATE Latin1_General_CS_AS",
+                "SELECT A FROM T WHERE A = A IS NULL",
+                "SELECT A FROM T WHERE A = A COLLATE Latin1_General_CS_AS");
+        }
+
+        [Fact]
+        public void DoesNotDetectParenthesizedConditionFollowedByOperators()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE (TRUE) IS FALSE",
+                "SELECT A FROM T WHERE ((TRUE)) IS FALSE",
+                "SELECT A FROM T WHERE (1 = 1) = FALSE",
+                "SELECT A FROM T WHERE (1 = 1) IS NULL",
+                "SELECT A FROM T WHERE (A = A) IS NULL");
+        }
+
+        [Fact]
+        public void DetectsParenthesizedConditionFollowedByConditionEnd()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE (1 = 1) AND A = @a",
+                "SELECT A FROM T WHERE ((1 = 1) AND A = @a)",
+                "SELECT A FROM T WHERE ((1 = 1)) ORDER BY A",
+                "SELECT A FROM (SELECT A FROM T WHERE (1 = 1)) X");
+            AssertSelfComparison("SELECT A FROM T WHERE (A = A) AND B = @b");
+        }
+
+        [Fact]
+        public void DoesNotValidateCommandTextWithAmbiguousLiterals()
+        {
+            // バックスラッシュのエスケープや Oracle の q'...' は、方言によってリテラルの終わりが変わる。
+            AssertNotDetected(
+                @"SELECT A FROM T WHERE A = E'it\'s WHERE 1 = 1 AND x'",
+                @"SELECT A FROM T WHERE A = 'it\'s WHERE 1 = 1 AND x'",
+                "SELECT A FROM T WHERE A = q'[it's WHERE 1 = 1 AND x]'",
+                @"SELECT E'\'' FROM T WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void DoesNotValidateCommandTextWithNestedComments()
+        {
+            // 入れ子のコメントは、方言によってコメントの終わりが変わる。
+            AssertNotDetected(
+                "SELECT A FROM T /* outer /* inner */ WHERE 1 = 1 AND x */",
+                "SELECT A FROM T /* /* */ */ WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void DetectsSameEmptyStrings()
+        {
+            // Oracle では '' は NULL になるが、そう書くこと自体を誤りとして検出する。
+            AssertAlwaysTrue("SELECT A FROM T WHERE '' = ''");
+        }
+
+        [Fact]
+        public void DetectsInUpdateAndDelete()
+        {
+            AssertAlwaysTrue(
+                "UPDATE T SET A = 1 WHERE 1 = 1",
+                "DELETE FROM T WHERE 1 = 1",
+                "SELECT 1; DELETE FROM T WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void DoesNotDetectConditionsThatAreNotAlwaysTrue()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE 1 = 0",
+                "SELECT A FROM T WHERE 2 < 1",
+                "SELECT A FROM T WHERE 1 <> 1",
+                "SELECT A FROM T WHERE 'a' <> 'a'",
+                "SELECT A FROM T WHERE FALSE");
+        }
+
+        [Fact]
+        public void DoesNotDetectStringComparisonsThatDependOnCollation()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE 'a' = 'A'",
+                "SELECT A FROM T WHERE 'a' <> 'b'",
+                "SELECT A FROM T WHERE 'b' > 'a'",
+                "SELECT A FROM T WHERE 1 = '1'");
+        }
+
+        [Fact]
+        public void DoesNotDetectParametersAndColumnsComparedWithLiterals()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE @p = 1",
+                "SELECT A FROM T WHERE 1 = @p",
+                "SELECT A FROM T WHERE :p = 1",
+                "SELECT A FROM T WHERE ? = 1",
+                "SELECT A FROM T WHERE $1 = 1",
+                "SELECT A FROM T WHERE A = 1",
+                "SELECT A FROM T WHERE TRUE_FLAG = 1");
+        }
+
+        [Fact]
+        public void DetectsSameColumns()
+        {
+            AssertSelfComparison(
+                "SELECT A FROM T WHERE A = A",
+                "SELECT A FROM T WHERE A=A AND B = @b",
+                "SELECT A FROM T WHERE T.A = T.A",
+                "SELECT A FROM T WHERE dbo.T.A = dbo.T.A",
+                "SELECT A FROM T WHERE \"A\" = \"A\"",
+                "SELECT A FROM T WHERE [A] = [A]",
+                "SELECT A FROM T WHERE `A` = `A`",
+                "SELECT A FROM T WHERE (A = A)",
+                "SELECT A FROM T WHERE A >= A",
+                "SELECT A FROM T WHERE A <= A ORDER BY A");
+        }
+
+        [Fact]
+        public void DetectsSameParameters()
+        {
+            AssertSelfComparison(
+                "SELECT A FROM T WHERE @p = @p",
+                "SELECT A FROM T WHERE :p = :p",
+                "SELECT A FROM T WHERE $1 = $1");
+            AssertReason(InvalidCommandTextReason.SelfComparison, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE @p = @p"]);
+        }
+
+        [Fact]
+        public void DoesNotDetectDifferentColumnsAndParameters()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = B",
+                "SELECT A FROM T WHERE A = a",
+                "SELECT A FROM T WHERE T.A = A",
+                "SELECT A FROM T WHERE T.A = U.A",
+                "SELECT A FROM T WHERE \"A\" = A",
+                "SELECT A FROM T WHERE @p = @q",
+                "SELECT A FROM T WHERE @p = :p");
+        }
+
+        [Fact]
+        public void DoesNotDetectPositionalPlaceholders()
+        {
+            // 位置指定のプレースホルダーは、同じ字面でも別々の値が割り当てられる。
+            AssertNotDetected("SELECT A FROM T WHERE ? = ?");
+            AssertReason(null, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE :p = :p", "SELECT A FROM T WHERE :1 = :1"]);
+            AssertReason(InvalidCommandTextReason.SelfComparison, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE A = A"]);
+        }
+
+        [Fact]
+        public void DoesNotDetectSelfComparisonsThatAreNeverTrue()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A <> A",
+                "SELECT A FROM T WHERE A != A",
+                "SELECT A FROM T WHERE A < A",
+                "SELECT A FROM T WHERE A > A");
+        }
+
+        [Fact]
+        public void DoesNotDetectSelfComparisonsInExpressions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = A + 1",
+                "SELECT A FROM T WHERE A + 1 = A",
+                "SELECT A FROM T WHERE F(A) = F(A)",
+                "SELECT A FROM T WHERE A = A(1)",
+                "SELECT A FROM T WHERE T . A = T . A",
+                "SELECT A FROM T WHERE B = 1 AND A = A");
+        }
+
+        [Fact]
+        public void DoesNotDetectExpressions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE 1 + 1 = 2",
+                "SELECT A FROM T WHERE 1 = 1 + A",
+                "SELECT A FROM T WHERE TRUE = A",
+                "SELECT A FROM T WHERE 1 = 1e3",
+                "SELECT A FROM T WHERE 1 < > 2");
+        }
+
+        [Fact]
+        public void DoesNotDetectLaterConditions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = @a AND 1 = 1",
+                "SELECT A FROM T WHERE NOT 1 = 0");
+        }
+
+        [Fact]
+        public void DoesNotDetectOutsideWhereClause()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T",
+                "SELECT 1 = 1",
+                "SELECT A FROM T JOIN U ON 1 = 1",
+                "SELECT A FROM T GROUP BY A HAVING 1 = 1",
+                "SELECT CASE WHEN 1 = 1 THEN A END FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectInLiteralsAndComments()
+        {
+            AssertNotDetected(
+                "SELECT 'WHERE 1 = 1' FROM T",
+                "SELECT A FROM T -- WHERE 1 = 1",
+                "SELECT A FROM T /* WHERE 1 = 1 */",
+                "SELECT [WHERE] FROM T",
+                "SELECT A AS \"WHERE\" FROM T");
+        }
+    }
+}

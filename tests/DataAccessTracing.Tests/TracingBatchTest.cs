@@ -795,6 +795,28 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextValidationIsScopedToEachCommand()
+        {
+            var invalid = new List<InvalidCommandTextDetails>();
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = _ => { },
+                CommandExecuted = _ => { },
+                InvalidCommandTextDetected = invalid.Add,
+            };
+            using var inner = new TestBatch();
+            using var batch = new TracingBatch(inner, new TracingContext(handler, isCommandTextValidationEnabled: true), null);
+            AddCommands(batch);
+            batch.BatchCommands[1].CommandText = "SELECT @p FROM T WHERE 1 = 1";
+            batch.ExecuteNonQuery();
+
+            var details = Assert.Single(invalid);
+            Assert.True(details.ExecutionInfo.IsInBatch);
+            Assert.Equal("SELECT @p FROM T WHERE 1 = 1", details.ExecutionInfo.CommandText);
+            Assert.Equal(InvalidCommandTextReason.AlwaysTrueCondition, details.Reason);
+        }
+
+        [Fact]
         public async Task PropertiesConnectionTransactionAndOperationsAreForwarded()
         {
             var handler = new TestTraceHandler { BeginTransaction = _ => { } };

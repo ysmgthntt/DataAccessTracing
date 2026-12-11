@@ -44,14 +44,24 @@ namespace DataAccessTracing
             _namespacePrefixArray = source._namespacePrefixArray;
             _namespacePrefixArraySource = source._namespacePrefixArraySource;
 
+            // ハンドラー
             TraceHandler = source.TraceHandler;
+
+            // パラメーター
             IsParameterValidationEnabled = source.IsParameterValidationEnabled;
             ParameterBindingMode = source.ParameterBindingMode;
             SensitiveParameterNameKeywords = source.SensitiveParameterNameKeywords;
             IsParameterInfoValueMaskingEnabled = source.IsParameterInfoValueMaskingEnabled;
+
+            // コマンドテキスト
+            IsCommandTextValidationEnabled = source.IsCommandTextValidationEnabled;
+
+            // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
             StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
             IsAsyncCallerMethodResolutionEnabled = source.IsAsyncCallerMethodResolutionEnabled;
+
+            // 検出のしきい値
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
             OpenConnectionCountThreshold = source.OpenConnectionCountThreshold;
@@ -63,15 +73,26 @@ namespace DataAccessTracing
             _sensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
             _namespacePrefixArray = DefaultNamespacePrefixes;
 
-            // _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
+            // プロパティは _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
+
+            // ハンドラー
             TraceHandler = traceHandler;
+
+            // パラメーター
             IsParameterValidationEnabled = false;
             ParameterBindingMode = ParameterBindingMode.Named;
             SensitiveParameterNameKeywords = Array.AsReadOnly(SensitiveParameterMasking.DefaultKeywords);
             IsParameterInfoValueMaskingEnabled = false;
+
+            // コマンドテキスト
+            IsCommandTextValidationEnabled = false;
+
+            // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = true;
             StackTraceExcludedNamespacePrefixes = Array.AsReadOnly(DefaultNamespacePrefixes);
             IsAsyncCallerMethodResolutionEnabled = false;
+
+            // 検出のしきい値
             LongOpenConnectionThreshold = TimeSpan.Zero;
             LongRunningTransactionThreshold = TimeSpan.Zero;
             OpenConnectionCountThreshold = 0;
@@ -82,6 +103,8 @@ namespace DataAccessTracing
         }
 
         internal static DataAccessTracingOptions CreateDefault() => new(new DefaultDataAccessTraceHandler());
+
+        // ---- ハンドラー ----
 
         /// <summary>
         /// Gets or sets the trace handler used by the tracing object.
@@ -98,6 +121,8 @@ namespace DataAccessTracing
                 field = value;
             }
         }
+
+        // ---- パラメーター ----
 
         /// <summary>
         /// Gets or sets whether parameter validation is enabled.
@@ -183,6 +208,30 @@ namespace DataAccessTracing
             }
         }
 
+        // ---- コマンドテキスト ----
+
+        /// <summary>
+        /// Gets or sets whether command text validation is enabled.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see langword="false"/>. When enabled, the command text is checked before execution, without full SQL parsing, for a WHERE clause
+        /// that starts with an always-true condition (<c>1 = 1</c>, <c>2 &gt; 1</c> or <c>TRUE</c>) or a comparison of the same column or parameter (<c>A = A</c>).
+        /// The command text is checked before parameter expansion. Stored procedure calls are not checked.
+        /// When a mistake is detected, <see cref="DataAccessTraceHandler.OnInvalidCommandTextDetected"/> is called.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public bool IsCommandTextValidationEnabled
+        {
+            get;
+            set
+            {
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        // ---- 呼び出し元メソッドの取得 ----
+
         /// <summary>
         /// Gets or sets whether the caller and creation methods are captured from the stack trace.
         /// </summary>
@@ -251,6 +300,8 @@ namespace DataAccessTracing
                 field = value;
             }
         }
+
+        // ---- 検出のしきい値 ----
 
         /// <summary>
         /// Gets or sets the time after which a connection that is still open is reported.

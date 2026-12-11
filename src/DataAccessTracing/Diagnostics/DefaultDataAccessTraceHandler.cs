@@ -162,6 +162,13 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
+        protected internal override void OnInvalidCommandTextDetected(InvalidCommandTextDetails details)
+        {
+            Trace.WriteLine($"Invalid command text detected: {details.Reason}");
+            throw new InvalidCommandTextException(details);
+        }
+
+        /// <inheritdoc />
         protected internal override void OnDiagnosticMessage(string message)
         {
             Trace.WriteLine(message);
