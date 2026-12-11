@@ -1,5 +1,4 @@
 #if NETFRAMEWORK
-using System.ComponentModel;
 using System.Configuration;
 using DataAccessTracing.Diagnostics;
 
@@ -8,6 +7,7 @@ namespace DataAccessTracing.Configuration
     // 構成ファイルの dataAccessTracing セクション。
     // isDbProviderFactoriesReplacementEnabled 以外の属性は DataAccessTracingOptions のプロパティに対応し、DataAccessTrace.DefaultOptions の作成時に、指定された属性だけを反映する。
     // 属性名と DataAccessTracingOptions のプロパティの対応を ApplyTo の 1 か所にまとめるため、属性はプログラムで定義する。
+    // ハンドラーの設定は子要素の traceHandler (DefaultOptions のハンドラー) と defaultDataAccessTraceHandler (DefaultDataAccessTraceHandler の初期値) で行う。
     internal sealed class DataAccessTracingSection : ConfigurationSection
     {
         private const string SectionName = "dataAccessTracing";
@@ -16,8 +16,9 @@ namespace DataAccessTracing.Configuration
         // オプションではなく、セクションがない場合と同じく既定で有効にするため、既定値を指定する。
         private static readonly ConfigurationProperty s_isDbProviderFactoriesReplacementEnabled = new("isDbProviderFactoriesReplacementEnabled", typeof(bool), true);
 
-        private static readonly ConfigurationProperty s_traceHandler
-            = CreateProperty("traceHandler", typeof(Type), new TypeNameConverter(), new SubclassTypeValidator(typeof(DataAccessTraceHandler)));
+        private static readonly ConfigurationProperty s_traceHandler = new("traceHandler", typeof(TraceHandlerElement));
+        private static readonly ConfigurationProperty s_defaultDataAccessTraceHandler = new("defaultDataAccessTraceHandler", typeof(DefaultDataAccessTraceHandlerElement));
+
         private static readonly ConfigurationProperty s_isParameterValidationEnabled = CreateProperty("isParameterValidationEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_parameterBindingMode = CreateProperty("parameterBindingMode", typeof(ParameterBindingMode));
         private static readonly ConfigurationProperty s_sensitiveParameterNameKeywords = CreateProperty("sensitiveParameterNameKeywords", typeof(string));
@@ -33,6 +34,7 @@ namespace DataAccessTracing.Configuration
         {
             s_isDbProviderFactoriesReplacementEnabled,
             s_traceHandler,
+            s_defaultDataAccessTraceHandler,
             s_isParameterValidationEnabled,
             s_parameterBindingMode,
             s_sensitiveParameterNameKeywords,
@@ -46,8 +48,8 @@ namespace DataAccessTracing.Configuration
         };
 
         // 指定されていない属性は反映しないため、既定値は使わない (null を渡すと、値型では型の既定値になる)。
-        private static ConfigurationProperty CreateProperty(string name, Type type, TypeConverter? converter = null, ConfigurationValidatorBase? validator = null)
-            => new(name, type, null, converter, validator, ConfigurationPropertyOptions.None);
+        private static ConfigurationProperty CreateProperty(string name, Type type)
+            => new(name, type, null, ConfigurationPropertyOptions.None);
 
         protected override ConfigurationPropertyCollection Properties => s_properties;
 
@@ -60,11 +62,21 @@ namespace DataAccessTracing.Configuration
         // 構成ファイルにセクションがあれば、指定された値をオプションに反映する。
         internal static void ApplyConfiguration(DataAccessTracingOptions options) => Current?.ApplyTo(options);
 
+        // 構成ファイルにセクションがあれば、defaultDataAccessTraceHandler 要素の値を初期値として反映する。
+        internal static void ApplyConfiguration(DefaultDataAccessTraceHandler handler) => Current?.DefaultDataAccessTraceHandlerElement.ApplyTo(handler);
+
         internal bool IsDbProviderFactoriesReplacementEnabled => (bool)this[s_isDbProviderFactoriesReplacementEnabled];
+
+        private TraceHandlerElement TraceHandlerElement => (TraceHandlerElement)this[s_traceHandler];
+
+        private DefaultDataAccessTraceHandlerElement DefaultDataAccessTraceHandlerElement => (DefaultDataAccessTraceHandlerElement)this[s_defaultDataAccessTraceHandler];
 
         internal void ApplyTo(DataAccessTracingOptions options)
         {
-            Apply<Type>(s_traceHandler, type => options.TraceHandler = (DataAccessTraceHandler)Activator.CreateInstance(type));
+            // 親の構成ファイルを含めて要素がなければ、初期値のハンドラー (defaultDataAccessTraceHandler 要素の値を反映した DefaultDataAccessTraceHandler) のままにする。
+            if (TraceHandlerElement.CreateHandler() is { } traceHandler)
+                options.TraceHandler = traceHandler;
+
             Apply<bool>(s_isParameterValidationEnabled, value => options.IsParameterValidationEnabled = value);
             Apply<ParameterBindingMode>(s_parameterBindingMode, value => options.ParameterBindingMode = value);
             Apply<string>(s_sensitiveParameterNameKeywords, value => options.SensitiveParameterNameKeywords = SplitList(value));
@@ -91,10 +103,8 @@ namespace DataAccessTracing.Configuration
                 }
                 catch (Exception ex)
                 {
-                    // 値の範囲外やハンドラーの作成の失敗などを、構成ファイルの位置を含む例外にする。
-                    // ハンドラーのコンストラクターの例外は TargetInvocationException に包まれるため、原因の例外を使う。
-                    var cause = ex is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : ex;
-                    throw new ConfigurationErrorsException($"The value of the attribute '{property.Name}' is invalid. {cause.Message}", cause, info.Source, info.LineNumber);
+                    // 値の範囲外などを、構成ファイルの位置を含む例外にする。
+                    throw new ConfigurationErrorsException($"The value of the attribute '{property.Name}' is invalid. {ex.Message}", ex, info.Source, info.LineNumber);
                 }
             }
 
