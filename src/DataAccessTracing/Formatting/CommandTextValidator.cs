@@ -12,14 +12,24 @@ namespace DataAccessTracing.Formatting
         private static readonly string[] s_conditionEndWords =
             ["AND", "OR", "ORDER", "GROUP", "HAVING", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "WINDOW", "RETURNING", "OPTION"];
 
-        // WHERE の直後の条件 (括弧で囲んだものを含む) が意味のない条件であれば、その理由を返す。
-        // - AlwaysTrueCondition: TRUE と、常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
-        // - SelfComparison: 同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
-        // 式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
+        // 条件を書く句の始まりの語。 NULL との比較は、これらの句の中だけを対象にする。
+        private static readonly string[] s_conditionClauseWords = ["WHERE", "HAVING", "ON", "WHEN"];
+
+        // 条件を書く句を終わらせる語。代入 (SET A = NULL や EXEC P @a = NULL など) や値の指定を、条件と誤認しないようにする。
+        // ON DUPLICATE KEY UPDATE や ON CONFLICT ... DO UPDATE SET の ON も、続く UPDATE や DO で条件の外になる。
+        private static readonly string[] s_otherClauseWords =
+            ["SELECT", "FROM", "SET", "VALUES", "GROUP", "ORDER", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "WINDOW",
+             "RETURNING", "OPTION", "THEN", "ELSE", "UPDATE", "INSERT", "DELETE", "MERGE", "INTO", "USING", "JOIN", "APPLY", "DO", "EXEC", "EXECUTE", "CALL", "DECLARE"];
+
+        // コマンドテキストに書き方の誤りがあれば、その理由を返す。
+        // - AlwaysTrueCondition: WHERE の直後の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
+        // - SelfComparison: WHERE の直後の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
+        // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)
+        // WHERE の直後の判定では、式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
         internal static InvalidCommandTextReason? Validate(string commandText, ParameterBindingMode bindingMode)
         {
-            // 多くのコマンドで字句に分けずに済むよう、 WHERE を含まなければすぐに返す。
-            if (commandText.IndexOf("WHERE", StringComparison.OrdinalIgnoreCase) < 0)
+            // 多くのコマンドで字句に分けずに済むよう、 WHERE も NULL も含まなければすぐに返す。
+            if (commandText.IndexOf("WHERE", StringComparison.OrdinalIgnoreCase) < 0 && commandText.IndexOf("NULL", StringComparison.OrdinalIgnoreCase) < 0)
                 return null;
 
             var allTokens = SqlTokenizer.Tokenize(commandText);
@@ -43,7 +53,7 @@ namespace DataAccessTracing.Formatting
 
             string TextOf(int index) => commandText.Substring(tokens[index].Start, tokens[index].Length);
 
-            bool Is(int index, SqlTokenKind kind) => index < tokens.Count && tokens[index].Kind == kind;
+            bool Is(int index, SqlTokenKind kind) => index >= 0 && index < tokens.Count && tokens[index].Kind == kind;
 
             bool IsWord(int index, string word)
                 => Is(index, SqlTokenKind.Word) && tokens[index].Length == word.Length
@@ -95,8 +105,9 @@ namespace DataAccessTracing.Formatting
 
             // 識別子 (A、 "A"、 [A] など。数値のリテラルを除く) か。 @p や $1 のパラメーターも語として含む。
             // 位置指定の ? は、同じ字面でも別々の値が割り当てられるため含まない (Other の字句のため識別子にならない)。
+            // NULL は識別子ではないため含まない (NULL = NULL は NullComparison とする)。
             bool IsIdentifier(int index)
-                => (Is(index, SqlTokenKind.Word) && !IsDigits(index))
+                => (Is(index, SqlTokenKind.Word) && !IsDigits(index) && !IsWord(index, "NULL"))
                     || (Is(index, SqlTokenKind.Quoted) && commandText[tokens[index].Start] is not ('\'' or '$'));
 
             // 列 (T.A のように . で区切ったものを含む) やパラメーターを、コマンドテキスト上の文字列として読む。
@@ -203,6 +214,100 @@ namespace DataAccessTracing.Formatting
                 if (IsSelfComparison(condition, parenthesisDepth))
                     return InvalidCommandTextReason.SelfComparison;
             }
+
+            // 比較演算子で NULL と比較する条件は、 IS NULL / IS NOT NULL の書き間違い。比較の結果は UNKNOWN になり、真にならない。
+            bool HasNullComparison()
+            {
+                // NULL (または NULL を囲む括弧) の直前 (direction が -1) または直後 (1) に、比較演算子があるか。
+                // 記号の並び全体で判定し、 <=> (MySQL の NULL 安全な等価比較) や := (代入) の一部は比較演算子とみなさない。
+                bool IsNextToComparisonOperator(int index, int direction)
+                {
+                    int position = index + direction;
+                    if (!Is(position, SqlTokenKind.Other))
+                        return false;
+                    var op = TextOf(position);
+                    for (int next = position + direction; Is(next, SqlTokenKind.Other) && FollowsWithoutSpace(Math.Max(position, next)); position = next, next += direction)
+                        op = direction < 0 ? TextOf(next) + op : op + TextOf(next);
+                    return op is "=" or "<>" or "!=" or "<" or ">" or "<=" or ">=";
+                }
+
+                // 丸括弧か。 ARRAY[...] の角かっこも括弧の字句になるため、文字で区別する。
+                bool IsOpenRoundParenthesis(int index) => Is(index, SqlTokenKind.OpenParenthesis) && commandText[tokens[index].Start] == '(';
+
+                bool IsCloseRoundParenthesis(int index) => Is(index, SqlTokenKind.CloseParenthesis) && commandText[tokens[index].Start] == ')';
+
+                // 条件の始まり (WHERE などの句、 AND / OR / NOT、外側の括弧、引数の区切り) か。
+                bool IsConditionStart(int index)
+                    => IsOpenRoundParenthesis(index) || Is(index, SqlTokenKind.Comma)
+                        || Array.Exists(s_conditionClauseWords, word => IsWord(index, word))
+                        || IsWord(index, "AND") || IsWord(index, "OR") || IsWord(index, "NOT");
+
+                // NULL だけを囲む丸括弧を外側へたどり、括弧の前後に比較演算子があるか ((NULL) = A、 A = ((NULL)) など)。
+                // 括弧の後の演算子は、括弧の前が条件の始まりの場合だけ比較とみなす。
+                // 関数名の後の括弧 (F(NULL) = A) は引数のため、 F(NULL) 全体が比較の左辺になる。
+                bool IsParenthesizedNullComparison(int index)
+                {
+                    for (int first = index - 1, last = index + 1; IsOpenRoundParenthesis(first) && IsCloseRoundParenthesis(last); first--, last++)
+                    {
+                        if (IsNextToComparisonOperator(first, -1) || (IsConditionStart(first - 1) && IsNextToComparisonOperator(last, 1)))
+                            return true;
+                    }
+                    return false;
+                }
+
+                // 括弧と CASE の外側で、条件を書く句の中だったかを保存する。
+                // 括弧は条件のまとまりのこともあるため中も同じ句とし、副問い合わせは中の SELECT で条件の外になる。
+                // CASE の中は WHEN から THEN までだけを条件とする。
+                var outer = new Stack<bool>();
+                bool isInCondition = false;
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    switch (tokens[i].Kind)
+                    {
+                        case SqlTokenKind.OpenParenthesis:
+                            outer.Push(isInCondition);
+                            break;
+                        case SqlTokenKind.CloseParenthesis when outer.Count > 0:
+                            isInCondition = outer.Pop();
+                            break;
+                        case SqlTokenKind.Semicolon:
+                            outer.Clear();
+                            isInCondition = false;
+                            break;
+                        case SqlTokenKind.Word:
+                            if (IsWord(i, "CASE"))
+                            {
+                                outer.Push(isInCondition);
+                                isInCondition = false;
+                            }
+                            else if (IsWord(i, "END"))
+                            {
+                                if (outer.Count > 0)
+                                    isInCondition = outer.Pop();
+                            }
+                            else if (Array.Exists(s_conditionClauseWords, word => IsWord(i, word)))
+                            {
+                                isInCondition = true;
+                            }
+                            // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
+                            else if (Array.Exists(s_otherClauseWords, word => IsWord(i, word)) && !(IsWord(i, "FROM") && IsWord(i - 1, "DISTINCT")))
+                            {
+                                isInCondition = false;
+                            }
+                            // :null は NULL ではなく、名前が null のパラメーター。
+                            else if (isInCondition && IsWord(i, "NULL") && !(IsSymbol(i - 1, ':') && FollowsWithoutSpace(i))
+                                && (IsNextToComparisonOperator(i, -1) || IsNextToComparisonOperator(i, 1) || IsParenthesizedNullComparison(i)))
+                            {
+                                return true;
+                            }
+                            break;
+                    }
+                }
+                return false;
+            }
+
+            if (HasNullComparison())
+                return InvalidCommandTextReason.NullComparison;
             return null;
         }
     }

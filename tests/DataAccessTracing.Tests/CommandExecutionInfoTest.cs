@@ -576,6 +576,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void InvalidCommandTextExceptionMessageForNullComparison()
+        {
+            var info = CreateCommandExecutionInfo("SELECT 'command-text' FROM T WHERE A = NULL", CommandType.Text, [],
+                nameof(InvalidCommandTextExceptionMessageForNullComparison), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
+            Assert.Equal(InvalidCommandTextReason.NullComparison, ex.Reason);
+            Assert.Equal("A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead.", ex.Message);
+        }
+
+        [Fact]
         public void InvalidCommandTextExceptionThrowsWhenDetailsIsNull()
         {
             Assert.Throws<ArgumentNullException>("details", () => new InvalidCommandTextException(null!));

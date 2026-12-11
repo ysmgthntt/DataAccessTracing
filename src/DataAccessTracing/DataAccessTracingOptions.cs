@@ -214,9 +214,9 @@ namespace DataAccessTracing
         /// Gets or sets whether command text validation is enabled.
         /// </summary>
         /// <remarks>
-        /// The default is <see langword="false"/>. When enabled, the command text is checked before execution, without full SQL parsing, for a WHERE clause
-        /// that starts with an always-true condition (<c>1 = 1</c>, <c>2 &gt; 1</c> or <c>TRUE</c>) or a comparison of the same column or parameter (<c>A = A</c>).
-        /// The command text is checked before parameter expansion. Stored procedure calls are not checked.
+        /// The default is <see langword="false"/>. When enabled, the command text is checked before execution, without full SQL parsing, for mistakes
+        /// such as a WHERE clause that starts with an always-true condition (<c>1 = 1</c>) or a self-comparison (<c>A = A</c>), and comparisons with <c>NULL</c> (<c>A = NULL</c>).
+        /// The command text is checked before parameter expansion. Stored procedure calls are not checked. See <see cref="InvalidCommandTextReason"/> for details.
         /// When a mistake is detected, <see cref="DataAccessTraceHandler.OnInvalidCommandTextDetected"/> is called.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
