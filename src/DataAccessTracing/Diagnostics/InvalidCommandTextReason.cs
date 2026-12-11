@@ -35,5 +35,15 @@
         /// Handle this reason in a custom trace handler if all rows are intentionally updated or deleted.
         /// </remarks>
         MissingWhereClause,
+
+        /// <summary>
+        /// A condition in a WHERE, HAVING, ON or WHEN clause mixes AND and OR at the same level without parentheses, such as <c>A = 1 AND B = 2 OR C = 3</c>.
+        /// </summary>
+        /// <remarks>
+        /// AND is evaluated before OR, so the condition may not mean what was intended. Add parentheses to make the order clear.
+        /// The AND of <c>BETWEEN ... AND</c> is not counted.
+        /// Handle this reason in a custom trace handler if this rule is not used.
+        /// </remarks>
+        MixedAndOr,
     }
 }

@@ -598,6 +598,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void InvalidCommandTextExceptionMessageForMixedAndOr()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE A = 1 AND B = 2 OR C = 3", CommandType.Text, [],
+                nameof(InvalidCommandTextExceptionMessageForMixedAndOr), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
+            Assert.Equal(InvalidCommandTextReason.MixedAndOr, ex.Reason);
+            Assert.Equal("A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.", ex.Message);
+        }
+
+        [Fact]
         public void InvalidCommandTextExceptionThrowsWhenDetailsIsNull()
         {
             Assert.Throws<ArgumentNullException>("details", () => new InvalidCommandTextException(null!));

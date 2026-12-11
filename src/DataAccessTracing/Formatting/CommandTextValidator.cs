@@ -29,13 +29,14 @@ namespace DataAccessTracing.Formatting
         private static readonly string[] s_joinHintWords = ["LOOP", "HASH", "MERGE", "REMOTE"];
 
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
-        private static readonly string[] s_requiredWords = ["WHERE", "NULL", "UPDATE", "DELETE"];
+        private static readonly string[] s_requiredWords = ["WHERE", "NULL", "UPDATE", "DELETE", "AND"];
 
         // コマンドテキストに書き方の誤りがあれば、その理由を返す。
         // - AlwaysTrueCondition: WHERE の直後の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
         // - SelfComparison: WHERE の直後の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
+        // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // WHERE の直後の判定では、式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
         internal static InvalidCommandTextReason? Validate(string commandText, ParameterBindingMode bindingMode)
         {
@@ -46,6 +47,7 @@ namespace DataAccessTracing.Formatting
 
             // 方言によって字句の区切りが変わる場合は、文字列やコメントの中を条件と誤認しないよう検証しない。
             // 入れ子のコメント (/* /* */ */) は、 PostgreSQL や SQL Server では入れ子になるが、 MySQL や Oracle では最初の */ で終わる。
+            // 単独の # は MySQL では行末までのコメントになる (PostgreSQL では演算子)。 #T (SQL Server の一時テーブル) は 1 つの語になるため該当しない。
             for (int i = 0; i < allTokens.Count; i++)
             {
                 var token = allTokens[i];
@@ -53,6 +55,8 @@ namespace DataAccessTracing.Formatting
                     return null;
                 if (token.Kind == SqlTokenKind.Comment && commandText[token.Start] == '/'
                     && commandText.IndexOf("/*", token.Start + 2, token.Length - 2, StringComparison.Ordinal) >= 0)
+                    return null;
+                if (token.Kind == SqlTokenKind.Word && token.Length == 1 && commandText[token.Start] == '#')
                     return null;
             }
 
@@ -65,9 +69,11 @@ namespace DataAccessTracing.Formatting
 
             bool Is(int index, SqlTokenKind kind) => index >= 0 && index < tokens.Count && tokens[index].Kind == kind;
 
+            // : の直後の語 (:and、 :end、 :null など) は名前付きパラメーターの名前のため、キーワードとみなさない。
             bool IsWord(int index, string word)
                 => Is(index, SqlTokenKind.Word) && tokens[index].Length == word.Length
-                    && string.Compare(commandText, tokens[index].Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
+                    && string.Compare(commandText, tokens[index].Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0
+                    && !(IsSymbol(index - 1, ':') && FollowsWithoutSpace(index));
 
             // Other は 1 文字ずつの字句になる。
             bool IsSymbol(int index, char symbol) => Is(index, SqlTokenKind.Other) && commandText[tokens[index].Start] == symbol;
@@ -225,6 +231,12 @@ namespace DataAccessTracing.Formatting
                     return InvalidCommandTextReason.SelfComparison;
             }
 
+            bool IsConditionClauseWord(int index) => Array.Exists(s_conditionClauseWords, word => IsWord(index, word));
+
+            // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
+            bool IsOtherClauseWord(int index)
+                => Array.Exists(s_otherClauseWords, word => IsWord(index, word)) && !(IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT"));
+
             // 比較演算子で NULL と比較する条件は、 IS NULL / IS NOT NULL の書き間違い。比較の結果は UNKNOWN になり、真にならない。
             bool HasNullComparison()
             {
@@ -249,7 +261,7 @@ namespace DataAccessTracing.Formatting
                 // 条件の始まり (WHERE などの句、 AND / OR / NOT、外側の括弧、引数の区切り) か。
                 bool IsConditionStart(int index)
                     => IsOpenRoundParenthesis(index) || Is(index, SqlTokenKind.Comma)
-                        || Array.Exists(s_conditionClauseWords, word => IsWord(index, word))
+                        || IsConditionClauseWord(index)
                         || IsWord(index, "AND") || IsWord(index, "OR") || IsWord(index, "NOT");
 
                 // NULL だけを囲む丸括弧を外側へたどり、括弧の前後に比較演算子があるか ((NULL) = A、 A = ((NULL)) など)。
@@ -295,17 +307,15 @@ namespace DataAccessTracing.Formatting
                                 if (outer.Count > 0)
                                     isInCondition = outer.Pop();
                             }
-                            else if (Array.Exists(s_conditionClauseWords, word => IsWord(i, word)))
+                            else if (IsConditionClauseWord(i))
                             {
                                 isInCondition = true;
                             }
-                            // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
-                            else if (Array.Exists(s_otherClauseWords, word => IsWord(i, word)) && !(IsWord(i, "FROM") && IsWord(i - 1, "DISTINCT")))
+                            else if (IsOtherClauseWord(i))
                             {
                                 isInCondition = false;
                             }
-                            // :null は NULL ではなく、名前が null のパラメーター。
-                            else if (isInCondition && IsWord(i, "NULL") && !(IsSymbol(i - 1, ':') && FollowsWithoutSpace(i))
+                            else if (isInCondition && IsWord(i, "NULL")
                                 && (IsNextToComparisonOperator(i, -1) || IsNextToComparisonOperator(i, 1) || IsParenthesizedNullComparison(i)))
                             {
                                 return true;
@@ -395,7 +405,89 @@ namespace DataAccessTracing.Formatting
 
             if (HasUpdateOrDeleteWithoutWhere())
                 return InvalidCommandTextReason.MissingWhereClause;
+
+            // 括弧なしで AND と OR を混ぜた条件は、 AND が先に評価されるため、意図と違う条件になりやすい。
+            bool HasMixedAndOr()
+            {
+                // 括弧と CASE の段ごとに、 AND と OR を数える。外側の段の状態は、閉じるまで outer に保存する。
+                // 条件を書く句の範囲は HasNullComparison と同じとし、句が変わると数え直す。
+                var outer = new Stack<LogicalOperatorLevel>();
+                var level = new LogicalOperatorLevel(isInCondition: false);
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    switch (tokens[i].Kind)
+                    {
+                        case SqlTokenKind.OpenParenthesis:
+                            outer.Push(level);
+                            level = new LogicalOperatorLevel(level.IsInCondition);
+                            break;
+                        case SqlTokenKind.CloseParenthesis when outer.Count > 0:
+                            level = outer.Pop();
+                            break;
+                        case SqlTokenKind.Semicolon:
+                            outer.Clear();
+                            level = new LogicalOperatorLevel(isInCondition: false);
+                            break;
+                        case SqlTokenKind.Word:
+                            if (IsWord(i, "CASE"))
+                            {
+                                outer.Push(level);
+                                level = new LogicalOperatorLevel(isInCondition: false);
+                            }
+                            else if (IsWord(i, "END"))
+                            {
+                                if (outer.Count > 0)
+                                    level = outer.Pop();
+                            }
+                            else if (IsConditionClauseWord(i))
+                            {
+                                level = new LogicalOperatorLevel(isInCondition: true);
+                            }
+                            else if (IsOtherClauseWord(i))
+                            {
+                                level = new LogicalOperatorLevel(isInCondition: false);
+                            }
+                            else if (IsWord(i, "BETWEEN"))
+                            {
+                                level.IsInBetween = true;
+                            }
+                            // BETWEEN x AND y の AND は、論理演算子ではない。
+                            else if (IsWord(i, "AND"))
+                            {
+                                if (level.IsInBetween)
+                                    level.IsInBetween = false;
+                                else
+                                    level.HasAnd = true;
+                            }
+                            else if (IsWord(i, "OR"))
+                            {
+                                level.HasOr = true;
+                            }
+
+                            if (level.IsInCondition && level.HasAnd && level.HasOr)
+                                return true;
+                            break;
+                    }
+                }
+                return false;
+            }
+
+            if (HasMixedAndOr())
+                return InvalidCommandTextReason.MixedAndOr;
             return null;
+        }
+
+        // AND と OR の混在の検出で、括弧や CASE の段ごとに持つ状態。
+        private sealed class LogicalOperatorLevel(bool isInCondition)
+        {
+            public bool IsInCondition { get; } = isInCondition;
+
+            public bool HasAnd { get; set; }
+
+            public bool HasOr { get; set; }
+
+            // BETWEEN の後で、対になる AND をまだ読んでいないか。
+            public bool IsInBetween { get; set; }
         }
     }
 }
