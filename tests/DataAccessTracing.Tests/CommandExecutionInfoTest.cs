@@ -845,6 +845,66 @@ namespace DataAccessTracing.Tests
                 , storedProcInfo.GetParameterExpandedCommandText());
         }
 
+        // 配列は PostgreSQL の配列の書き方にし、要素は要素の型から引用符で囲むかを決める。byte[] は配列ではなくバイナリとして扱う。
+        // 日時や Guid の配列は、text[] にならないよう配列全体を型変換する。入れ子の配列は外側だけを型変換する。
+        // 空やすべての要素が null の配列は文字列の形にし、宣言された要素の型で型変換する (要素の型が object の場合は型変換しない)。
+        // UTC の日時には +00 を付ける。
+        [Fact]
+        public void ArrayParameterValueTest()
+        {
+            var guid = new Guid("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@Ints", Value = new[] { 1, 3 }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Texts", Value = new List<string?> { "a", "it's", null }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Dates", Value = new DateTime?[] { null, new DateTime(2024, 1, 2, 3, 4, 5) }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@UtcDates", Value = new[] { new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc) }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Offsets", Value = new[] { new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.FromHours(9)) }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Guids", Value = new[] { guid }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Spans", Value = new[] { new TimeSpan(1, 2, 3), new TimeSpan(1, 2, 3, 4, 500), -new TimeSpan(1, 2, 3, 4) }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Nested", Value = new[] { new[] { 1, 2 }, new[] { 3 } }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@NestedGuids", Value = new[] { new[] { guid } }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Empty", Value = new int[0], DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Nulls", Value = new Guid?[] { null, null }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@NestedNulls", Value = new[] { new int?[] { null }, new int?[] { null } }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@EmptyTexts", Value = new List<string>(), DbType = DbType.Object },
+                new TestParameter { ParameterName = "@NullDates", Value = new DateTime?[] { null }, DbType = DbType.Object },
+                new TestParameter { ParameterName = "@EmptyObjects", Value = new object[0], DbType = DbType.Object },
+                new TestParameter { ParameterName = "@Bytes", Value = new byte[] { 0x01 }, DbType = DbType.Binary },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT @Ints, @Texts, @Dates, @UtcDates, @Offsets, @Guids, @Spans, @Nested, @NestedGuids, @Empty, @NestedNulls, @Nulls, @EmptyTexts, @NullDates, @EmptyObjects, @Bytes", CommandType.Text, parameters, nameof(ArrayParameterValueTest), s_traceHandler, false);
+            Assert.Equal("SELECT ARRAY[1, 3], ARRAY['a', 'it''s', NULL], ARRAY[NULL, '2024-01-02 03:04:05']::timestamp[], "
+                + "ARRAY['2024-01-02 03:04:05+00']::timestamptz[], ARRAY['2024-01-02 03:04:05 +09:00']::timestamptz[], "
+                + "ARRAY['3f2504e0-4f89-11d3-9a0c-0305e82c3301']::uuid[], ARRAY['01:02:03', '1 02:03:04.5', '-1 -02:03:04']::interval[], "
+                + "ARRAY[ARRAY[1, 2], ARRAY[3]], ARRAY[ARRAY['3f2504e0-4f89-11d3-9a0c-0305e82c3301']]::uuid[], "
+                + "'{}'::integer[], '{{NULL}, {NULL}}'::integer[], '{NULL, NULL}'::uuid[], '{}'::text[], '{NULL}'::timestamp[], '{}', 0x01", info.GetParameterExpandedCommandText());
+            var nl = Environment.NewLine;
+
+            // 整形しても、配列の要素の区切りでは改行しない。
+            var selectInfo = CreateCommandExecutionInfo("SELECT @Ints AS a, b FROM T", CommandType.Text, parameters, nameof(ArrayParameterValueTest), s_traceHandler, false);
+            Assert.Equal("SELECT ARRAY[1, 3] AS a" + nl + "     , b" + nl + "  FROM T", selectInfo.GetFormattedExpandedCommandText());
+
+            var storedProcInfo = CreateCommandExecutionInfo("TestProc", CommandType.StoredProcedure, parameters, nameof(ArrayParameterValueTest), s_traceHandler, false);
+            Assert.Equal("TestProc"
+                + nl + "@Ints (Object): ARRAY[1, 3]"
+                + nl + "@Texts (Object): ARRAY[a, it's, NULL]"
+                + nl + "@Dates (Object): ARRAY[NULL, 2024-01-02 03:04:05]"
+                + nl + "@UtcDates (Object): ARRAY[2024-01-02 03:04:05+00]"
+                + nl + "@Offsets (Object): ARRAY[2024-01-02 03:04:05 +09:00]"
+                + nl + "@Guids (Object): ARRAY[3f2504e0-4f89-11d3-9a0c-0305e82c3301]"
+                + nl + "@Spans (Object): ARRAY[01:02:03, 1 02:03:04.5, -1 -02:03:04]"
+                + nl + "@Nested (Object): ARRAY[ARRAY[1, 2], ARRAY[3]]"
+                + nl + "@NestedGuids (Object): ARRAY[ARRAY[3f2504e0-4f89-11d3-9a0c-0305e82c3301]]"
+                + nl + "@Empty (Object): {}"
+                + nl + "@Nulls (Object): {NULL, NULL}"
+                + nl + "@NestedNulls (Object): {{NULL}, {NULL}}"
+                + nl + "@EmptyTexts (Object): {}"
+                + nl + "@NullDates (Object): {NULL}"
+                + nl + "@EmptyObjects (Object): {}"
+                + nl + "@Bytes (Binary): 0x01"
+                , storedProcInfo.GetParameterExpandedCommandText());
+        }
+
         [Fact]
         public void GuidParameterValueTest()
         {

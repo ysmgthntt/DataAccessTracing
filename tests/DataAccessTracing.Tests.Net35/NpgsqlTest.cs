@@ -12,6 +12,10 @@
 
         [Fact]
         // No test
+        public void ArrayParametersAreExpandedAsPostgreSqlArrays() { }
+
+        [Fact]
+        // No test
         public void DapperParametersWithoutPrefixAreExpanded() { }
 
         [Fact]

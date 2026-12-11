@@ -42,6 +42,20 @@ namespace DataAccessTracing.Tests
                 " WHERE A = 'it''s, AND'"), SqlFormatter.Format(sql));
         }
 
+        // PostgreSQL の ARRAY[...] の角かっこは引用符付き識別子ではなく括弧として扱い、中の文字列リテラルの ] で区切りが終わらない。
+        // 要素の区切りのカンマでは改行しない。ARRAY に続かない角かっこは、引用符付き識別子のまま扱う。
+        [Fact]
+        public void TreatsArrayBracketsAsParentheses()
+        {
+            var sql = "SELECT ARRAY['] FROM X', 'a'] AS a, array [ARRAY[1, 2], ARRAY[3, 4]] AS b, [c, d] FROM T WHERE x = ANY(ARRAY['] AND y'])";
+            Assert.Equal(Lines(
+                "SELECT ARRAY['] FROM X', 'a'] AS a",
+                "     , array [ARRAY[1, 2], ARRAY[3, 4]] AS b",
+                "     , [c, d]",
+                "  FROM T",
+                " WHERE x = ANY(ARRAY['] AND y'])"), SqlFormatter.Format(sql));
+        }
+
         [Fact]
         public void DoesNotBreakInsideNonQueryParentheses()
         {
