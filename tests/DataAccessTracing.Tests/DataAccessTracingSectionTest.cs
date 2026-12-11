@@ -158,6 +158,35 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ApplyTo_AddsToInitialLists()
+        {
+            var initial = DataAccessTracingOptions.CreateDefault();
+
+            var options = ApplySection("""
+                <dataAccessTracing additionalSensitiveParameterNameKeywords=" email , phone ,, " additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data." />
+                """);
+
+            Assert.Equal(initial.SensitiveParameterNameKeywords.Concat(new[] { "email", "phone" }), options.SensitiveParameterNameKeywords);
+            Assert.Equal(initial.StackTraceExcludedNamespacePrefixes.Concat(new[] { "MyCompany.Data." }), options.StackTraceExcludedNamespacePrefixes);
+        }
+
+        [Fact]
+        public void ApplyTo_AddsToReplacedLists()
+        {
+            // 置き換え用の属性と両方を指定すると、置き換えた一覧に追加する。
+            var options = ApplySection("""
+                <dataAccessTracing
+                    additionalSensitiveParameterNameKeywords="email"
+                    sensitiveParameterNameKeywords="secret"
+                    additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data."
+                    stackTraceExcludedNamespacePrefixes="" />
+                """);
+
+            Assert.Equal(new[] { "secret", "email" }, options.SensitiveParameterNameKeywords);
+            Assert.Equal(new[] { "MyCompany.Data." }, options.StackTraceExcludedNamespacePrefixes);
+        }
+
+        [Fact]
         public void ApplyTo_ThrowsWithLocation_WhenValueIsOutOfRange()
         {
             var exception = Assert.Throws<ConfigurationErrorsException>(() => ApplySection("""
