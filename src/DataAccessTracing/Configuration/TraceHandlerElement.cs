@@ -6,7 +6,7 @@ using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing.Configuration
 {
-    // dataAccessTracing セクションの traceHandler 要素。DataAccessTrace.DefaultOptions のハンドラーを type の型で作成する。
+    // dataAccessTracing セクションの defaultOptions 要素の traceHandler 要素。DataAccessTrace.DefaultOptions のハンドラーを type の型で作成する。
     // type 以外の属性は type のハンドラーの public プロパティに対応し、作成後に構成ファイルに書かれた順に設定する。
     // 属性はハンドラーの型によって異なるため、定義せずに未定義の属性として受け取る。
     internal sealed class TraceHandlerElement : ConfigurationElement

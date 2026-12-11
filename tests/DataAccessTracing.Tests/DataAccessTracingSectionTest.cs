@@ -98,18 +98,20 @@ namespace DataAccessTracing.Tests
         public void ApplyTo_SetsSpecifiedValues()
         {
             var options = ApplySection($"""
-                <dataAccessTracing
-                    isParameterValidationEnabled="true"
-                    parameterBindingMode="OraclePositional"
-                    sensitiveParameterNameKeywords="secret,pin"
-                    isParameterInfoValueMaskingEnabled="true"
-                    isCallerMethodCaptureEnabled="false"
-                    stackTraceExcludedNamespacePrefixes="System.,MyCompany.Data."
-                    isAsyncCallerMethodResolutionEnabled="true"
-                    longOpenConnectionThreshold="00:00:30"
-                    longRunningTransactionThreshold="00:01:00"
-                    openConnectionCountThreshold="50">
-                  <traceHandler type="{typeof(ConfiguredTraceHandler).AssemblyQualifiedName}" />
+                <dataAccessTracing>
+                  <defaultOptions
+                      isParameterValidationEnabled="true"
+                      parameterBindingMode="OraclePositional"
+                      sensitiveParameterNameKeywords="secret,pin"
+                      isParameterInfoValueMaskingEnabled="true"
+                      isCallerMethodCaptureEnabled="false"
+                      stackTraceExcludedNamespacePrefixes="System.,MyCompany.Data."
+                      isAsyncCallerMethodResolutionEnabled="true"
+                      longOpenConnectionThreshold="00:00:30"
+                      longRunningTransactionThreshold="00:01:00"
+                      openConnectionCountThreshold="50">
+                    <traceHandler type="{typeof(ConfiguredTraceHandler).AssemblyQualifiedName}" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """);
 
@@ -131,7 +133,7 @@ namespace DataAccessTracing.Tests
         {
             var initial = DataAccessTracingOptions.CreateDefault();
 
-            var options = ApplySection("""<dataAccessTracing openConnectionCountThreshold="10" />""");
+            var options = ApplySection("""<dataAccessTracing><defaultOptions openConnectionCountThreshold="10" /></dataAccessTracing>""");
 
             Assert.IsType<DefaultDataAccessTraceHandler>(options.TraceHandler);
             Assert.False(options.IsParameterValidationEnabled);
@@ -150,7 +152,9 @@ namespace DataAccessTracing.Tests
         public void ApplyTo_SplitsListsAndRemovesEmptyItems()
         {
             var options = ApplySection("""
-                <dataAccessTracing sensitiveParameterNameKeywords=" secret , pin ,, " stackTraceExcludedNamespacePrefixes="" />
+                <dataAccessTracing>
+                  <defaultOptions sensitiveParameterNameKeywords=" secret , pin ,, " stackTraceExcludedNamespacePrefixes="" />
+                </dataAccessTracing>
                 """);
 
             Assert.Equal(new[] { "secret", "pin" }, options.SensitiveParameterNameKeywords);
@@ -163,7 +167,9 @@ namespace DataAccessTracing.Tests
             var initial = DataAccessTracingOptions.CreateDefault();
 
             var options = ApplySection("""
-                <dataAccessTracing additionalSensitiveParameterNameKeywords=" email , phone ,, " additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data." />
+                <dataAccessTracing>
+                  <defaultOptions additionalSensitiveParameterNameKeywords=" email , phone ,, " additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data." />
+                </dataAccessTracing>
                 """);
 
             Assert.Equal(initial.SensitiveParameterNameKeywords.Concat(new[] { "email", "phone" }), options.SensitiveParameterNameKeywords);
@@ -175,11 +181,13 @@ namespace DataAccessTracing.Tests
         {
             // 置き換え用の属性と両方を指定すると、置き換えた一覧に追加する。
             var options = ApplySection("""
-                <dataAccessTracing
-                    additionalSensitiveParameterNameKeywords="email"
-                    sensitiveParameterNameKeywords="secret"
-                    additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data."
-                    stackTraceExcludedNamespacePrefixes="" />
+                <dataAccessTracing>
+                  <defaultOptions
+                      additionalSensitiveParameterNameKeywords="email"
+                      sensitiveParameterNameKeywords="secret"
+                      additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data."
+                      stackTraceExcludedNamespacePrefixes="" />
+                </dataAccessTracing>
                 """);
 
             Assert.Equal(new[] { "secret", "email" }, options.SensitiveParameterNameKeywords);
@@ -190,13 +198,15 @@ namespace DataAccessTracing.Tests
         public void ApplyTo_ThrowsWithLocation_WhenValueIsOutOfRange()
         {
             var exception = Assert.Throws<ConfigurationErrorsException>(() => ApplySection("""
-                <dataAccessTracing longOpenConnectionThreshold="-00:00:01" />
+                <dataAccessTracing>
+                  <defaultOptions longOpenConnectionThreshold="-00:00:01" />
+                </dataAccessTracing>
                 """));
 
             Assert.Contains("'longOpenConnectionThreshold'", exception.Message);
             Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
-            // CreateConfig の 6 行目にセクションがある。
-            Assert.Equal(6, exception.Line);
+            // CreateConfig の 6 行目にセクションがあり、次の行に defaultOptions 要素がある。
+            Assert.Equal(7, exception.Line);
         }
 
         [Fact]
@@ -204,14 +214,16 @@ namespace DataAccessTracing.Tests
         {
             var exception = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(TraceHandlerWithoutDefaultConstructor).AssemblyQualifiedName}" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(TraceHandlerWithoutDefaultConstructor).AssemblyQualifiedName}" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """));
 
             Assert.Contains("cannot be created", exception.Message);
             Assert.IsType<MissingMethodException>(exception.InnerException);
-            // CreateConfig の 6 行目にセクションがあり、次の行に traceHandler 要素がある。
-            Assert.Equal(7, exception.Line);
+            // CreateConfig の 6 行目にセクションがあり、その 2 行後に traceHandler 要素がある。
+            Assert.Equal(8, exception.Line);
         }
 
         [Fact]
@@ -219,8 +231,10 @@ namespace DataAccessTracing.Tests
         {
             var options = ApplySection($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}"
-                      flag="true" count="5" interval="00:00:30" mode="OraclePositional" text="abc" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}"
+                        flag="true" count="5" interval="00:00:30" mode="OraclePositional" text="abc" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """);
 
@@ -238,10 +252,14 @@ namespace DataAccessTracing.Tests
             // 子の構成ファイルで traceHandler 要素を指定しなくても、親の構成ファイルのハンドラーを使う。
             var options = ApplyInheritedSection($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """, """
-                <dataAccessTracing openConnectionCountThreshold="10" />
+                <dataAccessTracing>
+                  <defaultOptions openConnectionCountThreshold="10" />
+                </dataAccessTracing>
                 """);
 
             Assert.True(Assert.IsType<ConfigurableTraceHandler>(options.TraceHandler).Flag);
@@ -254,11 +272,15 @@ namespace DataAccessTracing.Tests
             // 子の構成ファイルで指定した属性だけを上書きし、指定していない属性は親の構成ファイルの値を使う。
             var options = ApplyInheritedSection($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" count="1" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" count="1" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """, """
                 <dataAccessTracing>
-                  <traceHandler count="2" text="child" />
+                  <defaultOptions>
+                    <traceHandler count="2" text="child" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """);
 
@@ -276,12 +298,14 @@ namespace DataAccessTracing.Tests
             {
                 var exception = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
                     <dataAccessTracing>
-                      <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" {attribute}="1" />
+                      <defaultOptions>
+                        <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" {attribute}="1" />
+                      </defaultOptions>
                     </dataAccessTracing>
                     """));
 
                 Assert.Contains($"'{attribute}'", exception.Message);
-                Assert.Equal(7, exception.Line);
+                Assert.Equal(8, exception.Line);
             }
         }
 
@@ -290,16 +314,20 @@ namespace DataAccessTracing.Tests
         {
             var conversion = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" count="abc" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" count="abc" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """));
             Assert.Contains("'count'", conversion.Message);
-            Assert.Equal(7, conversion.Line);
+            Assert.Equal(8, conversion.Line);
 
             // set アクセサーの例外は、TargetInvocationException を除いた原因の例外になる。
             var setter = Assert.Throws<ConfigurationErrorsException>(() => ApplySection($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" positive="0" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" positive="0" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """));
             Assert.Contains("'positive'", setter.Message);
@@ -312,14 +340,16 @@ namespace DataAccessTracing.Tests
             // 型や値の誤り、属性名の誤りは、構成の読み込みで例外になる。
             var sections = new[]
             {
-                $"""<dataAccessTracing><traceHandler type="{typeof(string).AssemblyQualifiedName}" /></dataAccessTracing>""",
-                """<dataAccessTracing><traceHandler type="No.Such.TraceHandler, No.Such.Assembly" /></dataAccessTracing>""",
-                """<dataAccessTracing><traceHandler /></dataAccessTracing>""",
+                $"""<dataAccessTracing><defaultOptions><traceHandler type="{typeof(string).AssemblyQualifiedName}" /></defaultOptions></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions><traceHandler type="No.Such.TraceHandler, No.Such.Assembly" /></defaultOptions></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions><traceHandler /></defaultOptions></dataAccessTracing>""",
                 """<dataAccessTracing><defaultDataAccessTraceHandler unknown="true" /></dataAccessTracing>""",
-                """<dataAccessTracing traceHandler="MyApp.MyTraceHandler, MyApp" />""",
-                """<dataAccessTracing parameterBindingMode="Unknown" />""",
-                """<dataAccessTracing isParameterValidationEnabled="yes" />""",
-                """<dataAccessTracing isParameterValidationEnable="true" />""",
+                """<dataAccessTracing><defaultOptions parameterBindingMode="Unknown" /></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions isParameterValidationEnabled="yes" /></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions isParameterValidationEnable="true" /></dataAccessTracing>""",
+                // オプションの属性と traceHandler 要素は defaultOptions 要素にだけ書ける。
+                """<dataAccessTracing isParameterValidationEnabled="true" />""",
+                """<dataAccessTracing><traceHandler type="MyApp.MyTraceHandler, MyApp" /></dataAccessTracing>""",
             };
             foreach (var section in sections)
                 Assert.Throws<ConfigurationErrorsException>(() => ApplySection(section));
@@ -332,7 +362,9 @@ namespace DataAccessTracing.Tests
         public void DefaultOptions_UsesConfiguration()
         {
             var result = TestHelper.RunInDomain(CreateConfig("""
-                <dataAccessTracing isParameterValidationEnabled="true" openConnectionCountThreshold="10" />
+                <dataAccessTracing>
+                  <defaultOptions isParameterValidationEnabled="true" openConnectionCountThreshold="10" />
+                </dataAccessTracing>
                 """), static () =>
             {
                 var defaults = DataAccessTrace.DefaultOptions;
@@ -355,7 +387,9 @@ namespace DataAccessTracing.Tests
         public void DefaultOptions_ThrowsOnEveryAccess_WhenConfigurationIsInvalid()
         {
             var result = TestHelper.RunInDomain(CreateConfig("""
-                <dataAccessTracing longOpenConnectionThreshold="-00:00:01" />
+                <dataAccessTracing>
+                  <defaultOptions longOpenConnectionThreshold="-00:00:01" />
+                </dataAccessTracing>
                 """), static () =>
             {
                 // 型の初期化の失敗 (TypeInitializationException) にはならず、アクセスのたびに構成の例外になる。
@@ -388,7 +422,9 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(ReentrantTraceHandler).AssemblyQualifiedName}" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ReentrantTraceHandler).AssemblyQualifiedName}" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -432,7 +468,9 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(SlowTraceHandler).AssemblyQualifiedName}" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(SlowTraceHandler).AssemblyQualifiedName}" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -478,7 +516,9 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig($"""
                 <dataAccessTracing>
-                  <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isCommandExceptionTraceEnabled="false" />
+                  <defaultOptions>
+                    <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isCommandExceptionTraceEnabled="false" />
+                  </defaultOptions>
                   <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" />
                 </dataAccessTracing>
                 """), static () =>
