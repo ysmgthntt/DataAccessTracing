@@ -23,6 +23,9 @@ namespace DataAccessTracing.Tests
         private static void AssertNullComparison(params string[] commandTexts)
             => AssertReason(InvalidCommandTextReason.NullComparison, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertMissingWhereClause(params string[] commandTexts)
+            => AssertReason(InvalidCommandTextReason.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -233,7 +236,6 @@ namespace DataAccessTracing.Tests
         public void DoesNotDetectNullAssignments()
         {
             AssertNotDetected(
-                "UPDATE T SET A = NULL",
                 "UPDATE T SET A = NULL WHERE B = @b",
                 "UPDATE T SET A = (SELECT B FROM U WHERE C = 1), B = NULL WHERE D = @d",
                 "INSERT INTO T (A) VALUES (NULL)",
@@ -273,6 +275,120 @@ namespace DataAccessTracing.Tests
             AssertNullComparison(
                 "SELECT A FROM T WHERE A IS DISTINCT FROM B AND C = NULL",
                 "SELECT A FROM T WHERE A IS NOT DISTINCT FROM NULL AND C = NULL");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteWithoutWhere()
+        {
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1",
+                "update t set a = 1",
+                "UPDATE T SET A = NULL",
+                "DELETE FROM T",
+                "DELETE T",
+                "DELETE FROM T;",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1)",
+                "DELETE FROM T RETURNING A",
+                "UPDATE TOP (10) T SET A = 1",
+                "WITH X AS (SELECT A FROM U WHERE B = 1) DELETE FROM T",
+                "SELECT A FROM T WHERE B = 1; DELETE FROM T",
+                "DELETE FROM T WHERE A = 1; UPDATE T SET A = 1");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteWithoutJoinCondition()
+        {
+            // 結合条件のない結合は、すべての行が対象になる。
+            AssertMissingWhereClause(
+                "DELETE FROM T USING U",
+                "UPDATE T SET A = U.A FROM U",
+                "UPDATE T SET A = 1 FROM T CROSS JOIN U");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteWithOnlyOuterJoinCondition()
+        {
+            // 外部結合の ON は、結合されない側の行も残すため絞り込みにならない。
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1 FROM T LEFT JOIN U ON T.B = U.B",
+                "DELETE T FROM T LEFT OUTER JOIN U ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM U RIGHT JOIN T ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM T FULL OUTER JOIN U ON T.B = U.B",
+                "UPDATE T LEFT JOIN U ON T.B = U.B SET T.A = 1");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteWithOnlyOuterJoinConditionWithJoinHint()
+        {
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1 FROM T LEFT HASH JOIN U ON T.B = U.B",
+                "DELETE T FROM T LEFT OUTER MERGE JOIN U ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM U RIGHT LOOP JOIN T ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM T FULL OUTER REMOTE JOIN U ON T.B = U.B");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteFollowedByStatementWithoutSemicolon()
+        {
+            // 次の文の WHERE は、 UPDATE / DELETE の対象を絞り込まない。
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1 SELECT A FROM T WHERE B = 1",
+                "DELETE FROM T INSERT INTO T (A) SELECT A FROM U WHERE B = 1",
+                "UPDATE T SET A = 1 UPDATE U SET A = 1 WHERE B = 1",
+                "DELETE FROM T MERGE INTO U USING V ON U.A = V.A WHEN MATCHED THEN DELETE");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteInCommonTableExpression()
+        {
+            AssertMissingWhereClause(
+                "WITH X AS (DELETE FROM T RETURNING *) SELECT * FROM X WHERE A = 1",
+                "WITH X AS (SELECT A FROM U WHERE B = 1), Y AS (UPDATE T SET A = 1 RETURNING *) SELECT * FROM Y",
+                "WITH X AS MATERIALIZED (DELETE FROM T RETURNING *) SELECT * FROM X",
+                "WITH X AS NOT MATERIALIZED (DELETE FROM T RETURNING *) SELECT * FROM X");
+        }
+
+        [Fact]
+        public void DoesNotDetectUpdateAndDeleteWithFilter()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1 WHERE B = @b",
+                "DELETE FROM T WHERE A = @a",
+                "UPDATE T SET A = 1 WHERE CURRENT OF C",
+                "UPDATE T SET A = (SELECT B FROM U) WHERE C = @c",
+                "UPDATE T SET A = U.A FROM T JOIN U ON T.B = U.B",
+                "UPDATE T JOIN U ON T.B = U.B SET T.A = U.A",
+                "DELETE T FROM T INNER JOIN U ON T.B = U.B",
+                "WITH X AS (SELECT A FROM U) DELETE FROM T WHERE A IN (SELECT A FROM X)",
+                "WITH X AS (DELETE FROM T WHERE A = 1 RETURNING *) SELECT * FROM X",
+                "UPDATE T WITH (ROWLOCK) SET A = 1 WHERE B = 1",
+                "UPDATE T SET A = 1 WHERE B = 1 SELECT A FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectUpdateAndDeleteWithInnerJoinOrWhereWithOuterJoin()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1 FROM T INNER JOIN U ON T.B = U.B LEFT JOIN V ON U.C = V.C",
+                "UPDATE T SET A = 1 FROM T LEFT JOIN U ON T.B = U.B WHERE U.B IS NULL",
+                "DELETE T FROM T LEFT MERGE JOIN U ON T.B = U.B WHERE U.C = 1",
+                "UPDATE T SET A = 1 FROM T INNER HASH JOIN U ON T.B = U.B");
+        }
+
+        [Fact]
+        public void DoesNotDetectUpdateAndDeleteKeywordsInOtherStatements()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE B = @b FOR UPDATE",
+                "INSERT INTO T (A) VALUES (1) ON DUPLICATE KEY UPDATE A = 2",
+                "INSERT INTO T (A) VALUES (1) ON CONFLICT (A) DO UPDATE SET B = 2",
+                "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED THEN UPDATE SET B = U.B WHEN NOT MATCHED BY SOURCE THEN DELETE",
+                "ALTER TABLE T ADD FOREIGN KEY (A) REFERENCES U (A) ON DELETE CASCADE ON UPDATE CASCADE",
+                "GRANT UPDATE, DELETE ON T TO U",
+                "UPDATE STATISTICS T",
+                "SELECT 'DELETE FROM T' FROM U WHERE A = @a",
+                "SELECT A FROM T WHERE B = @b -- DELETE FROM T",
+                "INSERT INTO T (A) VALUES (1)");
         }
 
         [Fact]

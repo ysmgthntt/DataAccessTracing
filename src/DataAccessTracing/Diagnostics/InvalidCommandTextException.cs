@@ -41,6 +41,7 @@
                 InvalidCommandTextReason.AlwaysTrueCondition => "The WHERE clause starts with a condition that is always true.",
                 InvalidCommandTextReason.SelfComparison => "The WHERE clause starts with a comparison of the same column or parameter.",
                 InvalidCommandTextReason.NullComparison => "A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead.",
+                InvalidCommandTextReason.MissingWhereClause => "An UPDATE or DELETE statement has no WHERE clause.",
                 _ => $"An invalid command text was detected ({details.Reason}).",
             };
         }

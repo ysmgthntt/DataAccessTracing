@@ -25,5 +25,15 @@
         /// Such a comparison is never true. Use <c>IS NULL</c> or <c>IS NOT NULL</c> instead.
         /// </remarks>
         NullComparison,
+
+        /// <summary>
+        /// An UPDATE or DELETE statement has no WHERE clause, so all rows may be affected.
+        /// </summary>
+        /// <remarks>
+        /// Statements whose rows are limited by an inner join condition (<c>INNER JOIN ... ON</c>) are not reported.
+        /// Statements with only outer join conditions (<c>LEFT</c> / <c>RIGHT</c> / <c>FULL JOIN</c>) are reported, even if the join limits the rows of the target table.
+        /// Handle this reason in a custom trace handler if all rows are intentionally updated or deleted.
+        /// </remarks>
+        MissingWhereClause,
     }
 }
