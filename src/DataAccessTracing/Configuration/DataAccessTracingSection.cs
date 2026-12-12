@@ -28,7 +28,14 @@ namespace DataAccessTracing.Configuration
         protected override ConfigurationPropertyCollection Properties => s_properties;
 
         // 構成ファイルのセクション。セクションが登録されていなければ null。
-        private static DataAccessTracingSection? Current => ConfigurationManager.GetSection(SectionName) as DataAccessTracingSection;
+        // 別の型で登録されている場合は、設定が無視されたことに気付けるよう例外にする。
+        private static DataAccessTracingSection? Current => ConfigurationManager.GetSection(SectionName) switch
+        {
+            null => null,
+            DataAccessTracingSection section => section,
+            var other => throw new ConfigurationErrorsException(
+                $"The '{SectionName}' configuration section must be of type '{typeof(DataAccessTracingSection).FullName}', but was '{other.GetType().FullName}'."),
+        };
 
         // 構成ファイルで DbProviderFactories の置き換えが有効か。セクションがなければ有効。
         internal static bool IsDbProviderFactoriesReplacementEnabledInConfiguration => Current?.IsDbProviderFactoriesReplacementEnabled ?? true;
@@ -37,7 +44,7 @@ namespace DataAccessTracing.Configuration
         internal static void ApplyConfiguration(DataAccessTracingOptions options) => Current?.ApplyTo(options);
 
         // 構成ファイルにセクションがあれば、defaultDataAccessTraceHandler 要素の値を初期値として反映する。
-        internal static void ApplyConfiguration(DefaultDataAccessTraceHandler handler) => Current?.DefaultDataAccessTraceHandlerElement.ApplyTo(handler);
+        internal static void ApplyConfiguration(DefaultDataAccessTraceHandler handler) => Current?.ApplyTo(handler);
 
         internal bool IsDbProviderFactoriesReplacementEnabled => (bool)this[s_isDbProviderFactoriesReplacementEnabled];
 
@@ -46,6 +53,8 @@ namespace DataAccessTracing.Configuration
         private DefaultDataAccessTraceHandlerElement DefaultDataAccessTraceHandlerElement => (DefaultDataAccessTraceHandlerElement)this[s_defaultDataAccessTraceHandler];
 
         internal void ApplyTo(DataAccessTracingOptions options) => DefaultOptionsElement.ApplyTo(options);
+
+        internal void ApplyTo(DefaultDataAccessTraceHandler handler) => DefaultDataAccessTraceHandlerElement.ApplyTo(handler);
     }
 }
 #endif

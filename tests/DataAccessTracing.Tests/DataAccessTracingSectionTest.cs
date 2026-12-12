@@ -597,6 +597,61 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ApplyTo_DoesNotInheritTraceHandlerAttributes_WhenChildChangesType()
+        {
+            // 親と異なる型に差し替えたときは、親の属性を引き継がない。
+            var replaced = ApplyInheritedSection($"""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" count="1" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """, $"""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfiguredTraceHandler).AssemblyQualifiedName}" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """);
+            Assert.IsType<ConfiguredTraceHandler>(replaced.TraceHandler);
+
+            // type より前に子自身の属性が書かれていても、子自身の属性だけが設定される。
+            var replacedWithOwnAttribute = ApplyInheritedSection($"""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" count="1" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """, $"""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <traceHandler hidden="abc" type="{typeof(DerivedTraceHandlerWithProperties).AssemblyQualifiedName}" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """);
+            var derived = Assert.IsType<DerivedTraceHandlerWithProperties>(replacedWithOwnAttribute.TraceHandler);
+            Assert.Equal("abc", derived.Hidden);
+
+            // 親と同じ型を明示したときは、親の属性を引き継いでマージする。
+            var sameType = ApplyInheritedSection($"""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" flag="true" count="1" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """, $"""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <traceHandler type="{typeof(ConfigurableTraceHandler).AssemblyQualifiedName}" count="2" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """);
+            var merged = Assert.IsType<ConfigurableTraceHandler>(sameType.TraceHandler);
+            Assert.True(merged.Flag);
+            Assert.Equal(2, merged.Count);
+        }
+
+        [Fact]
         public void ApplyTo_Throws_WhenTraceHandlerAttributeDoesNotMatchProperty()
         {
             // 存在しないプロパティ、先頭が大文字の属性名、set できないプロパティ、インデクサーは設定できない。
@@ -807,6 +862,35 @@ namespace DataAccessTracing.Tests
             Assert.Equal("True,1", result);
         }
 
+        [Fact]
+        public void DefaultOptions_Throws_WhenSectionTypeIsInvalid()
+        {
+            var result = TestHelper.RunInDomain("""
+                <?xml version="1.0" encoding="utf-8" ?>
+                <configuration>
+                  <configSections>
+                    <section name="dataAccessTracing" type="System.Configuration.NameValueSectionHandler" />
+                  </configSections>
+                  <dataAccessTracing />
+                </configuration>
+                """, static () =>
+            {
+                string result;
+                try
+                {
+                    result = "No exception: " + DataAccessTrace.DefaultOptions;
+                }
+                catch (ConfigurationErrorsException ex)
+                {
+                    result = ex.GetType().Name + ": " + ex.Message;
+                }
+                AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, result);
+            });
+
+            Assert.StartsWith("ConfigurationErrorsException:", result);
+            Assert.Contains("dataAccessTracing", result);
+        }
+
         // ---- DefaultDataAccessTraceHandler の初期値 ----
 
         [Fact]
@@ -877,6 +961,26 @@ namespace DataAccessTracing.Tests
 
             // CreateConfig の 6 行目にセクションがあり、次の行に defaultDataAccessTraceHandler 要素がある。
             Assert.Equal("ConfigurationErrorsException,7", result);
+        }
+
+        [Fact]
+        public void ApplyTo_DefaultDataAccessTraceHandler_KeepsValueWhenAttributeOmitted()
+        {
+            var preserved = LoadSection("<dataAccessTracing><defaultDataAccessTraceHandler /></dataAccessTracing>", section =>
+            {
+                var handler = new DefaultDataAccessTraceHandler { IsCommandExceptionTraceEnabled = true };
+                section.ApplyTo(handler);
+                return handler;
+            });
+            Assert.True(preserved.IsCommandExceptionTraceEnabled);
+
+            var explicitFalse = LoadSection("""<dataAccessTracing><defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="false" /></dataAccessTracing>""", section =>
+            {
+                var handler = new DefaultDataAccessTraceHandler { IsCommandExceptionTraceEnabled = true };
+                section.ApplyTo(handler);
+                return handler;
+            });
+            Assert.False(explicitFalse.IsCommandExceptionTraceEnabled);
         }
     }
 }

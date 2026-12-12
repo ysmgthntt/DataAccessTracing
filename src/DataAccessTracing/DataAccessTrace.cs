@@ -32,6 +32,7 @@ namespace DataAccessTracing
             // 置き換えていないため、プロバイダーテーブルが見つからない場合と同じく、置き換え済み (s_replaced) にはしない。
             if (!Configuration.DataAccessTracingSection.IsDbProviderFactoriesReplacementEnabledInConfiguration)
             {
+                // 無効化した旨を構成済みの TraceHandler へ通知するため、あえて DefaultTraceHandler (DefaultOptions の作成を含む) を参照している。
                 DefaultTraceHandler.OnDiagnosticMessage($"{nameof(DataAccessTracing)}: DbProviderFactories replacement is disabled in the configuration file.");
                 return;
             }

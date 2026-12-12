@@ -5,18 +5,21 @@ using DataAccessTracing.Diagnostics;
 namespace DataAccessTracing.Configuration
 {
     // dataAccessTracing セクションの defaultDataAccessTraceHandler 要素。
-    // 属性は DefaultDataAccessTraceHandler のプロパティに対応し、すべてのインスタンス (派生クラスを含む) の初期値としてコンストラクターで反映する。
+    // 属性は DefaultDataAccessTraceHandler のプロパティに対応し、指定された属性だけをすべてのインスタンス (派生クラスを含む) の初期値としてコンストラクターで反映する。
     internal sealed class DefaultDataAccessTraceHandlerElement : ConfigurationElement
     {
-        // 既定値は DefaultDataAccessTraceHandler のプロパティの初期値と同じにする。
-        private static readonly ConfigurationProperty s_isCommandExceptionTraceEnabled = new("isCommandExceptionTraceEnabled", typeof(bool), false);
+        // 指定されていない属性は反映しないため、既定値は使わない。
+        private static readonly ConfigurationProperty s_isCommandExceptionTraceEnabled = new("isCommandExceptionTraceEnabled", typeof(bool), null, ConfigurationPropertyOptions.None);
 
         private static readonly ConfigurationPropertyCollection s_properties = new() { s_isCommandExceptionTraceEnabled };
 
         protected override ConfigurationPropertyCollection Properties => s_properties;
 
         internal void ApplyTo(DefaultDataAccessTraceHandler handler)
-            => handler.IsCommandExceptionTraceEnabled = (bool)this[s_isCommandExceptionTraceEnabled];
+        {
+            if (ElementInformation.Properties[s_isCommandExceptionTraceEnabled.Name].ValueOrigin != PropertyValueOrigin.Default)
+                handler.IsCommandExceptionTraceEnabled = (bool)this[s_isCommandExceptionTraceEnabled];
+        }
     }
 }
 #endif
