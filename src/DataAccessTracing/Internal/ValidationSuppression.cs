@@ -10,7 +10,7 @@ namespace DataAccessTracing.Internal
 
         // 理由の名前は、パラメーター検証とコマンドテキスト検証で重ならないため、どちらの理由かを区別せずに指定できる。
         private static readonly string[] s_reasonNames =
-            Enum.GetNames(typeof(InvalidParameterReason)).Concat(Enum.GetNames(typeof(InvalidCommandTextReason))).ToArray();
+            Enum.GetNames(typeof(InvalidParameterReason)).Concat(Enum.GetNames(typeof(ProblematicCommandTextReason))).ToArray();
 
         // 指定がなければハッシュを計算しない (検出のたびに SHA-256 を計算しないように)。
         internal bool IsSuppressed(CommandExecutionInfo info, Enum reason)

@@ -797,12 +797,12 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void CommandTextValidationIsScopedToEachCommand()
         {
-            var invalid = new List<InvalidCommandTextDetails>();
+            var invalid = new List<ProblematicCommandTextDetails>();
             var handler = new TestTraceHandler
             {
                 CommandExecuting = _ => { },
                 CommandExecuted = _ => { },
-                InvalidCommandTextDetected = invalid.Add,
+                ProblematicCommandTextDetected = invalid.Add,
             };
             using var inner = new TestBatch();
             using var batch = new TracingBatch(inner, new TracingContext(handler, isCommandTextValidationEnabled: true), null);
@@ -813,7 +813,7 @@ namespace DataAccessTracing.Tests
             var details = Assert.Single(invalid);
             Assert.True(details.ExecutionInfo.IsInBatch);
             Assert.Equal("SELECT @p FROM T WHERE 1 = 1", details.ExecutionInfo.CommandText);
-            Assert.Equal(InvalidCommandTextReason.AlwaysTrueCondition, details.Reason);
+            Assert.Equal(ProblematicCommandTextReason.AlwaysTrueCondition, details.Reason);
         }
 
         [Fact]

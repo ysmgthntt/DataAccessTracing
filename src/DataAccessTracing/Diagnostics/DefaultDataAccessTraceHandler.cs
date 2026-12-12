@@ -163,10 +163,10 @@ namespace DataAccessTracing.Diagnostics
 
         /// <inheritdoc />
         // 実験中
-        internal override void OnInvalidCommandTextDetected(InvalidCommandTextDetails details)
+        internal override void OnProblematicCommandTextDetected(ProblematicCommandTextDetails details)
         {
-            Trace.WriteLine($"Invalid command text detected: {details.Reason}, CommandText hash: {details.ExecutionInfo.CommandTextHash}");
-            throw new InvalidCommandTextException(details);
+            Trace.WriteLine($"Problematic command text detected: {details.Reason}, CommandText hash: {details.ExecutionInfo.CommandTextHash}");
+            throw new ProblematicCommandTextException(details);
         }
 
         /// <inheritdoc />

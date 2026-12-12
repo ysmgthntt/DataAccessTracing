@@ -253,7 +253,7 @@ namespace DataAccessTracing.Diagnostics
             {
                 if (!IsSuppressed(reason))
                 {
-                    _context.TraceHandler.OnInvalidCommandTextDetected(new InvalidCommandTextDetails(this, reason));
+                    _context.TraceHandler.OnProblematicCommandTextDetected(new ProblematicCommandTextDetails(this, reason));
                     return;
                 }
             }

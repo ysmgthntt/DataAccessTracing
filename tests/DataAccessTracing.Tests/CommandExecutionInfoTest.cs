@@ -449,30 +449,30 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void CommandTextValidationNotifiesAlwaysTrueCondition()
         {
-            var notifications = new List<InvalidCommandTextDetails>();
-            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var notifications = new List<ProblematicCommandTextDetails>();
+            var handler = new TestTraceHandler { ProblematicCommandTextDetected = notifications.Add };
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1 AND B = 2", CommandType.Text, [],
                 nameof(CommandTextValidationNotifiesAlwaysTrueCondition), handler, false, isCommandTextValidationEnabled: true);
 
             info.Begin();
 
             var notification = Assert.Single(notifications);
-            Assert.Equal(InvalidCommandTextReason.AlwaysTrueCondition, notification.Reason);
+            Assert.Equal(ProblematicCommandTextReason.AlwaysTrueCondition, notification.Reason);
             Assert.Same(info, notification.ExecutionInfo);
         }
 
         [Fact]
         public void CommandTextValidationNotifiesSelfComparison()
         {
-            var notifications = new List<InvalidCommandTextDetails>();
-            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var notifications = new List<ProblematicCommandTextDetails>();
+            var handler = new TestTraceHandler { ProblematicCommandTextDetected = notifications.Add };
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE A = A", CommandType.Text, [],
                 nameof(CommandTextValidationNotifiesSelfComparison), handler, false, isCommandTextValidationEnabled: true);
 
             info.Begin();
 
             var notification = Assert.Single(notifications);
-            Assert.Equal(InvalidCommandTextReason.SelfComparison, notification.Reason);
+            Assert.Equal(ProblematicCommandTextReason.SelfComparison, notification.Reason);
             Assert.Same(info, notification.ExecutionInfo);
         }
 
@@ -485,8 +485,8 @@ namespace DataAccessTracing.Tests
                 new TestParameter { ParameterName = "p", Value = 1, DbType = DbType.Int32 },
                 new TestParameter { ParameterName = "p", Value = 2, DbType = DbType.Int32 },
             ];
-            var notifications = new List<InvalidCommandTextDetails>();
-            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var notifications = new List<ProblematicCommandTextDetails>();
+            var handler = new TestTraceHandler { ProblematicCommandTextDetected = notifications.Add };
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE :p = :p", CommandType.Text, parameters,
                 nameof(CommandTextValidationUsesParameterBindingMode), handler, false, ParameterBindingMode.OraclePositional, isCommandTextValidationEnabled: true);
 
@@ -498,8 +498,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void CommandTextValidationDoesNotNotifyWhenDisabled()
         {
-            var notifications = new List<InvalidCommandTextDetails>();
-            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var notifications = new List<ProblematicCommandTextDetails>();
+            var handler = new TestTraceHandler { ProblematicCommandTextDetected = notifications.Add };
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1", CommandType.Text, [],
                 nameof(CommandTextValidationDoesNotNotifyWhenDisabled), handler, true);
 
@@ -511,8 +511,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void CommandTextValidationDoesNotCheckStoredProcedure()
         {
-            var notifications = new List<InvalidCommandTextDetails>();
-            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var notifications = new List<ProblematicCommandTextDetails>();
+            var handler = new TestTraceHandler { ProblematicCommandTextDetected = notifications.Add };
             var info = CreateCommandExecutionInfo("WHERE 1 = 1", CommandType.StoredProcedure, [],
                 nameof(CommandTextValidationDoesNotCheckStoredProcedure), handler, false, isCommandTextValidationEnabled: true);
 
@@ -526,8 +526,8 @@ namespace DataAccessTracing.Tests
         {
             // 展開後は WHERE 1 = 1 になるが、パラメーターの値によって結果が変わる条件のため検出しない。
             TestParameterCollection parameters = [new TestParameter { ParameterName = "@flag", Value = 1, DbType = DbType.Int32 }];
-            var notifications = new List<InvalidCommandTextDetails>();
-            var handler = new TestTraceHandler { InvalidCommandTextDetected = notifications.Add };
+            var notifications = new List<ProblematicCommandTextDetails>();
+            var handler = new TestTraceHandler { ProblematicCommandTextDetected = notifications.Add };
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE @flag = 1", CommandType.Text, parameters,
                 nameof(CommandTextValidationUsesCommandTextBeforeParameterExpansion), handler, false, isCommandTextValidationEnabled: true);
 
@@ -544,7 +544,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler
             {
                 InvalidParameterDetected = details => notifications.Add(details.Reason.ToString()),
-                InvalidCommandTextDetected = details => notifications.Add(details.Reason.ToString()),
+                ProblematicCommandTextDetected = details => notifications.Add(details.Reason.ToString()),
             };
             TestParameterCollection parameters = [new TestParameter { ParameterName = "@missing", Value = 1, DbType = DbType.Int32 }];
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1", CommandType.Text, parameters,
@@ -552,62 +552,62 @@ namespace DataAccessTracing.Tests
 
             info.Begin();
 
-            Assert.Equal(new[] { nameof(InvalidParameterReason.MissingInCommandText), nameof(InvalidCommandTextReason.AlwaysTrueCondition) }, notifications);
+            Assert.Equal(new[] { nameof(InvalidParameterReason.MissingInCommandText), nameof(ProblematicCommandTextReason.AlwaysTrueCondition) }, notifications);
         }
 
         [Fact]
-        public void DefaultHandlerThrowsInvalidCommandTextException()
+        public void DefaultHandlerThrowsProblematicCommandTextException()
         {
             var info = CreateCommandExecutionInfo("SELECT 'command-text' FROM T WHERE 1 = 1", CommandType.Text, [],
-                nameof(DefaultHandlerThrowsInvalidCommandTextException), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+                nameof(DefaultHandlerThrowsProblematicCommandTextException), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
 
-            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
-            Assert.Equal(InvalidCommandTextReason.AlwaysTrueCondition, ex.Reason);
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.AlwaysTrueCondition, ex.Reason);
             Assert.Same(info, ex.ExecutionInfo);
             Assert.Equal($"The WHERE clause starts with a condition that is always true. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
-        public void InvalidCommandTextExceptionMessageForSelfComparison()
+        public void ProblematicCommandTextExceptionMessageForSelfComparison()
         {
             var info = CreateCommandExecutionInfo("SELECT 'command-text' FROM T WHERE A = A", CommandType.Text, [],
-                nameof(InvalidCommandTextExceptionMessageForSelfComparison), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+                nameof(ProblematicCommandTextExceptionMessageForSelfComparison), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
 
-            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
-            Assert.Equal(InvalidCommandTextReason.SelfComparison, ex.Reason);
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.SelfComparison, ex.Reason);
             Assert.Equal($"The WHERE clause starts with a comparison of the same column or parameter. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
-        public void InvalidCommandTextExceptionMessageForNullComparison()
+        public void ProblematicCommandTextExceptionMessageForNullComparison()
         {
             var info = CreateCommandExecutionInfo("SELECT 'command-text' FROM T WHERE A = NULL", CommandType.Text, [],
-                nameof(InvalidCommandTextExceptionMessageForNullComparison), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+                nameof(ProblematicCommandTextExceptionMessageForNullComparison), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
 
-            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
-            Assert.Equal(InvalidCommandTextReason.NullComparison, ex.Reason);
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.NullComparison, ex.Reason);
             Assert.Equal($"A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
-        public void InvalidCommandTextExceptionMessageForMissingWhereClause()
+        public void ProblematicCommandTextExceptionMessageForMissingWhereClause()
         {
             var info = CreateCommandExecutionInfo("DELETE FROM T", CommandType.Text, [],
-                nameof(InvalidCommandTextExceptionMessageForMissingWhereClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+                nameof(ProblematicCommandTextExceptionMessageForMissingWhereClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
 
-            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
-            Assert.Equal(InvalidCommandTextReason.MissingWhereClause, ex.Reason);
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.MissingWhereClause, ex.Reason);
             Assert.Equal($"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
-        public void InvalidCommandTextExceptionMessageForMixedAndOr()
+        public void ProblematicCommandTextExceptionMessageForMixedAndOr()
         {
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE A = 1 AND B = 2 OR C = 3", CommandType.Text, [],
-                nameof(InvalidCommandTextExceptionMessageForMixedAndOr), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+                nameof(ProblematicCommandTextExceptionMessageForMixedAndOr), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
 
-            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
-            Assert.Equal(InvalidCommandTextReason.MixedAndOr, ex.Reason);
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.MixedAndOr, ex.Reason);
             Assert.Equal($"A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
@@ -672,7 +672,7 @@ namespace DataAccessTracing.Tests
                     nameof(ValidationSuppressedCommandTextHashWithReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), false,
                     isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [suppression]);
             CreateCommandTextInfo($"{commandTextHash}:AlwaysTrueCondition").Begin();
-            Assert.Throws<InvalidCommandTextException>(() => CreateCommandTextInfo($"{commandTextHash}:MixedAndOr").Begin());
+            Assert.Throws<ProblematicCommandTextException>(() => CreateCommandTextInfo($"{commandTextHash}:MixedAndOr").Begin());
         }
 
         [Fact]
@@ -684,8 +684,8 @@ namespace DataAccessTracing.Tests
                 nameof(ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextReasons), new DefaultDataAccessTraceHandler(), false,
                 isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [$"{HashOf(sql)}:AlwaysTrueCondition"]);
 
-            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
-            Assert.Equal(InvalidCommandTextReason.MixedAndOr, ex.Reason);
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.MixedAndOr, ex.Reason);
         }
 
         [Fact]
@@ -699,9 +699,9 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void InvalidCommandTextExceptionThrowsWhenDetailsIsNull()
+        public void ProblematicCommandTextExceptionThrowsWhenDetailsIsNull()
         {
-            Assert.Throws<ArgumentNullException>("details", () => new InvalidCommandTextException(null!));
+            Assert.Throws<ArgumentNullException>("details", () => new ProblematicCommandTextException(null!));
         }
 
         [Fact]

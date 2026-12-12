@@ -5,29 +5,29 @@ namespace DataAccessTracing.Tests
 {
     public class CommandTextValidatorTest
     {
-        private static void AssertReason(InvalidCommandTextReason? expected, ParameterBindingMode bindingMode, string[] commandTexts)
+        private static void AssertReason(ProblematicCommandTextReason? expected, ParameterBindingMode bindingMode, string[] commandTexts)
         {
             foreach (var commandText in commandTexts)
             {
-                var actual = CommandTextValidator.Validate(commandText, bindingMode).Select(reason => (InvalidCommandTextReason?)reason).FirstOrDefault();
+                var actual = CommandTextValidator.Validate(commandText, bindingMode).Select(reason => (ProblematicCommandTextReason?)reason).FirstOrDefault();
                 Assert.True(expected == actual, $"{commandText}: expected {expected?.ToString() ?? "null"}, actual {actual?.ToString() ?? "null"}");
             }
         }
 
         private static void AssertAlwaysTrue(params string[] commandTexts)
-            => AssertReason(InvalidCommandTextReason.AlwaysTrueCondition, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(ProblematicCommandTextReason.AlwaysTrueCondition, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertSelfComparison(params string[] commandTexts)
-            => AssertReason(InvalidCommandTextReason.SelfComparison, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertNullComparison(params string[] commandTexts)
-            => AssertReason(InvalidCommandTextReason.NullComparison, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(ProblematicCommandTextReason.NullComparison, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertMissingWhereClause(params string[] commandTexts)
-            => AssertReason(InvalidCommandTextReason.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(ProblematicCommandTextReason.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertMixedAndOr(params string[] commandTexts)
-            => AssertReason(InvalidCommandTextReason.MixedAndOr, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(ProblematicCommandTextReason.MixedAndOr, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
@@ -414,7 +414,7 @@ namespace DataAccessTracing.Tests
         public void ReturnsAllReasonsInOrder()
         {
             Assert.Equal(
-                new[] { InvalidCommandTextReason.AlwaysTrueCondition, InvalidCommandTextReason.NullComparison, InvalidCommandTextReason.MixedAndOr },
+                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.NullComparison, ProblematicCommandTextReason.MixedAndOr },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
@@ -557,7 +557,7 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE @p = @p",
                 "SELECT A FROM T WHERE :p = :p",
                 "SELECT A FROM T WHERE $1 = $1");
-            AssertReason(InvalidCommandTextReason.SelfComparison, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE @p = @p"]);
+            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE @p = @p"]);
         }
 
         [Fact]
@@ -579,7 +579,7 @@ namespace DataAccessTracing.Tests
             // 位置指定のプレースホルダーは、同じ字面でも別々の値が割り当てられる。
             AssertNotDetected("SELECT A FROM T WHERE ? = ?");
             AssertReason(null, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE :p = :p", "SELECT A FROM T WHERE :1 = :1"]);
-            AssertReason(InvalidCommandTextReason.SelfComparison, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE A = A"]);
+            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE A = A"]);
         }
 
         [Fact]

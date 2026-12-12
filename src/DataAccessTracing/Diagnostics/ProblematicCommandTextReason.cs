@@ -1,10 +1,10 @@
 ﻿namespace DataAccessTracing.Diagnostics
 {
     /// <summary>
-    /// Specifies the reason why a command text is considered invalid.
+    /// Specifies the reason why a command text is considered problematic.
     /// </summary>
     // 実験中
-    internal enum InvalidCommandTextReason
+    internal enum ProblematicCommandTextReason
     {
         /// <summary>
         /// The WHERE clause starts with a fixed condition that is always true, such as <c>1 = 1</c>, <c>2 &gt; 1</c> or <c>TRUE</c>.
