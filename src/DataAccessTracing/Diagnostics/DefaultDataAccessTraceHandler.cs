@@ -157,7 +157,7 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details)
         {
-            Trace.WriteLine($"Invalid parameter detected: {details.Reason}");
+            Trace.WriteLine($"Invalid parameter detected: {details.Reason}, CommandText hash: {details.ExecutionInfo.CommandTextHash}");
             throw new InvalidParameterException(details);
         }
 
@@ -165,7 +165,7 @@ namespace DataAccessTracing.Diagnostics
         // 実験中
         internal override void OnInvalidCommandTextDetected(InvalidCommandTextDetails details)
         {
-            Trace.WriteLine($"Invalid command text detected: {details.Reason}");
+            Trace.WriteLine($"Invalid command text detected: {details.Reason}, CommandText hash: {details.ExecutionInfo.CommandTextHash}");
             throw new InvalidCommandTextException(details);
         }
 

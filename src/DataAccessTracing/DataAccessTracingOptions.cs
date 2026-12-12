@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Formatting;
+using DataAccessTracing.Internal;
 
 namespace DataAccessTracing
 {
@@ -28,6 +29,8 @@ namespace DataAccessTracing
         private IEnumerable<string> _sensitiveParameterMaskingSource;
         private string[] _namespacePrefixArray;
         private IEnumerable<string> _namespacePrefixArraySource;
+        private ValidationSuppression _validationSuppression;
+        private IEnumerable<string> _validationSuppressionSource;
 
         /// <summary>
         /// Initializes a new instance with the current values of <see cref="DataAccessTrace.DefaultOptions"/>.
@@ -43,18 +46,21 @@ namespace DataAccessTracing
             _sensitiveParameterMaskingSource = source._sensitiveParameterMaskingSource;
             _namespacePrefixArray = source._namespacePrefixArray;
             _namespacePrefixArraySource = source._namespacePrefixArraySource;
+            _validationSuppression = source._validationSuppression;
+            _validationSuppressionSource = source._validationSuppressionSource;
 
             // ハンドラー
             TraceHandler = source.TraceHandler;
 
             // パラメーター
-            IsParameterValidationEnabled = source.IsParameterValidationEnabled;
             ParameterBindingMode = source.ParameterBindingMode;
             SensitiveParameterNameKeywords = source.SensitiveParameterNameKeywords;
             IsParameterInfoValueMaskingEnabled = source.IsParameterInfoValueMaskingEnabled;
 
-            // コマンドテキスト
+            // 検証
+            IsParameterValidationEnabled = source.IsParameterValidationEnabled;
             IsCommandTextValidationEnabled = source.IsCommandTextValidationEnabled;
+            ValidationSuppressedCommandTextHashes = source.ValidationSuppressedCommandTextHashes;
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
@@ -72,6 +78,7 @@ namespace DataAccessTracing
             // IsParameterInfoValueMaskingEnabled の setter がマスキングを作り直すため、プロパティより先に設定する。
             _sensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
             _namespacePrefixArray = DefaultNamespacePrefixes;
+            _validationSuppression = ValidationSuppression.Empty;
 
             // プロパティは _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
 
@@ -79,13 +86,14 @@ namespace DataAccessTracing
             TraceHandler = traceHandler;
 
             // パラメーター
-            IsParameterValidationEnabled = false;
             ParameterBindingMode = ParameterBindingMode.Named;
             SensitiveParameterNameKeywords = Array.AsReadOnly(SensitiveParameterMasking.DefaultKeywords);
             IsParameterInfoValueMaskingEnabled = false;
 
-            // コマンドテキスト
+            // 検証
+            IsParameterValidationEnabled = false;
             IsCommandTextValidationEnabled = false;
+            ValidationSuppressedCommandTextHashes = Array.AsReadOnly<string>([]);
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = true;
@@ -99,6 +107,7 @@ namespace DataAccessTracing
 
             _sensitiveParameterMaskingSource = SensitiveParameterNameKeywords;
             _namespacePrefixArraySource = StackTraceExcludedNamespacePrefixes;
+            _validationSuppressionSource = ValidationSuppressedCommandTextHashes;
             _isDefault = true;
         }
 
@@ -123,20 +132,6 @@ namespace DataAccessTracing
         }
 
         // ---- パラメーター ----
-
-        /// <summary>
-        /// Gets or sets whether parameter validation is enabled.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
-        public bool IsParameterValidationEnabled
-        {
-            get;
-            set
-            {
-                ThrowIfDefaultFrozen();
-                field = value;
-            }
-        }
 
         /// <summary>
         /// Gets or sets the parameter binding mode used for tracing and validation.
@@ -208,7 +203,21 @@ namespace DataAccessTracing
             }
         }
 
-        // ---- コマンドテキスト ----
+        // ---- 検証 ----
+
+        /// <summary>
+        /// Gets or sets whether parameter validation is enabled.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public bool IsParameterValidationEnabled
+        {
+            get;
+            set
+            {
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
 
         /// <summary>
         /// Gets or sets whether command text validation is enabled.
@@ -227,6 +236,37 @@ namespace DataAccessTracing
             set
             {
                 ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the hashes of command texts whose validation problems are not reported.
+        /// </summary>
+        /// <remarks>
+        /// Each value is a <see cref="CommandExecutionInfo.CommandTextHash"/>, which suppresses all reasons, or a hash and a reason name separated by a colon,
+        /// such as <c>3f9a1c2e7b0d4a51:MissingInCommandText</c>. The hash is included in the messages of validation exceptions.
+        /// Changing the command text changes its hash, so a suppression no longer applies after the command text is fixed.
+        /// The default is an empty collection. For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">A value containing <see langword="null"/>, an invalid hash or an unknown reason name is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public IEnumerable<string> ValidationSuppressedCommandTextHashes
+        {
+            get;
+            set
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                if (_isDefault)
+                {
+                    var hashes = value.ToArray();
+                    var suppression = ValidationSuppression.Create(hashes, nameof(value));
+                    ThrowIfDefaultFrozen();
+                    value = Array.AsReadOnly(hashes);
+                    _validationSuppression = suppression;
+                    _validationSuppressionSource = value;
+                }
                 field = value;
             }
         }
@@ -380,6 +420,12 @@ namespace DataAccessTracing
             => ReferenceEquals(StackTraceExcludedNamespacePrefixes, _namespacePrefixArraySource)
                 ? _namespacePrefixArray
                 : CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
+
+        // ハッシュが変更されていなければ、検証済みの指定をそのまま使う。
+        internal ValidationSuppression GetValidationSuppression(string paramName)
+            => ReferenceEquals(ValidationSuppressedCommandTextHashes, _validationSuppressionSource)
+                ? _validationSuppression
+                : ValidationSuppression.Create(ValidationSuppressedCommandTextHashes, paramName);
 
         // ---- ヘルパー ----
 

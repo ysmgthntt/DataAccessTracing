@@ -21,7 +21,7 @@ namespace DataAccessTracing.Tests
         private sealed class EmptyTraceHandler : DataAccessTraceHandler { }
 
         // 既定のプレフィックス ("System.", "Microsoft.") で判定するコンテキスト。
-        internal static TracingContext DefaultPrefixesContext { get; } = new(new EmptyTraceHandler(), false);
+        internal static TracingContext DefaultPrefixesContext { get; } = new(new EmptyTraceHandler(), isParameterValidationEnabled: false);
 
         [Fact]
         public void StackTraceExcludedNamespacePrefixes()

@@ -31,17 +31,19 @@ namespace DataAccessTracing.Formatting
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
         private static readonly string[] s_requiredWords = ["WHERE", "NULL", "UPDATE", "DELETE", "AND"];
 
-        // コマンドテキストに書き方の誤りがあれば、その理由を返す。
+        // コマンドテキストの書き方の誤りの理由を、見つけた順に返す (同じ理由を複数回返すこともある)。
+        // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
+        // ValidationSuppressedCommandTextHashes で抑止された理由の後も、続けて別の理由を検査できるようにするため。
         // - AlwaysTrueCondition: WHERE の直後の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
         // - SelfComparison: WHERE の直後の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // WHERE の直後の判定では、式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
-        internal static InvalidCommandTextReason? Validate(string commandText, ParameterBindingMode bindingMode)
+        internal static IEnumerable<InvalidCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
         {
             if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
-                return null;
+                yield break;
 
             var allTokens = SqlTokenizer.Tokenize(commandText);
 
@@ -52,12 +54,12 @@ namespace DataAccessTracing.Formatting
             {
                 var token = allTokens[i];
                 if (SqlTokenizer.IsAmbiguousLiteral(commandText, allTokens, i))
-                    return null;
+                    yield break;
                 if (token.Kind == SqlTokenKind.Comment && commandText[token.Start] == '/'
                     && commandText.IndexOf("/*", token.Start + 2, token.Length - 2, StringComparison.Ordinal) >= 0)
-                    return null;
+                    yield break;
                 if (token.Kind == SqlTokenKind.Word && token.Length == 1 && commandText[token.Start] == '#')
-                    return null;
+                    yield break;
             }
 
             // 空白とコメントは条件の判定に関係しないため除く。 <> や小数のように複数の字句からなるものは、位置が隣接しているかで判定する。
@@ -226,9 +228,9 @@ namespace DataAccessTracing.Formatting
                     parenthesisDepth++;
                 }
                 if (IsAlwaysTrueCondition(condition, parenthesisDepth))
-                    return InvalidCommandTextReason.AlwaysTrueCondition;
-                if (IsSelfComparison(condition, parenthesisDepth))
-                    return InvalidCommandTextReason.SelfComparison;
+                    yield return InvalidCommandTextReason.AlwaysTrueCondition;
+                else if (IsSelfComparison(condition, parenthesisDepth))
+                    yield return InvalidCommandTextReason.SelfComparison;
             }
 
             bool IsConditionClauseWord(int index) => Array.Exists(s_conditionClauseWords, word => IsWord(index, word));
@@ -327,7 +329,7 @@ namespace DataAccessTracing.Formatting
             }
 
             if (HasNullComparison())
-                return InvalidCommandTextReason.NullComparison;
+                yield return InvalidCommandTextReason.NullComparison;
 
             // WHERE のない UPDATE / DELETE は、すべての行が対象になる可能性がある。
             bool HasUpdateOrDeleteWithoutWhere()
@@ -404,7 +406,7 @@ namespace DataAccessTracing.Formatting
             }
 
             if (HasUpdateOrDeleteWithoutWhere())
-                return InvalidCommandTextReason.MissingWhereClause;
+                yield return InvalidCommandTextReason.MissingWhereClause;
 
             // 括弧なしで AND と OR を混ぜた条件は、 AND が先に評価されるため、意図と違う条件になりやすい。
             bool HasMixedAndOr()
@@ -473,8 +475,7 @@ namespace DataAccessTracing.Formatting
             }
 
             if (HasMixedAndOr())
-                return InvalidCommandTextReason.MixedAndOr;
-            return null;
+                yield return InvalidCommandTextReason.MixedAndOr;
         }
 
         // AND と OR の混在の検出で、括弧や CASE の段ごとに持つ状態。

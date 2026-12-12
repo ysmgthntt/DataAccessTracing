@@ -4,7 +4,10 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using DataAccessTracing.Formatting;
+using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing.Diagnostics
@@ -69,6 +72,34 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the type of the command.
         /// </summary>
         public CommandType CommandType { get; }
+
+        /// <summary>
+        /// Gets a hash that identifies the command text.
+        /// </summary>
+        /// <remarks>
+        /// The hash is the first 16 hexadecimal digits of the SHA-256 hash of the UTF-8 encoded command text, with line breaks normalized to LF.
+        /// Specify it in <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextHashes"/> to suppress validation notifications for the command text.
+        /// </remarks>
+        public string CommandTextHash
+        {
+            get
+            {
+                return field ??= ComputeHash(CommandText);
+
+                // 改行コードは、ソースファイルの改行コード (git の autocrlf など) によって変わらないようにそろえる。
+                static string ComputeHash(string text)
+                {
+                    var bytes = Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Replace('\r', '\n'));
+#if NETFRAMEWORK
+                    // SHA256.Create() が返す SHA256Managed は、 .NET Framework 4.8 より前では FIPS が有効な環境で例外になるため、 OS の実装を使う。
+                    using var sha256 = new SHA256CryptoServiceProvider();
+#else
+                    using var sha256 = SHA256.Create();
+#endif
+                    return BitConverter.ToString(sha256.ComputeHash(bytes), 0, 8).Replace("-", "").ToLowerInvariant();
+                }
+            }
+        }
 
         /// <summary>
         /// Gets whether the command is executed as part of a batch.
@@ -215,9 +246,21 @@ namespace DataAccessTracing.Diagnostics
         // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけ検証する。
         private void ValidateCommandText()
         {
-            if (CommandType == CommandType.Text && CommandTextValidator.Validate(CommandText, _context.ParameterBindingMode) is { } reason)
-                _context.TraceHandler.OnInvalidCommandTextDetected(new InvalidCommandTextDetails(this, reason));
+            if (CommandType != CommandType.Text)
+                return;
+            // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を検査する。通知は最初の 1 つだけとする。
+            foreach (var reason in CommandTextValidator.Validate(CommandText, _context.ParameterBindingMode))
+            {
+                if (!IsSuppressed(reason))
+                {
+                    _context.TraceHandler.OnInvalidCommandTextDetected(new InvalidCommandTextDetails(this, reason));
+                    return;
+                }
+            }
         }
+
+        // ValidationSuppressedCommandTextHashes で指定されたコマンドテキストと理由は、検出しても通知しない。
+        private bool IsSuppressed(Enum reason) => _context.ValidationSuppression.IsSuppressed(this, reason);
 
         [SuppressMessage("Style", "IDE0305")]
         private void ValidateParameters()
@@ -234,14 +277,15 @@ namespace DataAccessTracing.Diagnostics
                     .Where(g => g.Count() > 1)
                     .SelectMany(g => g)
                     .ToArray();
-                if (duplicatedParams.Length > 0)
+                // 通知しない場合は、検出しなかった場合と同じく、続けてコマンドテキストにないパラメーターを検証する。
+                if (duplicatedParams.Length > 0 && !IsSuppressed(InvalidParameterReason.DuplicateParameterName))
                 {
                     var details = new InvalidParameterDetails(this, duplicatedParams, InvalidParameterReason.DuplicateParameterName);
                     _context.TraceHandler.OnInvalidParameterDetected(details);
                     return;
                 }
             }
-            if (expansion.MissingParameters is not null)
+            if (expansion.MissingParameters is not null && !IsSuppressed(InvalidParameterReason.MissingInCommandText))
             {
                 var details = new InvalidParameterDetails(this, expansion.MissingParameters.ToArray(), InvalidParameterReason.MissingInCommandText);
                 _context.TraceHandler.OnInvalidParameterDetected(details);

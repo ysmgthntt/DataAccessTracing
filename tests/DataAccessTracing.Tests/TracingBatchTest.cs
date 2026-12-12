@@ -779,7 +779,7 @@ namespace DataAccessTracing.Tests
                 InvalidParameterDetected = details => invalid.Add(details),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, new TracingContext(handler, enabled), null);
+            using var batch = new TracingBatch(inner, new TracingContext(handler, isParameterValidationEnabled: enabled), null);
             AddCommands(batch);
             batch.BatchCommands[1].Parameters.Add(new TestParameter { ParameterName = "@missing", Value = 1 });
             batch.ExecuteNonQuery();
@@ -1195,7 +1195,7 @@ namespace DataAccessTracing.Tests
                 CommandException = _ => Assert.Fail("Unexpected execution exception notification"),
             };
             using var inner = new TestBatch();
-            using var batch = new TracingBatch(inner, new TracingContext(handler, true), null);
+            using var batch = new TracingBatch(inner, new TracingContext(handler, isParameterValidationEnabled: true), null);
             AddCommands(batch);
             batch.BatchCommands[1].Parameters.Add(new TestParameter { ParameterName = "@missing", Value = 1 });
             Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.ExecuteNonQuery()));

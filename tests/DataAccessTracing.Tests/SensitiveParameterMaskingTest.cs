@@ -14,7 +14,7 @@ namespace DataAccessTracing.Tests
             ParameterBindingMode bindingMode = ParameterBindingMode.Named, SensitiveParameterMasking? masking = null, bool isParameterValidationEnabled = false,
             DataAccessTraceHandler? traceHandler = null)
         {
-            var context = new TracingContext(traceHandler ?? new EmptyTraceHandler(), isParameterValidationEnabled, bindingMode, sensitiveParameterMasking: masking);
+            var context = new TracingContext(traceHandler ?? new EmptyTraceHandler(), bindingMode, masking, isParameterValidationEnabled);
             return new(new CommandInfo(context), null, null, commandText, commandType, parameters, "Execute", null, context, SystemStopwatch.Factory());
         }
 

@@ -368,7 +368,7 @@ namespace DataAccessTracing.Tests
                 InvalidParameterDetected = details => invalid.Add(details),
             };
             using var innerConnection = new TestConnection();
-            using var connection = new TracingConnection(innerConnection, new TracingContext(handler, validationEnabled), null);
+            using var connection = new TracingConnection(innerConnection, new TracingContext(handler, isParameterValidationEnabled: validationEnabled), null);
 
             Assert.True(connection.CanCreateBatch);
             using var batch = Assert.IsType<TracingBatch>(connection.CreateBatch());

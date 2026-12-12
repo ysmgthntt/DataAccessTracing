@@ -9,7 +9,7 @@ namespace DataAccessTracing.Tests
         {
             foreach (var commandText in commandTexts)
             {
-                var actual = CommandTextValidator.Validate(commandText, bindingMode);
+                var actual = CommandTextValidator.Validate(commandText, bindingMode).Select(reason => (InvalidCommandTextReason?)reason).FirstOrDefault();
                 Assert.True(expected == actual, $"{commandText}: expected {expected?.ToString() ?? "null"}, actual {actual?.ToString() ?? "null"}");
             }
         }
@@ -408,6 +408,15 @@ namespace DataAccessTracing.Tests
                 "UPDATE T SET A = 1 FROM T LEFT JOIN U ON T.B = U.B WHERE U.B IS NULL",
                 "DELETE T FROM T LEFT MERGE JOIN U ON T.B = U.B WHERE U.C = 1",
                 "UPDATE T SET A = 1 FROM T INNER HASH JOIN U ON T.B = U.B");
+        }
+
+        [Fact]
+        public void ReturnsAllReasonsInOrder()
+        {
+            Assert.Equal(
+                new[] { InvalidCommandTextReason.AlwaysTrueCondition, InvalidCommandTextReason.NullComparison, InvalidCommandTextReason.MixedAndOr },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
+            Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
 
         [Fact]

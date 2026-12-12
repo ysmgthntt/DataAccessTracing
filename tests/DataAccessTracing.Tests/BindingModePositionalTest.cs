@@ -13,7 +13,7 @@ namespace DataAccessTracing.Tests
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode)
         {
-            var context = new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode);
+            var context = new TracingContext(traceHandler, bindingMode, isParameterValidationEnabled: isParameterValidationEnabled);
             return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, null, context, SystemStopwatch.Factory());
         }
 
@@ -61,7 +61,7 @@ namespace DataAccessTracing.Tests
                 second.DbType = DbType.Int32;
                 second.Value = 20;
                 command.Parameters.Add(second);
-                var context = new TracingContext(new DefaultDataAccessTraceHandler(), true, ParameterBindingMode.Positional);
+                var context = new TracingContext(new DefaultDataAccessTraceHandler(), ParameterBindingMode.Positional, isParameterValidationEnabled: true);
                 var info = new CommandExecutionInfo(new CommandInfo(context), null, null, command.CommandText, command.CommandType, command.Parameters,
                     nameof(PositionalExpansionSupportsOdbcAndOleDbParameters), null, context, SystemStopwatch.Factory());
                 info.Begin();
