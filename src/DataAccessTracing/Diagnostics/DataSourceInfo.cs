@@ -1,4 +1,4 @@
-namespace DataAccessTracing.Diagnostics
+﻿namespace DataAccessTracing.Diagnostics
 {
     /// <summary>
     /// Provides information about a database data source.

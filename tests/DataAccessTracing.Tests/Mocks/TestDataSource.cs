@@ -1,4 +1,4 @@
-#if NET
+﻿#if NET
 using System.Data.Common;
 
 namespace DataAccessTracing.Tests.Mocks

@@ -1,4 +1,4 @@
-#if NETFRAMEWORK
+﻿#if NETFRAMEWORK
 using System.Data;
 using System.Data.Common;
 using System.Security;
