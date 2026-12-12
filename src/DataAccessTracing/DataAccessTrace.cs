@@ -25,9 +25,11 @@ namespace DataAccessTracing
         /// </remarks>
         public static void ReplaceDbProviderFactoriesWithTracingProviders()
         {
-            // DbProviderFactories.RegisterFactory で追加できるので、 何度でも実行できるように s_replaced はチェックしない。
-
 #if NETFRAMEWORK
+            // .NET Framework では DbProviderFactories.RegisterFactory がなく一覧は基本的に変化しないため、置き換え済みなら何もしない。
+            if (s_replaced)
+                return;
+
             // 一時的に無効にしたい場合に、コードを変えずに構成ファイルで切り替えられるようにする。
             // 置き換えていないため、プロバイダーテーブルが見つからない場合と同じく、置き換え済み (s_replaced) にはしない。
             if (!Configuration.DataAccessTracingSection.IsDbProviderFactoriesReplacementEnabledInConfiguration)
@@ -64,6 +66,7 @@ namespace DataAccessTracing
 
             ReplaceProviderTableRows(providerTable, DefaultTraceHandler);
 #else
+            // DbProviderFactories.RegisterFactory で追加できるので、何度でも実行できるように s_replaced はチェックしない。
             // DbProviderFactories.RegisterFactory は Type を渡すとインスタンス化される。
             // すでにインスタンス化されている可能性が高いため、そのまま取得して処理する。
             foreach (var providerName in DbProviderFactories.GetProviderInvariantNames())

@@ -205,13 +205,14 @@ namespace DataAccessTracing.Tests
                 }
 #endif
 
+                var messageCount = customHandler2.Messages.Count;
                 DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders();
                 Assert.Equal(1, s_privateProviderFactoryCreateCount);
 #if NET
                 Assert.Contains("DataAccessTracing: Already replaced - PrivateProviderFactory", customHandler2.Messages);
 #else
-                if (before.Rows.Count > 0)
-                    Assert.Contains($"DataAccessTracing: Already replaced - {before.Rows[0]["Name"]}", customHandler2.Messages);
+                // 置き換え済みのため、プロバイダーテーブルを再び走査せず、通知も増えない。
+                Assert.Equal(messageCount, customHandler2.Messages.Count);
 #endif
             }
         }
