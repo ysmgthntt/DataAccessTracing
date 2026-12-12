@@ -113,10 +113,11 @@ namespace DataAccessTracing.Tests
             var options = ApplySection($"""
                 <dataAccessTracing>
                   <defaultOptions
-                      isParameterValidationEnabled="true"
                       parameterBindingMode="OraclePositional"
                       sensitiveParameterNameKeywords="secret,pin"
                       isParameterInfoValueMaskingEnabled="true"
+                      isParameterValidationEnabled="true"
+                      validationSuppressedCommandTextHashes="e004ebd5b5532a4b, 99f70e2831090acd:MissingInCommandText"
                       isCallerMethodCaptureEnabled="false"
                       stackTraceExcludedNamespacePrefixes="System.,MyCompany.Data."
                       isAsyncCallerMethodResolutionEnabled="true"
@@ -129,12 +130,13 @@ namespace DataAccessTracing.Tests
                 """);
 
             Assert.IsType<ConfiguredTraceHandler>(options.TraceHandler);
-            Assert.True(options.IsParameterValidationEnabled);
             Assert.Equal(ParameterBindingMode.OraclePositional, options.ParameterBindingMode);
             Assert.Equal(new[] { "secret", "pin" }, options.SensitiveParameterNameKeywords);
             Assert.True(options.IsParameterInfoValueMaskingEnabled);
+            Assert.True(options.IsParameterValidationEnabled);
             // 実験中
             //Assert.True(options.IsCommandTextValidationEnabled);
+            Assert.Equal(new[] { "e004ebd5b5532a4b", "99f70e2831090acd:MissingInCommandText" }, options.ValidationSuppressedCommandTextHashes);
             Assert.False(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(new[] { "System.", "MyCompany.Data." }, options.StackTraceExcludedNamespacePrefixes);
             Assert.True(options.IsAsyncCallerMethodResolutionEnabled);
@@ -151,11 +153,12 @@ namespace DataAccessTracing.Tests
             var options = ApplySection("""<dataAccessTracing><defaultOptions openConnectionCountThreshold="10" /></dataAccessTracing>""");
 
             Assert.IsType<DefaultDataAccessTraceHandler>(options.TraceHandler);
-            Assert.False(options.IsParameterValidationEnabled);
             Assert.Equal(ParameterBindingMode.Named, options.ParameterBindingMode);
             Assert.Equal(initial.SensitiveParameterNameKeywords, options.SensitiveParameterNameKeywords);
             Assert.False(options.IsParameterInfoValueMaskingEnabled);
+            Assert.False(options.IsParameterValidationEnabled);
             Assert.False(options.IsCommandTextValidationEnabled);
+            Assert.Empty(options.ValidationSuppressedCommandTextHashes);
             Assert.True(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(initial.StackTraceExcludedNamespacePrefixes, options.StackTraceExcludedNamespacePrefixes);
             Assert.False(options.IsAsyncCallerMethodResolutionEnabled);
@@ -222,6 +225,27 @@ namespace DataAccessTracing.Tests
             Assert.Contains("'longOpenConnectionThreshold'", exception.Message);
             Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
             // CreateConfig の 6 行目にセクションがあり、次の行に defaultOptions 要素がある。
+            Assert.Equal(7, exception.Line);
+        }
+
+        [Fact]
+        public void ApplyTo_ThrowsWithLocation_WhenValidationSuppressedCommandTextHashIsInvalid()
+        {
+            // 一覧の値は DefaultOptions に設定するときに検証するため、 DefaultOptions と同じく作成したオプションに反映する。
+            // 値の検証は凍結の確認より先に行うため、プロバイダーの置き換え後でも ArgumentException になる。
+            var exception = Assert.Throws<ConfigurationErrorsException>(() => LoadSection("""
+                <dataAccessTracing>
+                  <defaultOptions validationSuppressedCommandTextHashes="e004ebd5b5532a4b:UnknownReason" />
+                </dataAccessTracing>
+                """, section =>
+                {
+                    var options = DataAccessTracingOptions.CreateDefault();
+                    section.ApplyTo(options);
+                    return options;
+                }));
+
+            Assert.Contains("'validationSuppressedCommandTextHashes'", exception.Message);
+            Assert.IsType<ArgumentException>(exception.InnerException);
             Assert.Equal(7, exception.Line);
         }
 

@@ -1,5 +1,6 @@
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Formatting;
+using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing
@@ -10,10 +11,11 @@ namespace DataAccessTracing
     // ストップウォッチとタイマーはオプションの設定ではなく、テストで差し替えるためのもの。ライブラリでは常に既定値を使う。
     internal sealed class TracingContext(
         DataAccessTraceHandler traceHandler,
-        bool isParameterValidationEnabled = false,
         ParameterBindingMode parameterBindingMode = ParameterBindingMode.Named,
         SensitiveParameterMasking? sensitiveParameterMasking = null,
+        bool isParameterValidationEnabled = false,
         bool isCommandTextValidationEnabled = false,
+        ValidationSuppression? validationSuppression = null,
         bool isCallerMethodCaptureEnabled = true,
         string[]? stackTraceExcludedNamespacePrefixes = null,
         bool isAsyncCallerMethodResolutionEnabled = false,
@@ -27,7 +29,6 @@ namespace DataAccessTracing
         internal DataAccessTraceHandler TraceHandler { get; } = traceHandler;
 
         // パラメーター
-        internal bool IsParameterValidationEnabled { get; private set; } = isParameterValidationEnabled;
         internal ParameterBindingMode ParameterBindingMode { get; } = parameterBindingMode;
         // 多くのプロバイダー (大文字と小文字を区別しないサーバーの照合順序の SQL Server、 Npgsql、 MySQL など) に合わせ、
         // NamedCaseSensitive 以外では大文字と小文字を区別しない。部分文字列の比較と GroupBy / Distinct の両方で使うため、組で持つ。
@@ -37,8 +38,10 @@ namespace DataAccessTracing
             ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         internal SensitiveParameterMasking SensitiveParameterMasking { get; } = sensitiveParameterMasking ?? new(SensitiveParameterMasking.DefaultKeywords, false);
 
-        // コマンドテキスト
+        // 検証
+        internal bool IsParameterValidationEnabled { get; private set; } = isParameterValidationEnabled;
         internal bool IsCommandTextValidationEnabled { get; } = isCommandTextValidationEnabled;
+        internal ValidationSuppression ValidationSuppression { get; } = validationSuppression ?? ValidationSuppression.Empty;
 
         // 呼び出し元メソッドの取得
         internal bool IsCallerMethodCaptureEnabled { get; } = isCallerMethodCaptureEnabled;
@@ -89,8 +92,9 @@ namespace DataAccessTracing
             // プレフィックスとキーワードが DefaultOptions で設定した値から変更されていなければ、コピー済みの値の参照がそのまま返る。
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             var prefixes = options.GetNamespacePrefixes(nameof(options));
-            _current = new TracingContext(traceHandler, options.IsParameterValidationEnabled, options.ParameterBindingMode, masking,
-                options.IsCommandTextValidationEnabled,
+            var suppression = options.GetValidationSuppression(nameof(options));
+            _current = new TracingContext(traceHandler, options.ParameterBindingMode, masking,
+                options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
                 options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold));
         }

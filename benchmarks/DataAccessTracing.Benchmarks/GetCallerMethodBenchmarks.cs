@@ -10,8 +10,8 @@ namespace DataAccessTracing.Benchmarks
     [MemoryDiagnoser]
     public class GetCallerMethodBenchmarks
     {
-        private readonly TracingContext _captureDisabled = new(new DefaultDataAccessTraceHandler(), false, isCallerMethodCaptureEnabled: false);
-        private readonly TracingContext _captureEnabled = new(new DefaultDataAccessTraceHandler(), false);
+        private readonly TracingContext _captureDisabled = new(new DefaultDataAccessTraceHandler(), isParameterValidationEnabled: false, isCallerMethodCaptureEnabled: false);
+        private readonly TracingContext _captureEnabled = new(new DefaultDataAccessTraceHandler(), isParameterValidationEnabled: false);
 
         // ライブラリと利用者のコードの間にある、除外対象 (System.*) のフレーム数。
         [Params(0, 10)]

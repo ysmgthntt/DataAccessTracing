@@ -50,7 +50,7 @@ namespace DataAccessTracing.Tests
                 using var raw = new TestConnection(true);
                 using var rawTransaction = new TestTransaction(raw, IsolationLevel.ReadCommitted);
                 using var inner = new TestCommand();
-                using var command = new TracingCommand(inner, new TracingContext(handler, true, ParameterBindingMode.Positional), null);
+                using var command = new TracingCommand(inner, new TracingContext(handler, ParameterBindingMode.Positional, isParameterValidationEnabled: true), null);
                 TracingConnection wrapper;
                 if (throughTransaction)
                 {
@@ -1649,7 +1649,7 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var tracingConnection = new TracingConnection(innerConnection, traceHandler);
             using var cmd = new TestCommand();
-            using var tracingCommand = new TracingCommand(cmd, new TracingContext(traceHandler, true), tracingConnection);
+            using var tracingCommand = new TracingCommand(cmd, new TracingContext(traceHandler, isParameterValidationEnabled: true), tracingConnection);
             tracingCommand.CommandText = TestCommandText;
             tracingCommand.CommandType = CommandType.Text;
             tracingCommand.Parameters.Add(new TestParameter { ParameterName = "@P1", Value = "value1" });

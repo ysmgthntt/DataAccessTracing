@@ -18,7 +18,7 @@ namespace DataAccessTracing.Tests
 #endif
     {
         private static int s_privateProviderFactoryCreateCount;
-        internal static TracingContext GlobalContext { get; } = new(new DefaultDataAccessTraceHandler(), false);
+        internal static TracingContext GlobalContext { get; } = new(new DefaultDataAccessTraceHandler(), isParameterValidationEnabled: false);
 
         private sealed class PrivateProviderFactory : DbProviderFactory
         {
@@ -151,6 +151,7 @@ namespace DataAccessTracing.Tests
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.TraceHandler = new EmptyTraceHandler());
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = true);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsCommandTextValidationEnabled = true);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextHashes = ["e004ebd5b5532a4b"]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ParameterBindingMode = ParameterBindingMode.Named);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.SensitiveParameterNameKeywords = ["custom"]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsParameterInfoValueMaskingEnabled = true);

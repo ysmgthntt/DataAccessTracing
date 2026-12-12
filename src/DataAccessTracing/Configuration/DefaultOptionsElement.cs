@@ -11,15 +11,16 @@ namespace DataAccessTracing.Configuration
         private static readonly ConfigurationProperty s_traceHandler = new("traceHandler", typeof(TraceHandlerElement));
 
         // パラメーター
-        private static readonly ConfigurationProperty s_isParameterValidationEnabled = CreateProperty("isParameterValidationEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_parameterBindingMode = CreateProperty("parameterBindingMode", typeof(ParameterBindingMode));
         private static readonly ConfigurationProperty s_sensitiveParameterNameKeywords = CreateProperty("sensitiveParameterNameKeywords", typeof(string));
         private static readonly ConfigurationProperty s_additionalSensitiveParameterNameKeywords = CreateProperty("additionalSensitiveParameterNameKeywords", typeof(string));
         private static readonly ConfigurationProperty s_isParameterInfoValueMaskingEnabled = CreateProperty("isParameterInfoValueMaskingEnabled", typeof(bool));
 
-        // コマンドテキスト
+        // 検証
+        private static readonly ConfigurationProperty s_isParameterValidationEnabled = CreateProperty("isParameterValidationEnabled", typeof(bool));
         // 実験中
         //private static readonly ConfigurationProperty s_isCommandTextValidationEnabled = CreateProperty("isCommandTextValidationEnabled", typeof(bool));
+        private static readonly ConfigurationProperty s_validationSuppressedCommandTextHashes = CreateProperty("validationSuppressedCommandTextHashes", typeof(string));
 
         // 呼び出し元メソッドの取得
         private static readonly ConfigurationProperty s_isCallerMethodCaptureEnabled = CreateProperty("isCallerMethodCaptureEnabled", typeof(bool));
@@ -35,12 +36,13 @@ namespace DataAccessTracing.Configuration
         private static readonly ConfigurationPropertyCollection s_properties = new()
         {
             s_traceHandler,
-            s_isParameterValidationEnabled,
             s_parameterBindingMode,
             s_sensitiveParameterNameKeywords,
             s_additionalSensitiveParameterNameKeywords,
             s_isParameterInfoValueMaskingEnabled,
+            s_isParameterValidationEnabled,
             //s_isCommandTextValidationEnabled,
+            s_validationSuppressedCommandTextHashes,
             s_isCallerMethodCaptureEnabled,
             s_stackTraceExcludedNamespacePrefixes,
             s_additionalStackTraceExcludedNamespacePrefixes,
@@ -65,7 +67,6 @@ namespace DataAccessTracing.Configuration
                 options.TraceHandler = traceHandler;
 
             // パラメーター
-            Apply<bool>(s_isParameterValidationEnabled, value => options.IsParameterValidationEnabled = value);
             Apply<ParameterBindingMode>(s_parameterBindingMode, value => options.ParameterBindingMode = value);
             Apply<string>(s_sensitiveParameterNameKeywords, value => options.SensitiveParameterNameKeywords = SplitList(value));
             // 追加用の属性は、置き換え用の属性を反映した後の一覧 (指定がなければ初期値) に追加する。
@@ -73,8 +74,10 @@ namespace DataAccessTracing.Configuration
                 value => options.SensitiveParameterNameKeywords = options.SensitiveParameterNameKeywords.Concat(SplitList(value)).ToArray());
             Apply<bool>(s_isParameterInfoValueMaskingEnabled, value => options.IsParameterInfoValueMaskingEnabled = value);
 
-            // コマンドテキスト
+            // 検証
+            Apply<bool>(s_isParameterValidationEnabled, value => options.IsParameterValidationEnabled = value);
             //Apply<bool>(s_isCommandTextValidationEnabled, value => options.IsCommandTextValidationEnabled = value);
+            Apply<string>(s_validationSuppressedCommandTextHashes, value => options.ValidationSuppressedCommandTextHashes = SplitList(value));
 
             // 呼び出し元メソッドの取得
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);

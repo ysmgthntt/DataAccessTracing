@@ -158,6 +158,67 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ValidationSuppressedCommandTextHashesIsEmptyByDefault()
+        {
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextHashes);
+            Assert.Empty(new DataAccessTracingOptions().ValidationSuppressedCommandTextHashes);
+        }
+
+        [Fact]
+        public void ValidationSuppressedCommandTextHashesIsCopiedWhenFactoryIsCreated()
+        {
+            var invalid = new List<InvalidParameterDetails>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = _ => { },
+                InvalidParameterDetected = invalid.Add,
+            };
+            // "SELECT 1" のハッシュ
+            var hashes = new[] { "e004ebd5b5532a4b" };
+            var options = new DataAccessTracingOptions { TraceHandler = handler, IsParameterValidationEnabled = true, ValidationSuppressedCommandTextHashes = hashes };
+            Assert.Equal(hashes, new DataAccessTracingOptions(options).ValidationSuppressedCommandTextHashes);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            hashes[0] = "0000000000000000";
+            options.ValidationSuppressedCommandTextHashes = [];
+            using var connection = factory.CreateConnection()!;
+            connection.ConnectionString = "test";
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+            command.Parameters.Add(new TestParameter { ParameterName = "@b", Value = 1, DbType = DbType.Int32 });
+            command.ExecuteNonQuery();
+            Assert.Empty(invalid);
+            // 既定値には影響しない。
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextHashes);
+        }
+
+        [Fact]
+        public void ValidationSuppressedCommandTextHashesAreValidated()
+        {
+            static TracingProviderFactory CreateFactory(params string[] hashes)
+                => new(TestProviderFactory.Instance, new DataAccessTracingOptions { ValidationSuppressedCommandTextHashes = hashes });
+
+            CreateFactory(" E004EBD5B5532A4B ", "e004ebd5b5532a4b:missingincommandtext", "e004ebd5b5532a4b:MixedAndOr");
+            Assert.Throws<ArgumentException>("options", () => CreateFactory([null!]));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory(""));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4bc"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4g"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4b:"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4b:UnknownReason"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4b:MissingInCommandText:MixedAndOr"));
+
+            var options = new DataAccessTracingOptions();
+            var hashes = options.ValidationSuppressedCommandTextHashes;
+            Assert.Throws<ArgumentNullException>("value", () => options.ValidationSuppressedCommandTextHashes = null!);
+            Assert.Same(hashes, options.ValidationSuppressedCommandTextHashes);
+        }
+
+        [Fact]
         public void AsyncCallerMethodResolutionIsDisabledByDefault()
         {
             Assert.False(DataAccessTrace.DefaultOptions.IsAsyncCallerMethodResolutionEnabled);
@@ -411,9 +472,12 @@ namespace DataAccessTracing.Tests
             Assert.Throws<ArgumentNullException>("value", () => defaults.SensitiveParameterNameKeywords = null!);
             Assert.Throws<ArgumentException>("value", () => defaults.SensitiveParameterNameKeywords = new string[] { null! });
             Assert.Throws<ArgumentException>("value", () => defaults.SensitiveParameterNameKeywords = [""]);
+            Assert.Throws<ArgumentNullException>("value", () => defaults.ValidationSuppressedCommandTextHashes = null!);
+            Assert.Throws<ArgumentException>("value", () => defaults.ValidationSuppressedCommandTextHashes = ["e004ebd5b5532a4b:UnknownReason"]);
             Assert.NotNull(defaults.TraceHandler);
             Assert.Equal(ParameterBindingMode.Named, defaults.ParameterBindingMode);
             Assert.Same(keywords, defaults.SensitiveParameterNameKeywords);
+            Assert.Empty(defaults.ValidationSuppressedCommandTextHashes);
         }
 
         [Fact]

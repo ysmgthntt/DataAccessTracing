@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Globalization;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
@@ -13,9 +14,11 @@ namespace DataAccessTracing.Tests
 
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
-            bool isCommandTextValidationEnabled = false)
+            bool isCommandTextValidationEnabled = false, string[]? validationSuppressedCommandTextHashes = null)
         {
-            var context = new TracingContext(traceHandler, isParameterValidationEnabled, bindingMode, isCommandTextValidationEnabled: isCommandTextValidationEnabled);
+            var suppression = validationSuppressedCommandTextHashes is null ? null : ValidationSuppression.Create(validationSuppressedCommandTextHashes, "hashes");
+            var context = new TracingContext(traceHandler, bindingMode, isParameterValidationEnabled: isParameterValidationEnabled,
+                isCommandTextValidationEnabled: isCommandTextValidationEnabled, validationSuppression: suppression);
             return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, null, context, SystemStopwatch.Factory());
         }
 
@@ -245,7 +248,7 @@ namespace DataAccessTracing.Tests
             var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
             Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
             Assert.Equal(2, ex.InvalidParameters.Length);
-            Assert.Equal("Duplicate parameter names were detected: @id", ex.Message);
+            Assert.Equal($"Duplicate parameter names were detected: @id (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -415,7 +418,7 @@ namespace DataAccessTracing.Tests
                 nameof(InvalidParameterExceptionMessageContainsMissingParameterNames), new DefaultDataAccessTraceHandler(), true);
 
             var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
-            Assert.Equal("Parameters are not referenced in the command text: @a, @b", ex.Message);
+            Assert.Equal($"Parameters are not referenced in the command text: @a, @b (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -434,7 +437,7 @@ namespace DataAccessTracing.Tests
             var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
             Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
             Assert.Equal(4, ex.InvalidParameters.Length);
-            Assert.Equal("Duplicate parameter names were detected: @a, @b", ex.Message);
+            Assert.Equal($"Duplicate parameter names were detected: @a, @b (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -561,7 +564,7 @@ namespace DataAccessTracing.Tests
             var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
             Assert.Equal(InvalidCommandTextReason.AlwaysTrueCondition, ex.Reason);
             Assert.Same(info, ex.ExecutionInfo);
-            Assert.Equal("The WHERE clause starts with a condition that is always true.", ex.Message);
+            Assert.Equal($"The WHERE clause starts with a condition that is always true. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -572,7 +575,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
             Assert.Equal(InvalidCommandTextReason.SelfComparison, ex.Reason);
-            Assert.Equal("The WHERE clause starts with a comparison of the same column or parameter.", ex.Message);
+            Assert.Equal($"The WHERE clause starts with a comparison of the same column or parameter. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -583,7 +586,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
             Assert.Equal(InvalidCommandTextReason.NullComparison, ex.Reason);
-            Assert.Equal("A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead.", ex.Message);
+            Assert.Equal($"A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -594,7 +597,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
             Assert.Equal(InvalidCommandTextReason.MissingWhereClause, ex.Reason);
-            Assert.Equal("An UPDATE or DELETE statement has no WHERE clause.", ex.Message);
+            Assert.Equal($"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -605,7 +608,94 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
             Assert.Equal(InvalidCommandTextReason.MixedAndOr, ex.Reason);
-            Assert.Equal("A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.", ex.Message);
+            Assert.Equal($"A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
+        public void CommandTextHashIsFirst16HexDigitsOfSha256WithLineBreaksNormalized()
+        {
+            // 期待値は PowerShell で計算した値: [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("SELECT A`nFROM T")))
+            foreach (var commandText in new[] { "SELECT A\nFROM T", "SELECT A\r\nFROM T", "SELECT A\rFROM T" })
+            {
+                var info = CreateCommandExecutionInfo(commandText, CommandType.Text, [],
+                    nameof(CommandTextHashIsFirst16HexDigitsOfSha256WithLineBreaksNormalized), s_traceHandler, false);
+                Assert.Equal("8b93e1c80cab3b8f", info.CommandTextHash);
+            }
+        }
+
+        private static string HashOf(string commandText)
+            => CreateCommandExecutionInfo(commandText, CommandType.Text, [], nameof(HashOf), s_traceHandler, false).CommandTextHash;
+
+        // @a が重複し、 @b がコマンドテキストにない。
+        private static TestParameterCollection CreateDuplicateAndMissingParameters() =>
+        [
+            new TestParameter { ParameterName = "@a", Value = 1, DbType = DbType.Int32 },
+            new TestParameter { ParameterName = "@a", Value = 2, DbType = DbType.Int32 },
+            new TestParameter { ParameterName = "@b", Value = 3, DbType = DbType.Int32 },
+        ];
+
+        [Fact]
+        public void ValidationSuppressedCommandTextHashSuppressesAllReasons()
+        {
+            var parameterInfo = CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
+                nameof(ValidationSuppressedCommandTextHashSuppressesAllReasons), new DefaultDataAccessTraceHandler(), true,
+                validationSuppressedCommandTextHashes: [HashOf("SELECT @a")]);
+            parameterInfo.Begin();
+
+            // ハッシュは大文字でも指定できる。
+            var commandTextInfo = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1", CommandType.Text, [],
+                nameof(ValidationSuppressedCommandTextHashSuppressesAllReasons), new DefaultDataAccessTraceHandler(), false,
+                isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [HashOf("SELECT A FROM T WHERE 1 = 1").ToUpperInvariant()]);
+            commandTextInfo.Begin();
+        }
+
+        [Fact]
+        public void ValidationSuppressedCommandTextHashWithReasonSuppressesOnlyThatReason()
+        {
+            var hash = HashOf("SELECT @a");
+            CommandExecutionInfo CreateInfo(params string[] hashes)
+                => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
+                    nameof(ValidationSuppressedCommandTextHashWithReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), true,
+                    validationSuppressedCommandTextHashes: hashes);
+
+            // 重複を通知しない場合は、続けてコマンドテキストにないパラメーターを検証する。
+            var ex = Assert.Throws<InvalidParameterException>(() => CreateInfo($"{hash}:DuplicateParameterName").Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            ex = Assert.Throws<InvalidParameterException>(() => CreateInfo($"{hash}:MissingInCommandText").Begin());
+            Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
+            // 理由の名前は大文字と小文字を区別しない。
+            CreateInfo($"{hash}:duplicateparametername", $"{hash}:MISSINGINCOMMANDTEXT").Begin();
+
+            var commandTextHash = HashOf("SELECT A FROM T WHERE 1 = 1");
+            CommandExecutionInfo CreateCommandTextInfo(string suppression)
+                => CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1", CommandType.Text, [],
+                    nameof(ValidationSuppressedCommandTextHashWithReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), false,
+                    isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [suppression]);
+            CreateCommandTextInfo($"{commandTextHash}:AlwaysTrueCondition").Begin();
+            Assert.Throws<InvalidCommandTextException>(() => CreateCommandTextInfo($"{commandTextHash}:MixedAndOr").Begin());
+        }
+
+        [Fact]
+        public void ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextReasons()
+        {
+            // 最初に見つかる AlwaysTrueCondition を抑止しても、後の MixedAndOr は通知する。
+            const string sql = "SELECT A FROM T WHERE 1 = 1 AND B = 2 OR C = 3";
+            var info = CreateCommandExecutionInfo(sql, CommandType.Text, [],
+                nameof(ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextReasons), new DefaultDataAccessTraceHandler(), false,
+                isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [$"{HashOf(sql)}:AlwaysTrueCondition"]);
+
+            var ex = Assert.Throws<InvalidCommandTextException>(() => info.Begin());
+            Assert.Equal(InvalidCommandTextReason.MixedAndOr, ex.Reason);
+        }
+
+        [Fact]
+        public void ValidationSuppressedCommandTextHashDoesNotSuppressOtherCommandTexts()
+        {
+            var info = CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
+                nameof(ValidationSuppressedCommandTextHashDoesNotSuppressOtherCommandTexts), new DefaultDataAccessTraceHandler(), true,
+                validationSuppressedCommandTextHashes: [HashOf("SELECT @a ")]);
+
+            Assert.Throws<InvalidParameterException>(() => info.Begin());
         }
 
         [Fact]
@@ -679,7 +769,7 @@ namespace DataAccessTracing.Tests
                     var invalidParameter = Assert.Single(ex.InvalidParameters);
                     Assert.Equal(name, invalidParameter.ParameterName);
                     // 名前のないパラメーターは、メッセージでは (unnamed) と表示する。
-                    Assert.Equal("Parameters are not referenced in the command text: (unnamed)", ex.Message);
+                    Assert.Equal($"Parameters are not referenced in the command text: (unnamed) (CommandText hash: {info.CommandTextHash})", ex.Message);
                     Assert.Equal("SELECT ?, 42", info.GetParameterExpandedCommandText());
                 }
             }

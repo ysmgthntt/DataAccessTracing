@@ -23,7 +23,7 @@
         /// </summary>
         /// <param name="details">Details about the invalid command text.</param>
         /// <remarks>
-        /// The message contains the reason. It does not contain the command text, which may contain sensitive information.
+        /// The message contains the reason and the <see cref="CommandExecutionInfo.CommandTextHash"/>. It does not contain the command text, which may contain sensitive information.
         /// </remarks>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0290")]
         public InvalidCommandTextException(InvalidCommandTextDetails details)
@@ -37,7 +37,7 @@
             // base のコンストラクターにメッセージを渡すため、null チェックもここで行う (InvalidParameterException と同じ)。
             ArgumentNullException.ThrowIfNull(details);
 
-            return details.Reason switch
+            var message = details.Reason switch
             {
                 InvalidCommandTextReason.AlwaysTrueCondition => "The WHERE clause starts with a condition that is always true.",
                 InvalidCommandTextReason.SelfComparison => "The WHERE clause starts with a comparison of the same column or parameter.",
@@ -46,6 +46,8 @@
                 InvalidCommandTextReason.MixedAndOr => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
                 _ => $"An invalid command text was detected ({details.Reason}).",
             };
+            // ValidationSuppressedCommandTextHashes に指定するハッシュ。
+            return $"{message} (CommandText hash: {details.ExecutionInfo.CommandTextHash})";
         }
     }
 }

@@ -12,7 +12,7 @@ namespace DataAccessTracing.Tests
     {
         private static CommandExecutionInfo CreateInfo(string text, TestParameterCollection parameters, bool validation = true, CommandType type = CommandType.Text)
         {
-            var context = new TracingContext(new DefaultDataAccessTraceHandler(), validation, ParameterBindingMode.OraclePositional);
+            var context = new TracingContext(new DefaultDataAccessTraceHandler(), ParameterBindingMode.OraclePositional, isParameterValidationEnabled: validation);
             return new(new CommandInfo(context), null, null, text, type, parameters, nameof(BindingModeOraclePositionalTest), null, context, SystemStopwatch.Factory());
         }
 

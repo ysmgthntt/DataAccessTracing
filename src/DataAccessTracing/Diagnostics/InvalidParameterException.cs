@@ -27,7 +27,7 @@
         /// </summary>
         /// <param name="details">Details about the invalid parameters.</param>
         /// <remarks>
-        /// The message contains the reason and the names of the invalid parameters.
+        /// The message contains the reason, the names of the invalid parameters and the <see cref="CommandExecutionInfo.CommandTextHash"/>.
         /// It does not contain the command text or parameter values, which may contain sensitive information.
         /// </remarks>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0290")]
@@ -52,12 +52,14 @@
             if (details.Reason == InvalidParameterReason.DuplicateParameterName)
                 names = names.Distinct(details.ExecutionInfo.ParameterNameComparer);
             var joinedNames = string.Join(", ", names.ToArray());
-            return details.Reason switch
+            var message = details.Reason switch
             {
                 InvalidParameterReason.DuplicateParameterName => $"Duplicate parameter names were detected: {joinedNames}",
                 InvalidParameterReason.MissingInCommandText => $"Parameters are not referenced in the command text: {joinedNames}",
                 _ => $"Invalid parameters were detected ({details.Reason}): {joinedNames}",
             };
+            // ValidationSuppressedCommandTextHashes に指定するハッシュ。
+            return $"{message} (CommandText hash: {details.ExecutionInfo.CommandTextHash})";
         }
     }
 }
