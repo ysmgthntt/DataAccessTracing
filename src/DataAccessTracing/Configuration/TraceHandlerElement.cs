@@ -18,28 +18,56 @@ namespace DataAccessTracing.Configuration
 
         protected override ConfigurationPropertyCollection Properties => s_properties;
 
-        // type 以外の属性。名前はプロパティ名の先頭を小文字にしたもの。
-        private readonly List<KeyValuePair<string, string>> _handlerProperties = [];
+        // 親の構成ファイルから引き継いだ型と属性、およびこの構成ファイル自身の属性。名前はプロパティ名の先頭を小文字にしたもの。
+        private Type? _parentType;
+        private readonly List<KeyValuePair<string, string>> _inheritedProperties = [];
+        private readonly List<KeyValuePair<string, string>> _ownProperties = [];
 
         // 親の構成ファイル (machine.config など) の値を引き継ぐ。
         // 基底クラスが引き継ぐのは定義した属性 (type) だけのため、未定義の属性はここでコピーする。
         protected override void Reset(ConfigurationElement parentElement)
         {
             base.Reset(parentElement);
-            _handlerProperties.Clear();
+            _inheritedProperties.Clear();
+            _ownProperties.Clear();
             if (parentElement is TraceHandlerElement parent)
-                _handlerProperties.AddRange(parent._handlerProperties);
+            {
+                _parentType = parent[s_type] as Type;
+                _inheritedProperties.AddRange(parent.GetEffectiveProperties());
+            }
+            else
+            {
+                _parentType = null;
+            }
         }
 
         protected override bool OnDeserializeUnrecognizedAttribute(string name, string value)
         {
-            // 親の構成ファイルから引き継いだ属性は、位置を変えずに値を上書きする。
-            var index = _handlerProperties.FindIndex(handlerProperty => handlerProperty.Key == name);
+            var index = _ownProperties.FindIndex(handlerProperty => handlerProperty.Key == name);
             if (index >= 0)
-                _handlerProperties[index] = new KeyValuePair<string, string>(name, value);
+                _ownProperties[index] = new KeyValuePair<string, string>(name, value);
             else
-                _handlerProperties.Add(new KeyValuePair<string, string>(name, value));
+                _ownProperties.Add(new KeyValuePair<string, string>(name, value));
             return true;
+        }
+
+        private List<KeyValuePair<string, string>> GetEffectiveProperties()
+        {
+            // 親の構成ファイルと異なる型に変更された場合は、親の属性を引き継がない。
+            if (this[s_type] is not Type type || _parentType != type)
+                return _ownProperties;
+
+            // 親の構成ファイルから引き継いだ属性は、位置を変えずに値を上書きする。
+            var merged = new List<KeyValuePair<string, string>>(_inheritedProperties);
+            foreach (var own in _ownProperties)
+            {
+                var index = merged.FindIndex(handlerProperty => handlerProperty.Key == own.Key);
+                if (index >= 0)
+                    merged[index] = own;
+                else
+                    merged.Add(own);
+            }
+            return merged;
         }
 
         // 親の構成ファイルを含めて要素がなければ null。
@@ -59,7 +87,7 @@ namespace DataAccessTracing.Configuration
                 throw CreateError($"The trace handler '{type.FullName}' cannot be created.", ex);
             }
 
-            foreach (var handlerProperty in _handlerProperties)
+            foreach (var handlerProperty in GetEffectiveProperties())
                 SetProperty(handlerProperty.Key, handlerProperty.Value);
 
             return handler;
