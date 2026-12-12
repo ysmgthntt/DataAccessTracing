@@ -1,4 +1,4 @@
-using DataAccessTracing.Diagnostics;
+﻿using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Formatting;
 using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;

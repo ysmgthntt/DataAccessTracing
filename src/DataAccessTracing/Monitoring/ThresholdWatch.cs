@@ -1,4 +1,4 @@
-using DataAccessTracing.Diagnostics;
+﻿using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing.Monitoring
 {

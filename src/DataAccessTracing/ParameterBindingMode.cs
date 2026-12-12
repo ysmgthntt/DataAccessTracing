@@ -1,4 +1,4 @@
-namespace DataAccessTracing
+﻿namespace DataAccessTracing
 {
     /// <summary>
     /// Specifies how parameters are matched to placeholders for tracing and validation.

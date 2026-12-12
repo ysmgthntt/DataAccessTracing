@@ -1,4 +1,4 @@
-using DataAccessTracing.Diagnostics;
+﻿using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 

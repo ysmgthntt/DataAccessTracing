@@ -1,4 +1,4 @@
-#if NET
+﻿#if NET
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
