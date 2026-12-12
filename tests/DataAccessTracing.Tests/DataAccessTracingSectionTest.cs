@@ -114,16 +114,15 @@ namespace DataAccessTracing.Tests
                 <dataAccessTracing>
                   <defaultOptions
                       parameterBindingMode="OraclePositional"
-                      sensitiveParameterNameKeywords="secret,pin"
                       isParameterInfoValueMaskingEnabled="true"
                       isParameterValidationEnabled="true"
                       isCallerMethodCaptureEnabled="false"
-                      stackTraceExcludedNamespacePrefixes="System.,MyCompany.Data."
                       isAsyncCallerMethodResolutionEnabled="true"
                       longOpenConnectionThreshold="00:00:30"
                       longRunningTransactionThreshold="00:01:00"
                       openConnectionCountThreshold="50">
                     <traceHandler type="{typeof(ConfiguredTraceHandler).AssemblyQualifiedName}" />
+                    <sensitiveParameterNameKeywords values="secret,pin" />
                     <validationSuppressedCommandTextHashes>
                       <!-- コメントを書いても読み込める -->
                       <add hash="e004ebd5b5532a4b" />
@@ -133,6 +132,7 @@ namespace DataAccessTracing.Tests
                       <add method="MyApp.Repository.Get" />
                       <add method="MyApp.Repository.Find" reason="MixedAndOr" />
                     </validationSuppressedCallerMethods>
+                    <stackTraceExcludedNamespacePrefixes values="System.,MyCompany.Data." />
                   </defaultOptions>
                 </dataAccessTracing>
                 """);
@@ -182,7 +182,10 @@ namespace DataAccessTracing.Tests
         {
             var options = ApplySection("""
                 <dataAccessTracing>
-                  <defaultOptions sensitiveParameterNameKeywords=" secret , pin ,, " stackTraceExcludedNamespacePrefixes="" />
+                  <defaultOptions>
+                    <sensitiveParameterNameKeywords values=" secret , pin ,, " />
+                    <stackTraceExcludedNamespacePrefixes values="" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """);
 
@@ -197,7 +200,10 @@ namespace DataAccessTracing.Tests
 
             var options = ApplySection("""
                 <dataAccessTracing>
-                  <defaultOptions additionalSensitiveParameterNameKeywords=" email , phone ,, " additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data." />
+                  <defaultOptions>
+                    <sensitiveParameterNameKeywords additional=" email , phone ,, " />
+                    <stackTraceExcludedNamespacePrefixes additional="MyCompany.Data." />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """);
 
@@ -208,19 +214,56 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ApplyTo_AddsToReplacedLists()
         {
-            // 置き換え用の属性と両方を指定すると、置き換えた一覧に追加する。
+            // values と additional の両方を指定すると、置き換えた一覧に追加する。
             var options = ApplySection("""
                 <dataAccessTracing>
-                  <defaultOptions
-                      additionalSensitiveParameterNameKeywords="email"
-                      sensitiveParameterNameKeywords="secret"
-                      additionalStackTraceExcludedNamespacePrefixes="MyCompany.Data."
-                      stackTraceExcludedNamespacePrefixes="" />
+                  <defaultOptions>
+                    <sensitiveParameterNameKeywords additional="email" values="secret" />
+                    <stackTraceExcludedNamespacePrefixes additional="MyCompany.Data." values="" />
+                  </defaultOptions>
                 </dataAccessTracing>
                 """);
 
             Assert.Equal(new[] { "secret", "email" }, options.SensitiveParameterNameKeywords);
             Assert.Equal(new[] { "MyCompany.Data." }, options.StackTraceExcludedNamespacePrefixes);
+        }
+
+        [Fact]
+        public void ApplyTo_StringLists_KeepsInitialValuesWhenAttributesOmittedAndInheritsFromParent()
+        {
+            var initial = DataAccessTracingOptions.CreateDefault();
+
+            // values も additional も指定していない空要素は初期値のままにする。
+            var emptyElements = ApplySection("""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <sensitiveParameterNameKeywords />
+                    <stackTraceExcludedNamespacePrefixes />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """);
+
+            Assert.Equal(initial.SensitiveParameterNameKeywords, emptyElements.SensitiveParameterNameKeywords);
+            Assert.Equal(initial.StackTraceExcludedNamespacePrefixes, emptyElements.StackTraceExcludedNamespacePrefixes);
+
+            // 子の構成ファイルで省略しても親の構成ファイルの values (空文字を含む) を引き継ぎ、子の additional も組み合わせられる。
+            var inherited = ApplyInheritedSection("""
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <sensitiveParameterNameKeywords values="secret" />
+                    <stackTraceExcludedNamespacePrefixes values="" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """, """
+                <dataAccessTracing>
+                  <defaultOptions>
+                    <sensitiveParameterNameKeywords additional="email" />
+                  </defaultOptions>
+                </dataAccessTracing>
+                """);
+
+            Assert.Equal(new[] { "secret", "email" }, inherited.SensitiveParameterNameKeywords);
+            Assert.Empty(inherited.StackTraceExcludedNamespacePrefixes);
         }
 
         [Fact]
@@ -613,7 +656,13 @@ namespace DataAccessTracing.Tests
                 // オプションの属性と traceHandler 要素は defaultOptions 要素にだけ書ける。
                 """<dataAccessTracing isParameterValidationEnabled="true" />""",
                 """<dataAccessTracing><traceHandler type="MyApp.MyTraceHandler, MyApp" /></dataAccessTracing>""",
-                // 抑止設定は子要素で指定する (属性や必須属性の欠落・属性名の誤りは構成エラーになる)。
+                // 一覧系の設定は子要素で指定する (属性や必須属性の欠落・属性名の誤りは構成エラーになる)。
+                """<dataAccessTracing><defaultOptions sensitiveParameterNameKeywords="secret" /></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions additionalSensitiveParameterNameKeywords="email" /></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions stackTraceExcludedNamespacePrefixes="System." /></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions additionalStackTraceExcludedNamespacePrefixes="MyCompany." /></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions><sensitiveParameterNameKeywords unknown="secret" /></defaultOptions></dataAccessTracing>""",
+                """<dataAccessTracing><defaultOptions><stackTraceExcludedNamespacePrefixes unknown="System." /></defaultOptions></dataAccessTracing>""",
                 """<dataAccessTracing><defaultOptions validationSuppressedCommandTextHashes="e004ebd5b5532a4b" /></dataAccessTracing>""",
                 """<dataAccessTracing><defaultOptions validationSuppressedCallerMethods="MyApp.Repository.Get" /></dataAccessTracing>""",
                 """<dataAccessTracing><defaultOptions><validationSuppressedCommandTextHashes><add /></validationSuppressedCommandTextHashes></defaultOptions></dataAccessTracing>""",

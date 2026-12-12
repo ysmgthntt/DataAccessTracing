@@ -3,8 +3,8 @@ using System.Configuration;
 
 namespace DataAccessTracing.Configuration
 {
-    // dataAccessTracing セクションの defaultOptions 要素。DataAccessTrace.DefaultOptions の作成時に、指定された属性だけを反映する。
-    // 属性は DataAccessTracingOptions のプロパティに対応する。additional で始まる属性は、一覧のプロパティに追加する値 (置き換え用の属性があれば、その値に追加する)。
+    // dataAccessTracing セクションの defaultOptions 要素。DataAccessTrace.DefaultOptions の作成時に、指定された属性・子要素だけを反映する。
+    // 属性および子要素は DataAccessTracingOptions のプロパティに対応する。
     // 属性名と DataAccessTracingOptions のプロパティの対応を ApplyTo の 1 か所にまとめるため、属性はプログラムで定義する。
     internal sealed class DefaultOptionsElement : ConfigurationElement
     {
@@ -12,8 +12,7 @@ namespace DataAccessTracing.Configuration
 
         // パラメーター
         private static readonly ConfigurationProperty s_parameterBindingMode = CreateProperty("parameterBindingMode", typeof(ParameterBindingMode));
-        private static readonly ConfigurationProperty s_sensitiveParameterNameKeywords = CreateProperty("sensitiveParameterNameKeywords", typeof(string));
-        private static readonly ConfigurationProperty s_additionalSensitiveParameterNameKeywords = CreateProperty("additionalSensitiveParameterNameKeywords", typeof(string));
+        private static readonly ConfigurationProperty s_sensitiveParameterNameKeywords = new("sensitiveParameterNameKeywords", typeof(StringListElement));
         private static readonly ConfigurationProperty s_isParameterInfoValueMaskingEnabled = CreateProperty("isParameterInfoValueMaskingEnabled", typeof(bool));
 
         // 検証
@@ -25,8 +24,7 @@ namespace DataAccessTracing.Configuration
 
         // 呼び出し元メソッドの取得
         private static readonly ConfigurationProperty s_isCallerMethodCaptureEnabled = CreateProperty("isCallerMethodCaptureEnabled", typeof(bool));
-        private static readonly ConfigurationProperty s_stackTraceExcludedNamespacePrefixes = CreateProperty("stackTraceExcludedNamespacePrefixes", typeof(string));
-        private static readonly ConfigurationProperty s_additionalStackTraceExcludedNamespacePrefixes = CreateProperty("additionalStackTraceExcludedNamespacePrefixes", typeof(string));
+        private static readonly ConfigurationProperty s_stackTraceExcludedNamespacePrefixes = new("stackTraceExcludedNamespacePrefixes", typeof(StringListElement));
         private static readonly ConfigurationProperty s_isAsyncCallerMethodResolutionEnabled = CreateProperty("isAsyncCallerMethodResolutionEnabled", typeof(bool));
 
         // 検出のしきい値
@@ -39,7 +37,6 @@ namespace DataAccessTracing.Configuration
             s_traceHandler,
             s_parameterBindingMode,
             s_sensitiveParameterNameKeywords,
-            s_additionalSensitiveParameterNameKeywords,
             s_isParameterInfoValueMaskingEnabled,
             s_isParameterValidationEnabled,
             //s_isCommandTextValidationEnabled,
@@ -47,7 +44,6 @@ namespace DataAccessTracing.Configuration
             s_validationSuppressedCallerMethods,
             s_isCallerMethodCaptureEnabled,
             s_stackTraceExcludedNamespacePrefixes,
-            s_additionalStackTraceExcludedNamespacePrefixes,
             s_isAsyncCallerMethodResolutionEnabled,
             s_longOpenConnectionThreshold,
             s_longRunningTransactionThreshold,
@@ -62,9 +58,13 @@ namespace DataAccessTracing.Configuration
 
         private TraceHandlerElement TraceHandlerElement => (TraceHandlerElement)this[s_traceHandler];
 
+        private StringListElement SensitiveParameterNameKeywords => (StringListElement)this[s_sensitiveParameterNameKeywords];
+
         private ValidationSuppressedCommandTextHashCollection ValidationSuppressedCommandTextHashes => (ValidationSuppressedCommandTextHashCollection)this[s_validationSuppressedCommandTextHashes];
 
         private ValidationSuppressedCallerMethodCollection ValidationSuppressedCallerMethods => (ValidationSuppressedCallerMethodCollection)this[s_validationSuppressedCallerMethods];
+
+        private StringListElement StackTraceExcludedNamespacePrefixes => (StringListElement)this[s_stackTraceExcludedNamespacePrefixes];
 
         internal void ApplyTo(DataAccessTracingOptions options)
         {
@@ -74,10 +74,7 @@ namespace DataAccessTracing.Configuration
 
             // パラメーター
             Apply<ParameterBindingMode>(s_parameterBindingMode, value => options.ParameterBindingMode = value);
-            Apply<string>(s_sensitiveParameterNameKeywords, value => options.SensitiveParameterNameKeywords = SplitList(value));
-            // 追加用の属性は、置き換え用の属性を反映した後の一覧 (指定がなければ初期値) に追加する。
-            Apply<string>(s_additionalSensitiveParameterNameKeywords,
-                value => options.SensitiveParameterNameKeywords = options.SensitiveParameterNameKeywords.Concat(SplitList(value)).ToArray());
+            SensitiveParameterNameKeywords.ApplyTo(() => options.SensitiveParameterNameKeywords, value => options.SensitiveParameterNameKeywords = value);
             Apply<bool>(s_isParameterInfoValueMaskingEnabled, value => options.IsParameterInfoValueMaskingEnabled = value);
 
             // 検証
@@ -90,9 +87,7 @@ namespace DataAccessTracing.Configuration
 
             // 呼び出し元メソッドの取得
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);
-            Apply<string>(s_stackTraceExcludedNamespacePrefixes, value => options.StackTraceExcludedNamespacePrefixes = SplitList(value));
-            Apply<string>(s_additionalStackTraceExcludedNamespacePrefixes,
-                value => options.StackTraceExcludedNamespacePrefixes = options.StackTraceExcludedNamespacePrefixes.Concat(SplitList(value)).ToArray());
+            StackTraceExcludedNamespacePrefixes.ApplyTo(() => options.StackTraceExcludedNamespacePrefixes, value => options.StackTraceExcludedNamespacePrefixes = value);
             Apply<bool>(s_isAsyncCallerMethodResolutionEnabled, value => options.IsAsyncCallerMethodResolutionEnabled = value);
 
             // 検出のしきい値
@@ -119,10 +114,6 @@ namespace DataAccessTracing.Configuration
                     throw new ConfigurationErrorsException($"The value of the attribute '{property.Name}' is invalid. {ex.Message}", ex, info.Source, info.LineNumber);
                 }
             }
-
-            // カンマ区切りの一覧。前後の空白と空の要素を除くため、空文字列は空の一覧になる。
-            static string[] SplitList(string value)
-                => value.Split(',').Select(item => item.Trim()).Where(item => item.Length > 0).ToArray();
         }
     }
 }
