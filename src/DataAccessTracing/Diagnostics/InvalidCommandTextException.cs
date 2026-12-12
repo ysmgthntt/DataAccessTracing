@@ -3,7 +3,8 @@
     /// <summary>
     /// Represents an exception that occurs when an invalid command text is detected.
     /// </summary>
-    public sealed class InvalidCommandTextException : DataAccessTracingException
+    // 実験中
+    internal sealed class InvalidCommandTextException : DataAccessTracingException
     {
         private readonly InvalidCommandTextDetails _details;
 

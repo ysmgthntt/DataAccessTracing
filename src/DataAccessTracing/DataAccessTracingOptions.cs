@@ -220,7 +220,8 @@ namespace DataAccessTracing
         /// When a mistake is detected, <see cref="DataAccessTraceHandler.OnInvalidCommandTextDetected"/> is called.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
-        public bool IsCommandTextValidationEnabled
+        // 実験中
+        internal bool IsCommandTextValidationEnabled
         {
             get;
             set

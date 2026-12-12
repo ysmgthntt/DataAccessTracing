@@ -3,7 +3,8 @@
     /// <summary>
     /// Specifies the reason why a command text is considered invalid.
     /// </summary>
-    public enum InvalidCommandTextReason
+    // 実験中
+    internal enum InvalidCommandTextReason
     {
         /// <summary>
         /// The WHERE clause starts with a fixed condition that is always true, such as <c>1 = 1</c>, <c>2 &gt; 1</c> or <c>TRUE</c>.
