@@ -1,0 +1,53 @@
+﻿namespace DataAccessTracing.Diagnostics
+{
+    /// <summary>
+    /// Represents an exception that occurs when a problematic command text is detected.
+    /// </summary>
+    // 実験中
+    internal sealed class ProblematicCommandTextException : DataAccessTracingException
+    {
+        private readonly ProblematicCommandTextDetails _details;
+
+        /// <summary>
+        /// Gets information about the command execution associated with the problematic command text.
+        /// </summary>
+        public CommandExecutionInfo ExecutionInfo => _details.ExecutionInfo;
+
+        /// <summary>
+        /// Gets the reason why the command text was detected as problematic.
+        /// </summary>
+        public ProblematicCommandTextReason Reason => _details.Reason;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ProblematicCommandTextException"/> class.
+        /// </summary>
+        /// <param name="details">Details about the problematic command text.</param>
+        /// <remarks>
+        /// The message contains the reason and the <see cref="CommandExecutionInfo.CommandTextHash"/>. It does not contain the command text, which may contain sensitive information.
+        /// </remarks>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0290")]
+        public ProblematicCommandTextException(ProblematicCommandTextDetails details)
+            : base(CreateMessage(details))
+        {
+            _details = details;
+        }
+
+        private static string CreateMessage(ProblematicCommandTextDetails details)
+        {
+            // base のコンストラクターにメッセージを渡すため、null チェックもここで行う (InvalidParameterException と同じ)。
+            ArgumentNullException.ThrowIfNull(details);
+
+            var message = details.Reason switch
+            {
+                ProblematicCommandTextReason.AlwaysTrueCondition => "The WHERE clause starts with a condition that is always true.",
+                ProblematicCommandTextReason.SelfComparison => "The WHERE clause starts with a comparison of the same column or parameter.",
+                ProblematicCommandTextReason.NullComparison => "A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead.",
+                ProblematicCommandTextReason.MissingWhereClause => "An UPDATE or DELETE statement has no WHERE clause.",
+                ProblematicCommandTextReason.MixedAndOr => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
+                _ => $"A problematic command text was detected ({details.Reason}).",
+            };
+            // ValidationSuppressedCommandTextHashes に指定するハッシュ。
+            return $"{message} (CommandText hash: {details.ExecutionInfo.CommandTextHash})";
+        }
+    }
+}

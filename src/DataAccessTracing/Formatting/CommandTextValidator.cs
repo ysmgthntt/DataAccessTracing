@@ -40,7 +40,7 @@ namespace DataAccessTracing.Formatting
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // WHERE の直後の判定では、式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
-        internal static IEnumerable<InvalidCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
+        internal static IEnumerable<ProblematicCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
         {
             if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
                 yield break;
@@ -228,9 +228,9 @@ namespace DataAccessTracing.Formatting
                     parenthesisDepth++;
                 }
                 if (IsAlwaysTrueCondition(condition, parenthesisDepth))
-                    yield return InvalidCommandTextReason.AlwaysTrueCondition;
+                    yield return ProblematicCommandTextReason.AlwaysTrueCondition;
                 else if (IsSelfComparison(condition, parenthesisDepth))
-                    yield return InvalidCommandTextReason.SelfComparison;
+                    yield return ProblematicCommandTextReason.SelfComparison;
             }
 
             bool IsConditionClauseWord(int index) => Array.Exists(s_conditionClauseWords, word => IsWord(index, word));
@@ -329,7 +329,7 @@ namespace DataAccessTracing.Formatting
             }
 
             if (HasNullComparison())
-                yield return InvalidCommandTextReason.NullComparison;
+                yield return ProblematicCommandTextReason.NullComparison;
 
             // WHERE のない UPDATE / DELETE は、すべての行が対象になる可能性がある。
             bool HasUpdateOrDeleteWithoutWhere()
@@ -406,7 +406,7 @@ namespace DataAccessTracing.Formatting
             }
 
             if (HasUpdateOrDeleteWithoutWhere())
-                yield return InvalidCommandTextReason.MissingWhereClause;
+                yield return ProblematicCommandTextReason.MissingWhereClause;
 
             // 括弧なしで AND と OR を混ぜた条件は、 AND が先に評価されるため、意図と違う条件になりやすい。
             bool HasMixedAndOr()
@@ -475,7 +475,7 @@ namespace DataAccessTracing.Formatting
             }
 
             if (HasMixedAndOr())
-                yield return InvalidCommandTextReason.MixedAndOr;
+                yield return ProblematicCommandTextReason.MixedAndOr;
         }
 
         // AND と OR の混在の検出で、括弧や CASE の段ごとに持つ状態。

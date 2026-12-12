@@ -213,14 +213,14 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
-        /// Called when an invalid command text is detected.
+        /// Called when a problematic command text is detected.
         /// </summary>
-        /// <param name="details">Details about the invalid command text.</param>
+        /// <param name="details">Details about the problematic command text.</param>
         /// <remarks>
         /// This method is called only when <see cref="DataAccessTracingOptions.IsCommandTextValidationEnabled"/> is enabled.
         /// </remarks>
         // 実験中
-        internal virtual void OnInvalidCommandTextDetected(InvalidCommandTextDetails details)
+        internal virtual void OnProblematicCommandTextDetected(ProblematicCommandTextDetails details)
         {
         }
 
