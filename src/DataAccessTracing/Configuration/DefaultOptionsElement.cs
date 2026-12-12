@@ -20,8 +20,8 @@ namespace DataAccessTracing.Configuration
         private static readonly ConfigurationProperty s_isParameterValidationEnabled = CreateProperty("isParameterValidationEnabled", typeof(bool));
         // 実験中
         //private static readonly ConfigurationProperty s_isCommandTextValidationEnabled = CreateProperty("isCommandTextValidationEnabled", typeof(bool));
-        private static readonly ConfigurationProperty s_validationSuppressedCommandTextHashes = CreateProperty("validationSuppressedCommandTextHashes", typeof(string));
-        private static readonly ConfigurationProperty s_validationSuppressedCallerMethods = CreateProperty("validationSuppressedCallerMethods", typeof(string));
+        private static readonly ConfigurationProperty s_validationSuppressedCommandTextHashes = new("validationSuppressedCommandTextHashes", typeof(ValidationSuppressedCommandTextHashCollection));
+        private static readonly ConfigurationProperty s_validationSuppressedCallerMethods = new("validationSuppressedCallerMethods", typeof(ValidationSuppressedCallerMethodCollection));
 
         // 呼び出し元メソッドの取得
         private static readonly ConfigurationProperty s_isCallerMethodCaptureEnabled = CreateProperty("isCallerMethodCaptureEnabled", typeof(bool));
@@ -62,6 +62,10 @@ namespace DataAccessTracing.Configuration
 
         private TraceHandlerElement TraceHandlerElement => (TraceHandlerElement)this[s_traceHandler];
 
+        private ValidationSuppressedCommandTextHashCollection ValidationSuppressedCommandTextHashes => (ValidationSuppressedCommandTextHashCollection)this[s_validationSuppressedCommandTextHashes];
+
+        private ValidationSuppressedCallerMethodCollection ValidationSuppressedCallerMethods => (ValidationSuppressedCallerMethodCollection)this[s_validationSuppressedCallerMethods];
+
         internal void ApplyTo(DataAccessTracingOptions options)
         {
             // 親の構成ファイルを含めて要素がなければ、初期値のハンドラー (defaultDataAccessTraceHandler 要素の値を反映した DefaultDataAccessTraceHandler) のままにする。
@@ -79,8 +83,10 @@ namespace DataAccessTracing.Configuration
             // 検証
             Apply<bool>(s_isParameterValidationEnabled, value => options.IsParameterValidationEnabled = value);
             //Apply<bool>(s_isCommandTextValidationEnabled, value => options.IsCommandTextValidationEnabled = value);
-            Apply<string>(s_validationSuppressedCommandTextHashes, value => options.ValidationSuppressedCommandTextHashes = SplitList(value));
-            Apply<string>(s_validationSuppressedCallerMethods, value => options.ValidationSuppressedCallerMethods = SplitList(value));
+            if (ValidationSuppressedCommandTextHashes.HasEntriesOrIsPresent)
+                options.ValidationSuppressedCommandTextHashes = ValidationSuppressedCommandTextHashes.ToEntries();
+            if (ValidationSuppressedCallerMethods.HasEntriesOrIsPresent)
+                options.ValidationSuppressedCallerMethods = ValidationSuppressedCallerMethods.ToEntries();
 
             // 呼び出し元メソッドの取得
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);

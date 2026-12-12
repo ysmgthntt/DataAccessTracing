@@ -37,30 +37,36 @@ namespace DataAccessTracing.Internal
             }
         }
 
+        internal const string InvalidCommandTextHashMessage = "is not a valid validation suppressed CommandText hash. Specify a 16-digit hexadecimal hash";
+        internal const string InvalidCallerMethodMessage = "is not a valid validation suppressed caller method. Specify a method name qualified with its type name";
+
         // 書き間違えた指定は効かず気づきにくいため、設定の時点で例外にする。
         internal static HashSet<string> CreateCommandTextHashes(IEnumerable<string> values, string paramName)
-        {
-            static bool IsHash(string text)
-                => text.Length == 16 && text.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'));
-
-            return CreateEntries(values, paramName, hash => IsHash(hash) ? hash.ToLowerInvariant() : null,
+            => CreateEntries(values, paramName, NormalizeCommandTextHash,
                 "Validation suppressed CommandText hashes must not contain null.",
-                "is not a valid validation suppressed CommandText hash. Specify a 16-digit hexadecimal hash");
-        }
+                InvalidCommandTextHashMessage);
 
         // メソッド名は大文字と小文字を区別するため、そのまま持つ。型名を含まない指定や空白を含む指定は一致しないため、例外にする。
         internal static HashSet<string> CreateCallerMethods(IEnumerable<string> values, string paramName)
-        {
-            static bool IsMethodName(string text)
-            {
-                var separator = text.LastIndexOf('.');
-                return separator > 0 && separator < text.Length - 1 && !text.Any(char.IsWhiteSpace);
-            }
-
-            return CreateEntries(values, paramName, method => IsMethodName(method) ? method : null,
+            => CreateEntries(values, paramName, NormalizeCallerMethod,
                 "Validation suppressed caller methods must not contain null.",
-                "is not a valid validation suppressed caller method. Specify a method name qualified with its type name");
+                InvalidCallerMethodMessage);
+
+        internal static string? NormalizeCommandTextHash(string text)
+            => text.Length == 16 && text.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'))
+                ? text.ToLowerInvariant()
+                : null;
+
+        internal static string? NormalizeCallerMethod(string text)
+        {
+            var separator = text.LastIndexOf('.');
+            return separator > 0 && separator < text.Length - 1 && !text.Any(character => char.IsWhiteSpace(character) || character == ':')
+                ? text
+                : null;
         }
+
+        internal static string? NormalizeReason(string text)
+            => Array.Find(s_reasonNames, name => string.Equals(name, text, StringComparison.OrdinalIgnoreCase));
 
         private static HashSet<string> CreateEntries(IEnumerable<string> values, string paramName, Func<string, string?> normalizeTarget, string nullMessage, string invalidMessage)
         {
@@ -72,7 +78,7 @@ namespace DataAccessTracing.Internal
                     return null;
                 if (parts.Length == 1)
                     return target;
-                var reason = Array.Find(s_reasonNames, name => string.Equals(name, parts[1], StringComparison.OrdinalIgnoreCase));
+                var reason = NormalizeReason(parts[1]);
                 return reason is null ? null : $"{target}:{reason}";
             }
 
