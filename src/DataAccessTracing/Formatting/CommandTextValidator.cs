@@ -33,7 +33,7 @@ namespace DataAccessTracing.Formatting
 
         // コマンドテキストの書き方の誤りの理由を、見つけた順に返す (同じ理由を複数回返すこともある)。
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
-        // ValidationSuppressedCommandTextHashes で抑止された理由の後も、続けて別の理由を検査できるようにするため。
+        // ValidationSuppressedCommandTextHashes などで抑止された理由の後も、続けて別の理由を検査できるようにするため。
         // - AlwaysTrueCondition: WHERE の直後の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
         // - SelfComparison: WHERE の直後の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)

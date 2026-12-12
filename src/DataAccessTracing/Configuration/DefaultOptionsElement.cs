@@ -21,6 +21,7 @@ namespace DataAccessTracing.Configuration
         // 実験中
         //private static readonly ConfigurationProperty s_isCommandTextValidationEnabled = CreateProperty("isCommandTextValidationEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_validationSuppressedCommandTextHashes = CreateProperty("validationSuppressedCommandTextHashes", typeof(string));
+        private static readonly ConfigurationProperty s_validationSuppressedCallerMethods = CreateProperty("validationSuppressedCallerMethods", typeof(string));
 
         // 呼び出し元メソッドの取得
         private static readonly ConfigurationProperty s_isCallerMethodCaptureEnabled = CreateProperty("isCallerMethodCaptureEnabled", typeof(bool));
@@ -43,6 +44,7 @@ namespace DataAccessTracing.Configuration
             s_isParameterValidationEnabled,
             //s_isCommandTextValidationEnabled,
             s_validationSuppressedCommandTextHashes,
+            s_validationSuppressedCallerMethods,
             s_isCallerMethodCaptureEnabled,
             s_stackTraceExcludedNamespacePrefixes,
             s_additionalStackTraceExcludedNamespacePrefixes,
@@ -78,6 +80,7 @@ namespace DataAccessTracing.Configuration
             Apply<bool>(s_isParameterValidationEnabled, value => options.IsParameterValidationEnabled = value);
             //Apply<bool>(s_isCommandTextValidationEnabled, value => options.IsCommandTextValidationEnabled = value);
             Apply<string>(s_validationSuppressedCommandTextHashes, value => options.ValidationSuppressedCommandTextHashes = SplitList(value));
+            Apply<string>(s_validationSuppressedCallerMethods, value => options.ValidationSuppressedCallerMethods = SplitList(value));
 
             // 呼び出し元メソッドの取得
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);

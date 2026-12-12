@@ -1,48 +1,90 @@
-﻿using DataAccessTracing.Diagnostics;
+﻿using System.Reflection;
+using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing.Internal
 {
-    // ValidationSuppressedCommandTextHashes の指定 (ハッシュ、またはハッシュ:理由) を、判定しやすい形で持つ。
-    // ハッシュは小文字、理由は enum の名前の大文字と小文字にそろえ、 "ハッシュ" と "ハッシュ:理由" の文字列の集合にする。
-    internal sealed class ValidationSuppression(HashSet<string> entries)
+    // ValidationSuppressedCommandTextHashes と ValidationSuppressedCallerMethods の指定 (対象、または対象:理由) を、判定しやすい形で持つ。
+    // ハッシュは小文字、理由は enum の名前の大文字と小文字にそろえ、 "対象" と "対象:理由" の文字列の集合にする。
+    internal sealed class ValidationSuppression(HashSet<string> commandTextHashes, HashSet<string> callerMethods)
     {
-        internal static ValidationSuppression Empty { get; } = new([]);
+        internal static ValidationSuppression Empty { get; } = new([], []);
 
         // 理由の名前は、パラメーター検証とコマンドテキスト検証で重ならないため、どちらの理由かを区別せずに指定できる。
         private static readonly string[] s_reasonNames =
             Enum.GetNames(typeof(InvalidParameterReason)).Concat(Enum.GetNames(typeof(ProblematicCommandTextReason))).ToArray();
 
-        // 指定がなければハッシュを計算しない (検出のたびに SHA-256 を計算しないように)。
+        // 指定がなければハッシュやメソッド名を作らない (検出のたびに SHA-256 を計算しないように)。
         internal bool IsSuppressed(CommandExecutionInfo info, Enum reason)
-            => entries.Count > 0 && (entries.Contains(info.CommandTextHash) || entries.Contains($"{info.CommandTextHash}:{reason}"));
+        {
+            return (commandTextHashes.Count > 0 && Contains(commandTextHashes, info.CommandTextHash))
+                || (callerMethods.Count > 0 && GetCallerMethodNames(info.CallerMethod).Any(name => Contains(callerMethods, name)));
+
+            bool Contains(HashSet<string> entries, string target)
+                => entries.Contains(target) || entries.Contains($"{target}:{reason}");
+
+            // トレースの Caller と同じ "型の完全名.メソッド名" の形にする。
+            static IEnumerable<string> GetCallerMethodNames(MethodBase? method)
+            {
+                if (method?.DeclaringType is not { FullName: { } typeName } type)
+                    yield break;
+                yield return $"{typeName}.{method.Name}";
+
+                // async メソッドとイテレーターは、ステートマシン ("<元のメソッド名>d__番号") の MoveNext になる。
+                // 番号は再ビルドで変わることがあるため、元のメソッド名でも一致させる。
+                var end = type.Name.IndexOf(">d__", StringComparison.Ordinal);
+                if (method.Name == "MoveNext" && end > 1 && type.Name[0] == '<' && type.DeclaringType is { FullName: { } parentTypeName })
+                    yield return $"{parentTypeName}.{type.Name.Substring(1, end - 1)}";
+            }
+        }
 
         // 書き間違えた指定は効かず気づきにくいため、設定の時点で例外にする。
-        internal static ValidationSuppression Create(IEnumerable<string> values, string paramName)
+        internal static HashSet<string> CreateCommandTextHashes(IEnumerable<string> values, string paramName)
         {
             static bool IsHash(string text)
                 => text.Length == 16 && text.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'));
 
-            static string? Normalize(string value)
+            return CreateEntries(values, paramName, hash => IsHash(hash) ? hash.ToLowerInvariant() : null,
+                "Validation suppressed CommandText hashes must not contain null.",
+                "is not a valid validation suppressed CommandText hash. Specify a 16-digit hexadecimal hash");
+        }
+
+        // メソッド名は大文字と小文字を区別するため、そのまま持つ。型名を含まない指定や空白を含む指定は一致しないため、例外にする。
+        internal static HashSet<string> CreateCallerMethods(IEnumerable<string> values, string paramName)
+        {
+            static bool IsMethodName(string text)
             {
-                var parts = value.Trim().Split(':');
-                if (parts.Length > 2 || !IsHash(parts[0]))
+                var separator = text.LastIndexOf('.');
+                return separator > 0 && separator < text.Length - 1 && !text.Any(char.IsWhiteSpace);
+            }
+
+            return CreateEntries(values, paramName, method => IsMethodName(method) ? method : null,
+                "Validation suppressed caller methods must not contain null.",
+                "is not a valid validation suppressed caller method. Specify a method name qualified with its type name");
+        }
+
+        private static HashSet<string> CreateEntries(IEnumerable<string> values, string paramName, Func<string, string?> normalizeTarget, string nullMessage, string invalidMessage)
+        {
+            // 一覧の区切りと同じく、 ':' の前後の空白も無視する。
+            string? Normalize(string value)
+            {
+                var parts = value.Split(':').Select(part => part.Trim()).ToArray();
+                if (parts.Length > 2 || normalizeTarget(parts[0]) is not { } target)
                     return null;
-                var hash = parts[0].ToLowerInvariant();
                 if (parts.Length == 1)
-                    return hash;
+                    return target;
                 var reason = Array.Find(s_reasonNames, name => string.Equals(name, parts[1], StringComparison.OrdinalIgnoreCase));
-                return reason is null ? null : $"{hash}:{reason}";
+                return reason is null ? null : $"{target}:{reason}";
             }
 
             var entries = new HashSet<string>();
             foreach (var value in values)
             {
                 if (value is null)
-                    throw new ArgumentException("Validation suppressed CommandText hashes must not contain null.", paramName);
+                    throw new ArgumentException(nullMessage, paramName);
                 entries.Add(Normalize(value)
-                    ?? throw new ArgumentException($"'{value}' is not a valid validation suppressed CommandText hash. Specify a 16-digit hexadecimal hash, optionally followed by ':' and a reason name.", paramName));
+                    ?? throw new ArgumentException($"'{value}' {invalidMessage}, optionally followed by ':' and a reason name.", paramName));
             }
-            return new(entries);
+            return entries;
         }
     }
 }

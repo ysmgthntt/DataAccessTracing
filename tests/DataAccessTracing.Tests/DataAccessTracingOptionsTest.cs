@@ -219,6 +219,68 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ValidationSuppressedCallerMethodsIsEmptyByDefault()
+        {
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCallerMethods);
+            Assert.Empty(new DataAccessTracingOptions().ValidationSuppressedCallerMethods);
+        }
+
+        [Fact]
+        public void ValidationSuppressedCallerMethodsIsCopiedWhenFactoryIsCreated()
+        {
+            var invalid = new List<InvalidParameterDetails>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = _ => { },
+                InvalidParameterDetected = invalid.Add,
+            };
+            // コマンドを実行するこのメソッドが呼び出し元になる。
+            var methods = new[] { $"{typeof(DataAccessTracingOptionsTest).FullName}.{nameof(ValidationSuppressedCallerMethodsIsCopiedWhenFactoryIsCreated)}" };
+            var options = new DataAccessTracingOptions { TraceHandler = handler, IsParameterValidationEnabled = true, ValidationSuppressedCallerMethods = methods };
+            Assert.Equal(methods, new DataAccessTracingOptions(options).ValidationSuppressedCallerMethods);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            methods[0] = "MyApp.Other.Method";
+            options.ValidationSuppressedCallerMethods = [];
+            using var connection = factory.CreateConnection()!;
+            connection.ConnectionString = "test";
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+            command.Parameters.Add(new TestParameter { ParameterName = "@b", Value = 1, DbType = DbType.Int32 });
+            command.ExecuteNonQuery();
+            Assert.Empty(invalid);
+            // 既定値には影響しない。
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCallerMethods);
+        }
+
+        [Fact]
+        public void ValidationSuppressedCallerMethodsAreValidated()
+        {
+            static TracingProviderFactory CreateFactory(params string[] methods)
+                => new(TestProviderFactory.Instance, new DataAccessTracingOptions { ValidationSuppressedCallerMethods = methods });
+
+            CreateFactory(" MyApp.Repository.Get ", "MyApp.Repository.Get:missingincommandtext", "MyApp.Repository+<GetAsync>d__3.MoveNext:MixedAndOr");
+            Assert.Throws<ArgumentException>("options", () => CreateFactory([null!]));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory(""));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("Get"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory(".Get"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository."));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp. Repository.Get"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository.Get:"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository.Get:UnknownReason"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository.Get:MissingInCommandText:MixedAndOr"));
+
+            var options = new DataAccessTracingOptions();
+            var methods = options.ValidationSuppressedCallerMethods;
+            Assert.Throws<ArgumentNullException>("value", () => options.ValidationSuppressedCallerMethods = null!);
+            Assert.Same(methods, options.ValidationSuppressedCallerMethods);
+        }
+
+        [Fact]
         public void AsyncCallerMethodResolutionIsDisabledByDefault()
         {
             Assert.False(DataAccessTrace.DefaultOptions.IsAsyncCallerMethodResolutionEnabled);
@@ -474,10 +536,13 @@ namespace DataAccessTracing.Tests
             Assert.Throws<ArgumentException>("value", () => defaults.SensitiveParameterNameKeywords = [""]);
             Assert.Throws<ArgumentNullException>("value", () => defaults.ValidationSuppressedCommandTextHashes = null!);
             Assert.Throws<ArgumentException>("value", () => defaults.ValidationSuppressedCommandTextHashes = ["e004ebd5b5532a4b:UnknownReason"]);
+            Assert.Throws<ArgumentNullException>("value", () => defaults.ValidationSuppressedCallerMethods = null!);
+            Assert.Throws<ArgumentException>("value", () => defaults.ValidationSuppressedCallerMethods = ["Get"]);
             Assert.NotNull(defaults.TraceHandler);
             Assert.Equal(ParameterBindingMode.Named, defaults.ParameterBindingMode);
             Assert.Same(keywords, defaults.SensitiveParameterNameKeywords);
             Assert.Empty(defaults.ValidationSuppressedCommandTextHashes);
+            Assert.Empty(defaults.ValidationSuppressedCallerMethods);
         }
 
         [Fact]

@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using System.Globalization;
+using System.Reflection;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;
@@ -14,12 +15,15 @@ namespace DataAccessTracing.Tests
 
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
-            bool isCommandTextValidationEnabled = false, string[]? validationSuppressedCommandTextHashes = null)
+            bool isCommandTextValidationEnabled = false, string[]? validationSuppressedCommandTextHashes = null,
+            string[]? validationSuppressedCallerMethods = null, MethodBase? callerMethod = null)
         {
-            var suppression = validationSuppressedCommandTextHashes is null ? null : ValidationSuppression.Create(validationSuppressedCommandTextHashes, "hashes");
+            var suppression = new ValidationSuppression(
+                ValidationSuppression.CreateCommandTextHashes(validationSuppressedCommandTextHashes ?? [], "hashes"),
+                ValidationSuppression.CreateCallerMethods(validationSuppressedCallerMethods ?? [], "methods"));
             var context = new TracingContext(traceHandler, bindingMode, isParameterValidationEnabled: isParameterValidationEnabled,
                 isCommandTextValidationEnabled: isCommandTextValidationEnabled, validationSuppression: suppression);
-            return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, null, context, SystemStopwatch.Factory());
+            return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, callerMethod, context, SystemStopwatch.Factory());
         }
 
         [Fact]
@@ -696,6 +700,93 @@ namespace DataAccessTracing.Tests
                 validationSuppressedCommandTextHashes: [HashOf("SELECT @a ")]);
 
             Assert.Throws<InvalidParameterException>(() => info.Begin());
+        }
+
+        // 呼び出し元のメソッドとして使う。
+        private static void Caller() { }
+        private static IEnumerable<int> IteratorCaller() { yield return 0; }
+#if !NET35
+        private static async Task AsyncCaller() => await Task.Yield();
+#endif
+
+        private static MethodBase GetCaller(string name)
+            => typeof(CommandExecutionInfoTest).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        private static string FullNameOf(string name) => $"{typeof(CommandExecutionInfoTest).FullName}.{name}";
+
+        // ステートマシンの型名は "<元のメソッド名>d__番号" になる。
+        private static MethodBase GetStateMachineMoveNext(string name)
+            => typeof(CommandExecutionInfoTest).GetNestedTypes(BindingFlags.NonPublic)
+                .Single(type => type.Name.StartsWith($"<{name}>d__", StringComparison.Ordinal))
+                .GetMethod("MoveNext", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        [Fact]
+        public void ValidationSuppressedCallerMethodSuppressesAllReasons()
+        {
+            var parameterInfo = CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
+                nameof(ValidationSuppressedCallerMethodSuppressesAllReasons), new DefaultDataAccessTraceHandler(), true,
+                validationSuppressedCallerMethods: [FullNameOf(nameof(Caller))], callerMethod: GetCaller(nameof(Caller)));
+            parameterInfo.Begin();
+
+            var commandTextInfo = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 = 1", CommandType.Text, [],
+                nameof(ValidationSuppressedCallerMethodSuppressesAllReasons), new DefaultDataAccessTraceHandler(), false,
+                isCommandTextValidationEnabled: true, validationSuppressedCallerMethods: [FullNameOf(nameof(Caller))], callerMethod: GetCaller(nameof(Caller)));
+            commandTextInfo.Begin();
+        }
+
+        [Fact]
+        public void ValidationSuppressedCallerMethodWithReasonSuppressesOnlyThatReason()
+        {
+            var method = FullNameOf(nameof(Caller));
+            CommandExecutionInfo CreateInfo(params string[] methods)
+                => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
+                    nameof(ValidationSuppressedCallerMethodWithReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), true,
+                    validationSuppressedCallerMethods: methods, callerMethod: GetCaller(nameof(Caller)));
+
+            var ex = Assert.Throws<InvalidParameterException>(() => CreateInfo($"{method}:DuplicateParameterName").Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            ex = Assert.Throws<InvalidParameterException>(() => CreateInfo($"{method}:MissingInCommandText").Begin());
+            Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
+            // 理由の名前は大文字と小文字を区別しない。
+            CreateInfo($"{method}:duplicateparametername", $"{method}:MISSINGINCOMMANDTEXT").Begin();
+            // ':' の前後の空白は無視する。
+            CreateInfo($"{method} : DuplicateParameterName", $" {method}: MissingInCommandText ").Begin();
+        }
+
+        [Fact]
+        public void ValidationSuppressedCallerMethodDoesNotSuppressOtherCallers()
+        {
+            void AssertNotSuppressed(string suppressedMethod, MethodBase? callerMethod)
+            {
+                var info = CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
+                    nameof(ValidationSuppressedCallerMethodDoesNotSuppressOtherCallers), new DefaultDataAccessTraceHandler(), true,
+                    validationSuppressedCallerMethods: [suppressedMethod], callerMethod: callerMethod);
+                Assert.Throws<InvalidParameterException>(() => info.Begin());
+            }
+
+            AssertNotSuppressed(FullNameOf(nameof(IteratorCaller)), GetCaller(nameof(Caller)));
+            // メソッド名は大文字と小文字を区別する。
+            AssertNotSuppressed(FullNameOf(nameof(Caller)).ToUpperInvariant(), GetCaller(nameof(Caller)));
+            // 型名を省いたメソッド名とは一致しない。
+            AssertNotSuppressed($"{nameof(CommandExecutionInfoTest)}.{nameof(Caller)}", GetCaller(nameof(Caller)));
+            // 呼び出し元を取得していない場合は抑止しない。
+            AssertNotSuppressed(FullNameOf(nameof(Caller)), null);
+        }
+
+        [Fact]
+        public void ValidationSuppressedCallerMethodMatchesOriginalMethodOfStateMachine()
+        {
+            void AssertSuppressed(string suppressedMethod, MethodBase callerMethod)
+                => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
+                    nameof(ValidationSuppressedCallerMethodMatchesOriginalMethodOfStateMachine), new DefaultDataAccessTraceHandler(), true,
+                    validationSuppressedCallerMethods: [suppressedMethod], callerMethod: callerMethod).Begin();
+
+            var moveNext = GetStateMachineMoveNext(nameof(IteratorCaller));
+            AssertSuppressed(FullNameOf(nameof(IteratorCaller)), moveNext);
+            AssertSuppressed($"{moveNext.DeclaringType!.FullName}.MoveNext", moveNext);
+#if !NET35
+            AssertSuppressed(FullNameOf(nameof(AsyncCaller)), GetStateMachineMoveNext(nameof(AsyncCaller)));
+#endif
         }
 
         [Fact]

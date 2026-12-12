@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Formatting;
 using DataAccessTracing.Internal;
@@ -29,8 +29,10 @@ namespace DataAccessTracing
         private IEnumerable<string> _sensitiveParameterMaskingSource;
         private string[] _namespacePrefixArray;
         private IEnumerable<string> _namespacePrefixArraySource;
-        private ValidationSuppression _validationSuppression;
-        private IEnumerable<string> _validationSuppressionSource;
+        private HashSet<string> _suppressedCommandTextHashes;
+        private IEnumerable<string> _suppressedCommandTextHashesSource;
+        private HashSet<string> _suppressedCallerMethods;
+        private IEnumerable<string> _suppressedCallerMethodsSource;
 
         /// <summary>
         /// Initializes a new instance with the current values of <see cref="DataAccessTrace.DefaultOptions"/>.
@@ -46,8 +48,10 @@ namespace DataAccessTracing
             _sensitiveParameterMaskingSource = source._sensitiveParameterMaskingSource;
             _namespacePrefixArray = source._namespacePrefixArray;
             _namespacePrefixArraySource = source._namespacePrefixArraySource;
-            _validationSuppression = source._validationSuppression;
-            _validationSuppressionSource = source._validationSuppressionSource;
+            _suppressedCommandTextHashes = source._suppressedCommandTextHashes;
+            _suppressedCommandTextHashesSource = source._suppressedCommandTextHashesSource;
+            _suppressedCallerMethods = source._suppressedCallerMethods;
+            _suppressedCallerMethodsSource = source._suppressedCallerMethodsSource;
 
             // ハンドラー
             TraceHandler = source.TraceHandler;
@@ -61,6 +65,7 @@ namespace DataAccessTracing
             IsParameterValidationEnabled = source.IsParameterValidationEnabled;
             IsCommandTextValidationEnabled = source.IsCommandTextValidationEnabled;
             ValidationSuppressedCommandTextHashes = source.ValidationSuppressedCommandTextHashes;
+            ValidationSuppressedCallerMethods = source.ValidationSuppressedCallerMethods;
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
@@ -78,7 +83,8 @@ namespace DataAccessTracing
             // IsParameterInfoValueMaskingEnabled の setter がマスキングを作り直すため、プロパティより先に設定する。
             _sensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
             _namespacePrefixArray = DefaultNamespacePrefixes;
-            _validationSuppression = ValidationSuppression.Empty;
+            _suppressedCommandTextHashes = [];
+            _suppressedCallerMethods = [];
 
             // プロパティは _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
 
@@ -94,6 +100,7 @@ namespace DataAccessTracing
             IsParameterValidationEnabled = false;
             IsCommandTextValidationEnabled = false;
             ValidationSuppressedCommandTextHashes = Array.AsReadOnly<string>([]);
+            ValidationSuppressedCallerMethods = Array.AsReadOnly<string>([]);
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = true;
@@ -107,7 +114,8 @@ namespace DataAccessTracing
 
             _sensitiveParameterMaskingSource = SensitiveParameterNameKeywords;
             _namespacePrefixArraySource = StackTraceExcludedNamespacePrefixes;
-            _validationSuppressionSource = ValidationSuppressedCommandTextHashes;
+            _suppressedCommandTextHashesSource = ValidationSuppressedCommandTextHashes;
+            _suppressedCallerMethodsSource = ValidationSuppressedCallerMethods;
             _isDefault = true;
         }
 
@@ -261,11 +269,42 @@ namespace DataAccessTracing
                 if (_isDefault)
                 {
                     var hashes = value.ToArray();
-                    var suppression = ValidationSuppression.Create(hashes, nameof(value));
+                    var entries = ValidationSuppression.CreateCommandTextHashes(hashes, nameof(value));
                     ThrowIfDefaultFrozen();
                     value = Array.AsReadOnly(hashes);
-                    _validationSuppression = suppression;
-                    _validationSuppressionSource = value;
+                    _suppressedCommandTextHashes = entries;
+                    _suppressedCommandTextHashesSource = value;
+                }
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the caller methods whose validation problems are not reported.
+        /// </summary>
+        /// <remarks>
+        /// Each value is a method name qualified with its type name, as in <c>MyApp.OrderRepository.GetOrders</c>, which suppresses all reasons,
+        /// or a method name and a reason name separated by a colon. Method names are case-sensitive, and overloads are not distinguished.
+        /// Requires <see cref="IsCallerMethodCaptureEnabled"/>. The <c>MoveNext</c> method of an async method or iterator also matches the original method name.
+        /// The default is an empty collection. For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">A value containing <see langword="null"/>, a name without a type name or an unknown reason name is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public IEnumerable<string> ValidationSuppressedCallerMethods
+        {
+            get;
+            set
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                if (_isDefault)
+                {
+                    var methods = value.ToArray();
+                    var entries = ValidationSuppression.CreateCallerMethods(methods, nameof(value));
+                    ThrowIfDefaultFrozen();
+                    value = Array.AsReadOnly(methods);
+                    _suppressedCallerMethods = entries;
+                    _suppressedCallerMethodsSource = value;
                 }
                 field = value;
             }
@@ -421,11 +460,17 @@ namespace DataAccessTracing
                 ? _namespacePrefixArray
                 : CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
 
-        // ハッシュが変更されていなければ、検証済みの指定をそのまま使う。
+        // ハッシュとメソッド名が変更されていなければ、検証済みの指定をそのまま使う。
         internal ValidationSuppression GetValidationSuppression(string paramName)
-            => ReferenceEquals(ValidationSuppressedCommandTextHashes, _validationSuppressionSource)
-                ? _validationSuppression
-                : ValidationSuppression.Create(ValidationSuppressedCommandTextHashes, paramName);
+        {
+            var hashes = ReferenceEquals(ValidationSuppressedCommandTextHashes, _suppressedCommandTextHashesSource)
+                ? _suppressedCommandTextHashes
+                : ValidationSuppression.CreateCommandTextHashes(ValidationSuppressedCommandTextHashes, paramName);
+            var methods = ReferenceEquals(ValidationSuppressedCallerMethods, _suppressedCallerMethodsSource)
+                ? _suppressedCallerMethods
+                : ValidationSuppression.CreateCallerMethods(ValidationSuppressedCallerMethods, paramName);
+            return hashes.Count == 0 && methods.Count == 0 ? ValidationSuppression.Empty : new(hashes, methods);
+        }
 
         // ---- ヘルパー ----
 

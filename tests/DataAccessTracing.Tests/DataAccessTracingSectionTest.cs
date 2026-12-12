@@ -118,6 +118,7 @@ namespace DataAccessTracing.Tests
                       isParameterInfoValueMaskingEnabled="true"
                       isParameterValidationEnabled="true"
                       validationSuppressedCommandTextHashes="e004ebd5b5532a4b, 99f70e2831090acd:MissingInCommandText"
+                      validationSuppressedCallerMethods="MyApp.Repository.Get, MyApp.Repository.Find:MixedAndOr"
                       isCallerMethodCaptureEnabled="false"
                       stackTraceExcludedNamespacePrefixes="System.,MyCompany.Data."
                       isAsyncCallerMethodResolutionEnabled="true"
@@ -137,6 +138,7 @@ namespace DataAccessTracing.Tests
             // 実験中
             //Assert.True(options.IsCommandTextValidationEnabled);
             Assert.Equal(new[] { "e004ebd5b5532a4b", "99f70e2831090acd:MissingInCommandText" }, options.ValidationSuppressedCommandTextHashes);
+            Assert.Equal(new[] { "MyApp.Repository.Get", "MyApp.Repository.Find:MixedAndOr" }, options.ValidationSuppressedCallerMethods);
             Assert.False(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(new[] { "System.", "MyCompany.Data." }, options.StackTraceExcludedNamespacePrefixes);
             Assert.True(options.IsAsyncCallerMethodResolutionEnabled);
@@ -159,6 +161,7 @@ namespace DataAccessTracing.Tests
             Assert.False(options.IsParameterValidationEnabled);
             Assert.False(options.IsCommandTextValidationEnabled);
             Assert.Empty(options.ValidationSuppressedCommandTextHashes);
+            Assert.Empty(options.ValidationSuppressedCallerMethods);
             Assert.True(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(initial.StackTraceExcludedNamespacePrefixes, options.StackTraceExcludedNamespacePrefixes);
             Assert.False(options.IsAsyncCallerMethodResolutionEnabled);
@@ -245,6 +248,26 @@ namespace DataAccessTracing.Tests
                 }));
 
             Assert.Contains("'validationSuppressedCommandTextHashes'", exception.Message);
+            Assert.IsType<ArgumentException>(exception.InnerException);
+            Assert.Equal(7, exception.Line);
+        }
+
+        [Fact]
+        public void ApplyTo_ThrowsWithLocation_WhenValidationSuppressedCallerMethodIsInvalid()
+        {
+            // ValidationSuppressedCommandTextHashes と同じく、作成したオプションに反映して検証する。
+            var exception = Assert.Throws<ConfigurationErrorsException>(() => LoadSection("""
+                <dataAccessTracing>
+                  <defaultOptions validationSuppressedCallerMethods="Get" />
+                </dataAccessTracing>
+                """, section =>
+                {
+                    var options = DataAccessTracingOptions.CreateDefault();
+                    section.ApplyTo(options);
+                    return options;
+                }));
+
+            Assert.Contains("'validationSuppressedCallerMethods'", exception.Message);
             Assert.IsType<ArgumentException>(exception.InnerException);
             Assert.Equal(7, exception.Line);
         }
