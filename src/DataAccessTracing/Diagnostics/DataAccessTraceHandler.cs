@@ -219,7 +219,8 @@ namespace DataAccessTracing.Diagnostics
         /// <remarks>
         /// This method is called only when <see cref="DataAccessTracingOptions.IsCommandTextValidationEnabled"/> is enabled.
         /// </remarks>
-        protected internal virtual void OnInvalidCommandTextDetected(InvalidCommandTextDetails details)
+        // 実験中
+        internal virtual void OnInvalidCommandTextDetected(InvalidCommandTextDetails details)
         {
         }
 

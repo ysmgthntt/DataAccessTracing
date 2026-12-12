@@ -3,7 +3,8 @@
     /// <summary>
     /// Provides details about an invalid command text.
     /// </summary>
-    public sealed class InvalidCommandTextDetails
+    // 実験中
+    internal sealed class InvalidCommandTextDetails
     {
         /// <summary>
         /// Gets information about the command execution associated with the invalid command text.

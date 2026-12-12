@@ -18,7 +18,8 @@ namespace DataAccessTracing.Configuration
         private static readonly ConfigurationProperty s_isParameterInfoValueMaskingEnabled = CreateProperty("isParameterInfoValueMaskingEnabled", typeof(bool));
 
         // コマンドテキスト
-        private static readonly ConfigurationProperty s_isCommandTextValidationEnabled = CreateProperty("isCommandTextValidationEnabled", typeof(bool));
+        // 実験中
+        //private static readonly ConfigurationProperty s_isCommandTextValidationEnabled = CreateProperty("isCommandTextValidationEnabled", typeof(bool));
 
         // 呼び出し元メソッドの取得
         private static readonly ConfigurationProperty s_isCallerMethodCaptureEnabled = CreateProperty("isCallerMethodCaptureEnabled", typeof(bool));
@@ -39,7 +40,7 @@ namespace DataAccessTracing.Configuration
             s_sensitiveParameterNameKeywords,
             s_additionalSensitiveParameterNameKeywords,
             s_isParameterInfoValueMaskingEnabled,
-            s_isCommandTextValidationEnabled,
+            //s_isCommandTextValidationEnabled,
             s_isCallerMethodCaptureEnabled,
             s_stackTraceExcludedNamespacePrefixes,
             s_additionalStackTraceExcludedNamespacePrefixes,
@@ -73,7 +74,7 @@ namespace DataAccessTracing.Configuration
             Apply<bool>(s_isParameterInfoValueMaskingEnabled, value => options.IsParameterInfoValueMaskingEnabled = value);
 
             // コマンドテキスト
-            Apply<bool>(s_isCommandTextValidationEnabled, value => options.IsCommandTextValidationEnabled = value);
+            //Apply<bool>(s_isCommandTextValidationEnabled, value => options.IsCommandTextValidationEnabled = value);
 
             // 呼び出し元メソッドの取得
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);
