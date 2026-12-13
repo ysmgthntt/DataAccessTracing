@@ -22,7 +22,6 @@ namespace DataAccessTracing.Tests
         {
             // パラメータは実行後に解放されるため、ハンドラー内で取得しておく。
             public string ExpandedText { get; } = info.GetParameterExpandedCommandText();
-            [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0305")]
             public ParameterInfo[] Parameters { get; } = info.GetParameters().ToArray();
         }
 

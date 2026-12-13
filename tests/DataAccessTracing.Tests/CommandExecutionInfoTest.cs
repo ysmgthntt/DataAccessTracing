@@ -712,13 +712,13 @@ namespace DataAccessTracing.Tests
         private static async Task AsyncCaller() => await Task.Yield();
 #endif
 
-        private static MethodBase GetCaller(string name)
+        private static MethodInfo GetCaller(string name)
             => typeof(CommandExecutionInfoTest).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;
 
         private static string FullNameOf(string name) => $"{typeof(CommandExecutionInfoTest).FullName}.{name}";
 
         // ステートマシンの型名は "<元のメソッド名>d__番号" になる。
-        private static MethodBase GetStateMachineMoveNext(string name)
+        private static MethodInfo GetStateMachineMoveNext(string name)
             => typeof(CommandExecutionInfoTest).GetNestedTypes(BindingFlags.NonPublic)
                 .Single(type => type.Name.StartsWith($"<{name}>d__", StringComparison.Ordinal))
                 .GetMethod("MoveNext", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -741,7 +741,7 @@ namespace DataAccessTracing.Tests
         public void ValidationSuppressedCallerMethodWithReasonSuppressesOnlyThatReason()
         {
             var method = FullNameOf(nameof(Caller));
-            CommandExecutionInfo CreateInfo(params string[] methods)
+            static CommandExecutionInfo CreateInfo(params string[] methods)
                 => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
                     nameof(ValidationSuppressedCallerMethodWithReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), true,
                     validationSuppressedCallerMethods: methods, callerMethod: GetCaller(nameof(Caller)));
@@ -759,7 +759,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationSuppressedCallerMethodDoesNotSuppressOtherCallers()
         {
-            void AssertNotSuppressed(string suppressedMethod, MethodBase? callerMethod)
+            static void AssertNotSuppressed(string suppressedMethod, MethodBase? callerMethod)
             {
                 var info = CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
                     nameof(ValidationSuppressedCallerMethodDoesNotSuppressOtherCallers), new DefaultDataAccessTraceHandler(), true,
@@ -779,7 +779,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationSuppressedCallerMethodMatchesOriginalMethodOfStateMachine()
         {
-            void AssertSuppressed(string suppressedMethod, MethodBase callerMethod)
+            static void AssertSuppressed(string suppressedMethod, MethodBase callerMethod)
                 => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
                     nameof(ValidationSuppressedCallerMethodMatchesOriginalMethodOfStateMachine), new DefaultDataAccessTraceHandler(), true,
                     validationSuppressedCallerMethods: [suppressedMethod], callerMethod: callerMethod).Begin();
@@ -795,7 +795,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationSuppressedReasonSuppressesOnlyThatReason()
         {
-            CommandExecutionInfo CreateParameterInfo(params InvalidParameterReason[] reasons)
+            static CommandExecutionInfo CreateParameterInfo(params InvalidParameterReason[] reasons)
                 => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
                     nameof(ValidationSuppressedReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), true,
                     validationSuppressedInvalidParameterReasons: reasons);
@@ -820,7 +820,7 @@ namespace DataAccessTracing.Tests
 
             // コマンドテキスト検証でも、抑止された理由の後の別の理由を引き続き検証する。
             const string sql = "SELECT A FROM T WHERE 1 = 1 AND B = 2 OR C = 3";
-            CommandExecutionInfo CreateCommandTextInfo(params ProblematicCommandTextReason[] reasons)
+            static CommandExecutionInfo CreateCommandTextInfo(params ProblematicCommandTextReason[] reasons)
                 => CreateCommandExecutionInfo(sql, CommandType.Text, [],
                     nameof(ValidationSuppressedReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), false,
                     isCommandTextValidationEnabled: true, validationSuppressedProblematicCommandTextReasons: reasons);
@@ -830,7 +830,9 @@ namespace DataAccessTracing.Tests
             CreateCommandTextInfo(ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.MixedAndOr).Begin();
 
             // すべてのコマンドテキスト検証理由を抑止しても通知しない。
+#pragma warning disable CA2263
             CreateCommandTextInfo((ProblematicCommandTextReason[])Enum.GetValues(typeof(ProblematicCommandTextReason))).Begin();
+#pragma warning restore CA2263
         }
 
         [Fact]
@@ -1226,7 +1228,9 @@ namespace DataAccessTracing.Tests
                 new TestParameter { ParameterName = "@Exact", Value = exact, DbType = DbType.Binary },
                 new TestParameter { ParameterName = "@TooLong", Value = tooLong, DbType = DbType.Binary },
                 // DbType が文字列でも引用符で囲まない。
+#pragma warning disable IDE0230
                 new TestParameter { ParameterName = "@AsString", Value = new byte[] { 0x0A }, DbType = DbType.String },
+#pragma warning restore IDE0230
             ];
             var info = CreateCommandExecutionInfo("SELECT @Empty, @Short, @Exact, @TooLong, @AsString", CommandType.Text, parameters, nameof(BinaryParameterValueTest), s_traceHandler, false);
             Assert.Equal($"SELECT 0x, 0x01ABFF, {exactHex}, {exactHex}.../*33 bytes*/, 0x0A", info.GetParameterExpandedCommandText());
@@ -1247,6 +1251,7 @@ namespace DataAccessTracing.Tests
         // 空やすべての要素が null の配列は文字列の形にし、宣言された要素の型で型変換する (要素の型が object の場合は型変換しない)。
         // UTC の日時には +00 を付ける。
         [Fact]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0300")]
         public void ArrayParameterValueTest()
         {
             var guid = new Guid("3f2504e0-4f89-11d3-9a0c-0305e82c3301");

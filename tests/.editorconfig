@@ -1,15 +1,31 @@
 [*.cs]
 
-dotnet_diagnostic.IDE0079.severity = silent
-
-# IDE0330: 'System.Threading.Lock' を使用する
-dotnet_diagnostic.IDE0330.severity = silent
-
-# CA1861: 引数として定数配列を使用しない
-dotnet_diagnostic.CA1861.severity = silent
-
 # xUnit2013: Do not use equality check to check for collection size
 dotnet_diagnostic.xUnit2013.severity = error
 
 # xUnit2033: Use the assertion return value instead of re-deriving it
 dotnet_diagnostic.xUnit2033.severity = error
+
+# CA1512: ArgumentOutOfRangeException スロー ヘルパーを使用する
+dotnet_diagnostic.CA1512.severity = silent
+
+# CA1825: 長さ 0 の配列は割り当て不可
+dotnet_diagnostic.CA1825.severity = silent
+
+# CA1861: 引数として定数配列を使用しない
+dotnet_diagnostic.CA1861.severity = silent
+
+# IDE0017: オブジェクトの初期化を簡略化します
+dotnet_diagnostic.IDE0017.severity = silent
+
+# IDE0028: コレクションの初期化を簡略化します
+dotnet_diagnostic.IDE0028.severity = silent
+
+# IDE0079: 不要な抑制を削除する
+dotnet_diagnostic.IDE0079.severity = silent
+
+# IDE0305: コレクションの初期化を簡略化します
+dotnet_diagnostic.IDE0305.severity = silent
+
+# IDE0330: 'System.Threading.Lock' を使用する
+dotnet_diagnostic.IDE0330.severity = silent

@@ -34,7 +34,6 @@ namespace DataAccessTracing.Tests
 
         private sealed class DiagnosticTraceHandler : DataAccessTraceHandler
         {
-            [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0028")]
             public readonly List<string> Messages = new();
 
             protected internal override void OnDiagnosticMessage(string message) => Messages.Add(message);
@@ -596,6 +595,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0039")]
         public async Task GetCallerMethodKeepsMoveNextForAsyncLambda()
         {
             // 元のメソッドはクロージャーの型にあり読み飛ばす対象のため、外側のメソッド名を型名に含む MoveNext を返す。
