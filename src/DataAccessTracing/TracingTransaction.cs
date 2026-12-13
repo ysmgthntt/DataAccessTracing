@@ -14,6 +14,8 @@ namespace DataAccessTracing
         private readonly TracingConnection? _connection;
         private readonly TransactionInfo _info;
         private readonly ThresholdWatch<TransactionInfo>? _longRunningWatch;
+        // Commit / Rollback を呼ばずに Dispose された場合に通知するか。 Wrap で作成した場合は元のトランザクションの完了を捕捉できないため false。
+        private bool _notifyUncompletedOnDispose;
 
         internal TransactionInfo Info => _info;
 
@@ -22,6 +24,7 @@ namespace DataAccessTracing
             _innerTransaction = innerTransaction;
             _traceHandler = context.TraceHandler;
             _connection = connection;
+            _notifyUncompletedOnDispose = beginTrans;
             var stopwatch = context.StopwatchFactory();
 
             try
@@ -90,6 +93,9 @@ namespace DataAccessTracing
 
         public override void Commit()
         {
+            // Commit / Rollback (および Async 版) が例外で失敗した場合も完了操作は試みているため、
+            // 直後の Dispose で未完了として通知しないよう、内部の呼び出しより前にフラグを下ろす。
+            _notifyUncompletedOnDispose = false;
             _innerTransaction.Commit();
             EndTransaction();
             _traceHandler.OnCommitTransaction(_info);
@@ -97,6 +103,7 @@ namespace DataAccessTracing
 
         public override void Rollback()
         {
+            _notifyUncompletedOnDispose = false;
             _innerTransaction.Rollback();
             EndTransaction();
             _traceHandler.OnRollbackTransaction(_info);
@@ -112,17 +119,22 @@ namespace DataAccessTracing
 
             base.Dispose(disposing);
 
-            // finalizer で例外を発生させるとプロセスが終了するため、 unused は disposing の時のみ通知するようにする。
+            // finalizer で例外を発生させるとプロセスが終了するため、未完了や unused は disposing の時のみ通知するようにする。
             // DbTransaction は Component ではないため、現状ランタイムから disposing == false で呼ばれることはない。
             if (disposing)
                 CompleteDispose();
         }
 
-        // Dispose / DisposeAsync の最後に、ファイナライザーを抑止し、未使用なら通知する。
+        // Dispose / DisposeAsync の最後に、ファイナライザーを抑止し、未完了や未使用なら通知する。
         private void CompleteDispose()
         {
             // dispose check
             GC.SuppressFinalize(this);
+            if (_notifyUncompletedOnDispose)
+            {
+                _notifyUncompletedOnDispose = false;
+                _traceHandler.OnUncompletedTransactionDetected(_info);
+            }
             if (!_info.IsUsed)
                 _traceHandler.OnUnusedObjectDetected(_info);
         }
@@ -132,6 +144,7 @@ namespace DataAccessTracing
 #if !NETFRAMEWORK
         public override async Task CommitAsync(CancellationToken cancellationToken = default)
         {
+            _notifyUncompletedOnDispose = false;
             await _innerTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             EndTransaction();
             _traceHandler.OnCommitTransaction(_info);
@@ -139,6 +152,7 @@ namespace DataAccessTracing
 
         public override async Task RollbackAsync(CancellationToken cancellationToken = default)
         {
+            _notifyUncompletedOnDispose = false;
             await _innerTransaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
             EndTransaction();
             _traceHandler.OnRollbackTransaction(_info);
