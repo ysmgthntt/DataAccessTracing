@@ -4,9 +4,7 @@ using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
-#pragma warning disable CA1861
 #pragma warning disable IDE0042
-#pragma warning disable IDE0305
 
 namespace DataAccessTracing.Tests
 {

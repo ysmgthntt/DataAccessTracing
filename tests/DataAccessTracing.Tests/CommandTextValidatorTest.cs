@@ -411,6 +411,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0300")]
         public void ReturnsAllReasonsInOrder()
         {
             Assert.Equal(
