@@ -281,6 +281,63 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ValidationSuppressedReasonsIsEmptyByDefault()
+        {
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedReasons);
+            Assert.Empty(new DataAccessTracingOptions().ValidationSuppressedReasons);
+        }
+
+        [Fact]
+        public void ValidationSuppressedReasonsIsCopiedWhenFactoryIsCreated()
+        {
+            var invalid = new List<InvalidParameterDetails>();
+            var handler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = _ => { },
+                CommandExecuted = _ => { },
+                InvalidParameterDetected = invalid.Add,
+            };
+            var reasons = new[] { nameof(InvalidParameterReason.MissingInCommandText) };
+            var options = new DataAccessTracingOptions { TraceHandler = handler, IsParameterValidationEnabled = true, ValidationSuppressedReasons = reasons };
+            Assert.Equal(reasons, new DataAccessTracingOptions(options).ValidationSuppressedReasons);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            reasons[0] = nameof(InvalidParameterReason.DuplicateParameterName);
+            options.ValidationSuppressedReasons = [];
+            using var connection = factory.CreateConnection()!;
+            connection.ConnectionString = "test";
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+            command.Parameters.Add(new TestParameter { ParameterName = "@b", Value = 1, DbType = DbType.Int32 });
+            command.ExecuteNonQuery();
+            Assert.Empty(invalid);
+            // 既定値には影響しない。
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedReasons);
+        }
+
+        [Fact]
+        public void ValidationSuppressedReasonsAreValidated()
+        {
+            static TracingProviderFactory CreateFactory(params string[] reasons)
+                => new(TestProviderFactory.Instance, new DataAccessTracingOptions { ValidationSuppressedReasons = reasons });
+
+            CreateFactory(" missingincommandtext ", "DuplicateParameterName", "MixedAndOr");
+            Assert.Throws<ArgumentException>("options", () => CreateFactory([null!]));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory(""));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("UnknownReason"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("MissingInCommandText:MixedAndOr"));
+            Assert.Throws<ArgumentException>("options", () => CreateFactory("MissingInCommandText, MixedAndOr"));
+
+            var options = new DataAccessTracingOptions();
+            var reasons = options.ValidationSuppressedReasons;
+            Assert.Throws<ArgumentNullException>("value", () => options.ValidationSuppressedReasons = null!);
+            Assert.Same(reasons, options.ValidationSuppressedReasons);
+        }
+
+        [Fact]
         public void AsyncCallerMethodResolutionIsDisabledByDefault()
         {
             Assert.False(DataAccessTrace.DefaultOptions.IsAsyncCallerMethodResolutionEnabled);

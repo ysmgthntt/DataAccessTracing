@@ -33,6 +33,8 @@ namespace DataAccessTracing
         private IEnumerable<string> _suppressedCommandTextHashesSource;
         private HashSet<string> _suppressedCallerMethods;
         private IEnumerable<string> _suppressedCallerMethodsSource;
+        private HashSet<string> _suppressedReasons;
+        private IEnumerable<string> _suppressedReasonsSource;
 
         /// <summary>
         /// Initializes a new instance with the current values of <see cref="DataAccessTrace.DefaultOptions"/>.
@@ -52,6 +54,8 @@ namespace DataAccessTracing
             _suppressedCommandTextHashesSource = source._suppressedCommandTextHashesSource;
             _suppressedCallerMethods = source._suppressedCallerMethods;
             _suppressedCallerMethodsSource = source._suppressedCallerMethodsSource;
+            _suppressedReasons = source._suppressedReasons;
+            _suppressedReasonsSource = source._suppressedReasonsSource;
 
             // ハンドラー
             TraceHandler = source.TraceHandler;
@@ -66,6 +70,7 @@ namespace DataAccessTracing
             IsCommandTextValidationEnabled = source.IsCommandTextValidationEnabled;
             ValidationSuppressedCommandTextHashes = source.ValidationSuppressedCommandTextHashes;
             ValidationSuppressedCallerMethods = source.ValidationSuppressedCallerMethods;
+            ValidationSuppressedReasons = source.ValidationSuppressedReasons;
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
@@ -85,6 +90,7 @@ namespace DataAccessTracing
             _namespacePrefixArray = DefaultNamespacePrefixes;
             _suppressedCommandTextHashes = [];
             _suppressedCallerMethods = [];
+            _suppressedReasons = [];
 
             // プロパティは _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
 
@@ -101,6 +107,7 @@ namespace DataAccessTracing
             IsCommandTextValidationEnabled = false;
             ValidationSuppressedCommandTextHashes = Array.AsReadOnly<string>([]);
             ValidationSuppressedCallerMethods = Array.AsReadOnly<string>([]);
+            ValidationSuppressedReasons = Array.AsReadOnly<string>([]);
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = true;
@@ -116,6 +123,7 @@ namespace DataAccessTracing
             _namespacePrefixArraySource = StackTraceExcludedNamespacePrefixes;
             _suppressedCommandTextHashesSource = ValidationSuppressedCommandTextHashes;
             _suppressedCallerMethodsSource = ValidationSuppressedCallerMethods;
+            _suppressedReasonsSource = ValidationSuppressedReasons;
             _isDefault = true;
         }
 
@@ -310,6 +318,35 @@ namespace DataAccessTracing
             }
         }
 
+        /// <summary>
+        /// Gets or sets the validation reason names that are not reported.
+        /// </summary>
+        /// <remarks>
+        /// Each value is a reason name such as <c>MissingInCommandText</c> (case-insensitive) and suppresses that reason for all commands.
+        /// The default is an empty collection. For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">A value containing <see langword="null"/> or an unknown reason name is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        public IEnumerable<string> ValidationSuppressedReasons
+        {
+            get;
+            set
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                if (_isDefault)
+                {
+                    var reasons = value.ToArray();
+                    var entries = ValidationSuppression.CreateReasons(reasons, nameof(value));
+                    ThrowIfDefaultFrozen();
+                    value = Array.AsReadOnly(reasons);
+                    _suppressedReasons = entries;
+                    _suppressedReasonsSource = value;
+                }
+                field = value;
+            }
+        }
+
         // ---- 呼び出し元メソッドの取得 ----
 
         /// <summary>
@@ -460,7 +497,7 @@ namespace DataAccessTracing
                 ? _namespacePrefixArray
                 : CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
 
-        // ハッシュとメソッド名が変更されていなければ、検証済みの指定をそのまま使う。
+        // ハッシュ、メソッド名、理由が変更されていなければ、検証済みの指定をそのまま使う。
         internal ValidationSuppression GetValidationSuppression(string paramName)
         {
             var hashes = ReferenceEquals(ValidationSuppressedCommandTextHashes, _suppressedCommandTextHashesSource)
@@ -469,7 +506,10 @@ namespace DataAccessTracing
             var methods = ReferenceEquals(ValidationSuppressedCallerMethods, _suppressedCallerMethodsSource)
                 ? _suppressedCallerMethods
                 : ValidationSuppression.CreateCallerMethods(ValidationSuppressedCallerMethods, paramName);
-            return hashes.Count == 0 && methods.Count == 0 ? ValidationSuppression.Empty : new(hashes, methods);
+            var reasons = ReferenceEquals(ValidationSuppressedReasons, _suppressedReasonsSource)
+                ? _suppressedReasons
+                : ValidationSuppression.CreateReasons(ValidationSuppressedReasons, paramName);
+            return hashes.Count == 0 && methods.Count == 0 && reasons.Count == 0 ? ValidationSuppression.Empty : new(hashes, methods, reasons);
         }
 
         // ---- ヘルパー ----

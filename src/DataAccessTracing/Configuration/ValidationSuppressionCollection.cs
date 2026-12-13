@@ -71,7 +71,7 @@ namespace DataAccessTracing.Configuration
                 if (ValidationSuppression.NormalizeReason(reason) is null)
                 {
                     throw new ConfigurationErrorsException(
-                        $"The value of the attribute '{reasonInfo.Name}' is invalid. '{reason}' is not a valid validation suppression reason.",
+                        $"The value of the attribute '{reasonInfo.Name}' is invalid. '{reason}' {ValidationSuppression.InvalidReasonMessage}.",
                         reasonInfo.Source, reasonInfo.LineNumber);
                 }
 
@@ -122,6 +122,53 @@ namespace DataAccessTracing.Configuration
         protected override string? NormalizeTarget(string target) => ValidationSuppression.NormalizeCallerMethod(target);
 
         protected override string InvalidTargetMessage => ValidationSuppression.InvalidCallerMethodMessage;
+    }
+
+    // defaultOptions 要素の validationSuppressedReasons 要素。
+    // <add> / <remove> / <clear> でルール全体を抑止する reason を指定する。
+    internal sealed class ValidationSuppressedReasonCollection : ConfigurationElementCollection
+    {
+        private sealed class Element : ConfigurationElement
+        {
+            private static readonly ConfigurationProperty s_reason = new("reason", typeof(string), null, ConfigurationPropertyOptions.IsRequired | ConfigurationPropertyOptions.IsKey);
+            private static readonly ConfigurationPropertyCollection s_properties = new() { s_reason };
+
+            internal string Reason => (string)this[s_reason];
+
+            internal PropertyInformation ReasonPropertyInfo => ElementInformation.Properties[s_reason.Name];
+
+            protected override ConfigurationPropertyCollection Properties => s_properties;
+        }
+
+        // コード側の HashSet と同じく、同じ理由の重複指定 (大文字・小文字違いや親の構成ファイルからの引き継ぎを含む) は上書きとして許容する。
+        protected override bool ThrowOnDuplicate => false;
+
+        internal bool HasEntriesOrIsPresent => Count > 0 || ElementInformation.IsPresent;
+
+        protected override ConfigurationElement CreateNewElement() => new Element();
+
+        protected override object GetElementKey(ConfigurationElement element)
+            => ((Element)element).Reason.Trim().ToLowerInvariant();
+
+        // 各 <add> 要素を検証し、DataAccessTracingOptions に渡す理由名の配列を返す。
+        internal string[] ToEntries()
+        {
+            var entries = new string[Count];
+            for (var i = 0; i < Count; i++)
+            {
+                var entry = (Element)BaseGet(i);
+                var reason = entry.Reason.Trim();
+                if (ValidationSuppression.NormalizeReason(reason) is null)
+                {
+                    var info = entry.ReasonPropertyInfo;
+                    throw new ConfigurationErrorsException(
+                        $"The value of the attribute '{info.Name}' is invalid. '{reason}' {ValidationSuppression.InvalidReasonMessage}.",
+                        info.Source, info.LineNumber);
+                }
+                entries[i] = reason;
+            }
+            return entries;
+        }
     }
 }
 #endif
