@@ -246,7 +246,7 @@ namespace DataAccessTracing.Diagnostics
         // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけ検証する。
         private void ValidateCommandText()
         {
-            if (CommandType != CommandType.Text)
+            if (CommandType != CommandType.Text || _context.ValidationSuppression.AreAllCommandTextReasonsSuppressed)
                 return;
             // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を検査する。通知は最初の 1 つだけとする。
             foreach (var reason in CommandTextValidator.Validate(CommandText, _context.ParameterBindingMode))
@@ -259,18 +259,22 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
-        // ValidationSuppressedCommandTextHashes と ValidationSuppressedCallerMethods で指定されたものは、検出しても通知しない。
+        // ValidationSuppressedCommandTextHashes、ValidationSuppressedCallerMethods、ValidationSuppressedReasons で指定されたものは、検出しても通知しない。
         private bool IsSuppressed(Enum reason) => _context.ValidationSuppression.IsSuppressed(this, reason);
 
         [SuppressMessage("Style", "IDE0305")]
         private void ValidateParameters()
         {
-            // コマンドテキストにないパラメーターは展開時に検出するため、先に展開する。
-            // また throw されると _parameterCollection は null になるため、その後も展開後のコマンドテキストを取得できるようにしておく。
-            var expansion = Expansion;
+            var suppression = _context.ValidationSuppression;
+            bool checkDuplicate = !suppression.IsReasonSuppressed(InvalidParameterReason.DuplicateParameterName);
+            bool checkMissing = !suppression.IsReasonSuppressed(InvalidParameterReason.MissingInCommandText);
+            if (!checkDuplicate && !checkMissing)
+                return;
 
+            // ハンドラーが throw すると _parameterCollection は null になるが、通知するどの経路でも先に ExpansionParameters を参照してパラメーターの一覧を保存する。
+            // Expansion はその一覧と CommandText から遅延して作るため、先に展開しておかなくても、その後に展開後のコマンドテキストとパラメーターを取得できる。
             bool isNamed = _context.ParameterBindingMode is ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive;
-            if (CommandType == CommandType.StoredProcedure || isNamed)
+            if (checkDuplicate && (CommandType == CommandType.StoredProcedure || isNamed))
             {
                 var duplicatedParams = ExpansionParameters
                     .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
@@ -285,9 +289,10 @@ namespace DataAccessTracing.Diagnostics
                     return;
                 }
             }
-            if (expansion.MissingParameters is not null && !IsSuppressed(InvalidParameterReason.MissingInCommandText))
+            // コマンドテキストにないパラメーターは展開時に検出する。
+            if (checkMissing && Expansion.MissingParameters is not null && !IsSuppressed(InvalidParameterReason.MissingInCommandText))
             {
-                var details = new InvalidParameterDetails(this, expansion.MissingParameters.ToArray(), InvalidParameterReason.MissingInCommandText);
+                var details = new InvalidParameterDetails(this, Expansion.MissingParameters.ToArray(), InvalidParameterReason.MissingInCommandText);
                 _context.TraceHandler.OnInvalidParameterDetected(details);
             }
         }

@@ -21,6 +21,7 @@ namespace DataAccessTracing.Configuration
         //private static readonly ConfigurationProperty s_isCommandTextValidationEnabled = CreateProperty("isCommandTextValidationEnabled", typeof(bool));
         private static readonly ConfigurationProperty s_validationSuppressedCommandTextHashes = new("validationSuppressedCommandTextHashes", typeof(ValidationSuppressedCommandTextHashCollection));
         private static readonly ConfigurationProperty s_validationSuppressedCallerMethods = new("validationSuppressedCallerMethods", typeof(ValidationSuppressedCallerMethodCollection));
+        private static readonly ConfigurationProperty s_validationSuppressedReasons = new("validationSuppressedReasons", typeof(ValidationSuppressedReasonCollection));
 
         // 呼び出し元メソッドの取得
         private static readonly ConfigurationProperty s_isCallerMethodCaptureEnabled = CreateProperty("isCallerMethodCaptureEnabled", typeof(bool));
@@ -42,6 +43,7 @@ namespace DataAccessTracing.Configuration
             //s_isCommandTextValidationEnabled,
             s_validationSuppressedCommandTextHashes,
             s_validationSuppressedCallerMethods,
+            s_validationSuppressedReasons,
             s_isCallerMethodCaptureEnabled,
             s_stackTraceExcludedNamespacePrefixes,
             s_isAsyncCallerMethodResolutionEnabled,
@@ -64,6 +66,8 @@ namespace DataAccessTracing.Configuration
 
         private ValidationSuppressedCallerMethodCollection ValidationSuppressedCallerMethods => (ValidationSuppressedCallerMethodCollection)this[s_validationSuppressedCallerMethods];
 
+        private ValidationSuppressedReasonCollection ValidationSuppressedReasons => (ValidationSuppressedReasonCollection)this[s_validationSuppressedReasons];
+
         private StringListElement StackTraceExcludedNamespacePrefixes => (StringListElement)this[s_stackTraceExcludedNamespacePrefixes];
 
         internal void ApplyTo(DataAccessTracingOptions options)
@@ -84,6 +88,8 @@ namespace DataAccessTracing.Configuration
                 options.ValidationSuppressedCommandTextHashes = ValidationSuppressedCommandTextHashes.ToEntries();
             if (ValidationSuppressedCallerMethods.HasEntriesOrIsPresent)
                 options.ValidationSuppressedCallerMethods = ValidationSuppressedCallerMethods.ToEntries();
+            if (ValidationSuppressedReasons.HasEntriesOrIsPresent)
+                options.ValidationSuppressedReasons = ValidationSuppressedReasons.ToEntries();
 
             // 呼び出し元メソッドの取得
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);
