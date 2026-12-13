@@ -90,6 +90,9 @@ namespace DataAccessTracing.Diagnostics
                 static string ComputeHash(string text)
                 {
                     var bytes = Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Replace('\r', '\n'));
+#if NET
+                    return Convert.ToHexString(SHA256.HashData(bytes), 0, 8).ToLowerInvariant();
+#else
 #if NETFRAMEWORK
                     // SHA256.Create() が返す SHA256Managed は、 .NET Framework 4.8 より前では FIPS が有効な環境で例外になるため、 OS の実装を使う。
                     using var sha256 = new SHA256CryptoServiceProvider();
@@ -97,6 +100,7 @@ namespace DataAccessTracing.Diagnostics
                     using var sha256 = SHA256.Create();
 #endif
                     return BitConverter.ToString(sha256.ComputeHash(bytes), 0, 8).Replace("-", "").ToLowerInvariant();
+#endif
                 }
             }
         }
@@ -207,6 +211,7 @@ namespace DataAccessTracing.Diagnostics
         /// Sensitive values are masked only when <see cref="DataAccessTracingOptions.IsParameterInfoValueMaskingEnabled"/> is enabled.
         /// Otherwise values may contain sensitive or personal information; handle them with care.
         /// </remarks>
+        [SuppressMessage("Style", "IDE0305")]
         public IEnumerable<ParameterInfo> GetParameters()
             // 実行中は呼んだ時点の値で確定させる。遅延評価にすると、列挙するまでに値が変わったり、実行終了後に空になったりする。
             // 実行終了後はパラメーターを参照できないため、展開時に保存した一覧を返す (検証の例外を catch した後などに取得できるように)。

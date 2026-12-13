@@ -164,6 +164,7 @@ namespace DataAccessTracing.Formatting
         // Oracle は、パラメーターが残っている間はプレースホルダーごとに順に割り当て、使い切った後は、既に出てきた名前に
         // その名前の最初の値を使う (名前ごとに 1 つだけパラメーターを追加する Dapper など)。名前の大文字と小文字は区別しない。
         // 出てきていない名前は Oracle ではエラーになるため、置き換えずに残す。出力パラメーターの名前は値を持たないため、null で記録する。
+        [SuppressMessage("Style", "IDE0028")]
         private string ExpandOraclePositional()
         {
             var sb = new StringBuilder(_commandText.Length);

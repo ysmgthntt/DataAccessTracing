@@ -138,7 +138,7 @@ namespace DataAccessTracing
         // リフレクションで MakeGenericMethod するため、ローカル関数ではなくメソッドにしている。
         private static TracingCommandBuilder<TDbProviderFactory> CreateGenericCommandBuilder<TDbProviderFactory>(DbCommandBuilder innerBuilder, TracingContext context)
             where TDbProviderFactory : DbProviderFactory
-            => new TracingCommandBuilder<TDbProviderFactory>(innerBuilder, context);
+            => new(innerBuilder, context);
 
         /// <inheritdoc />
         public override DbConnection? CreateConnection()
