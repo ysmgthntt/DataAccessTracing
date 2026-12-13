@@ -970,20 +970,26 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig("""
                 <dataAccessTracing>
-                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" />
+                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" isValidationExceptionEnabled="false" />
                 </dataAccessTracing>
                 """), static () =>
             {
                 // コードで作成したインスタンス、派生クラス、DefaultOptions のハンドラーのすべてに反映する。
+                var direct = new DefaultDataAccessTraceHandler();
+                var derived = new DerivedDefaultTraceHandler();
+                var defaultHandler = (DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler;
                 AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
                 {
-                    new DefaultDataAccessTraceHandler().IsCommandExceptionTraceEnabled.ToString(),
-                    new DerivedDefaultTraceHandler().IsCommandExceptionTraceEnabled.ToString(),
-                    ((DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler).IsCommandExceptionTraceEnabled.ToString(),
+                    direct.IsCommandExceptionTraceEnabled.ToString(),
+                    derived.IsCommandExceptionTraceEnabled.ToString(),
+                    defaultHandler.IsCommandExceptionTraceEnabled.ToString(),
+                    direct.IsValidationExceptionEnabled.ToString(),
+                    derived.IsValidationExceptionEnabled.ToString(),
+                    defaultHandler.IsValidationExceptionEnabled.ToString(),
                 }));
             });
 
-            Assert.Equal("True,True,True", result);
+            Assert.Equal("True,True,True,False,False,False", result);
         }
 
         [Fact]
@@ -992,21 +998,25 @@ namespace DataAccessTracing.Tests
             var result = TestHelper.RunInDomain(CreateConfig($"""
                 <dataAccessTracing>
                   <defaultOptions>
-                    <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isCommandExceptionTraceEnabled="false" />
+                    <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isCommandExceptionTraceEnabled="false" isValidationExceptionEnabled="true" />
                   </defaultOptions>
-                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" />
+                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" isValidationExceptionEnabled="false" />
                 </dataAccessTracing>
                 """), static () =>
             {
                 // traceHandler 要素の値は、DefaultOptions のハンドラーだけに反映する。
+                var defaultHandler = (DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler;
+                var direct = new DefaultDataAccessTraceHandler();
                 AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
                 {
-                    ((DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler).IsCommandExceptionTraceEnabled.ToString(),
-                    new DefaultDataAccessTraceHandler().IsCommandExceptionTraceEnabled.ToString(),
+                    defaultHandler.IsCommandExceptionTraceEnabled.ToString(),
+                    direct.IsCommandExceptionTraceEnabled.ToString(),
+                    defaultHandler.IsValidationExceptionEnabled.ToString(),
+                    direct.IsValidationExceptionEnabled.ToString(),
                 }));
             });
 
-            Assert.Equal("False,True", result);
+            Assert.Equal("False,True,True,False", result);
         }
 
         [Fact]
@@ -1040,19 +1050,40 @@ namespace DataAccessTracing.Tests
         {
             var preserved = LoadSection("<dataAccessTracing><defaultDataAccessTraceHandler /></dataAccessTracing>", section =>
             {
-                var handler = new DefaultDataAccessTraceHandler { IsCommandExceptionTraceEnabled = true };
+                var handler = new DefaultDataAccessTraceHandler
+                {
+                    IsCommandExceptionTraceEnabled = true,
+                    IsValidationExceptionEnabled = false,
+                };
                 section.ApplyTo(handler);
                 return handler;
             });
             Assert.True(preserved.IsCommandExceptionTraceEnabled);
+            Assert.False(preserved.IsValidationExceptionEnabled);
 
-            var explicitFalse = LoadSection("""<dataAccessTracing><defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="false" /></dataAccessTracing>""", section =>
+            var explicitValues = LoadSection("""<dataAccessTracing><defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="false" isValidationExceptionEnabled="true" /></dataAccessTracing>""", section =>
             {
-                var handler = new DefaultDataAccessTraceHandler { IsCommandExceptionTraceEnabled = true };
+                var handler = new DefaultDataAccessTraceHandler
+                {
+                    IsCommandExceptionTraceEnabled = true,
+                    IsValidationExceptionEnabled = false,
+                };
                 section.ApplyTo(handler);
                 return handler;
             });
-            Assert.False(explicitFalse.IsCommandExceptionTraceEnabled);
+            Assert.False(explicitValues.IsCommandExceptionTraceEnabled);
+            Assert.True(explicitValues.IsValidationExceptionEnabled);
+
+            var invalidValue = Assert.Throws<ConfigurationErrorsException>(() => LoadSection("""
+                <dataAccessTracing>
+                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="yes" />
+                </dataAccessTracing>
+                """, section =>
+            {
+                section.ApplyTo(new DefaultDataAccessTraceHandler());
+                return 0;
+            }));
+            Assert.Equal(7, invalidValue.Line);
         }
     }
 }

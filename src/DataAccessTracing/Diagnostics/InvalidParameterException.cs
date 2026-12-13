@@ -38,7 +38,7 @@
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0305")]
-        private static string CreateMessage(InvalidParameterDetails details)
+        internal static string CreateMessage(InvalidParameterDetails details)
         {
             // base のコンストラクターにメッセージを渡すため、null チェックもここで行う。
             // 例外のコンストラクターで例外を出すことになるが、 null を受け入れると Reason などの参照時に NullReferenceException となり
