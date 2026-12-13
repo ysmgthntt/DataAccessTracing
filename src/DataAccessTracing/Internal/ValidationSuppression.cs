@@ -11,10 +11,12 @@ namespace DataAccessTracing.Internal
         HashSet<InvalidParameterReason> invalidParameterReasons,
         HashSet<ProblematicCommandTextReason> problematicCommandTextReasons)
     {
+#pragma warning disable CA2263
         private static readonly InvalidParameterReason[] s_invalidParameterReasons =
             (InvalidParameterReason[])Enum.GetValues(typeof(InvalidParameterReason));
         private static readonly ProblematicCommandTextReason[] s_problematicCommandTextReasons =
             (ProblematicCommandTextReason[])Enum.GetValues(typeof(ProblematicCommandTextReason));
+#pragma warning restore CA2263
 
         internal static ValidationSuppression Empty { get; } = new([], [], [], []);
 
@@ -86,6 +88,7 @@ namespace DataAccessTracing.Internal
         internal static bool TryParseProblematicCommandTextReason(string text, out ProblematicCommandTextReason reason)
             => TryParseReason(s_problematicCommandTextReasons, text, out reason);
 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2263")]
         private static HashSet<T> CreateEnumReasons<T>(IEnumerable<T> values, string paramName) where T : struct, Enum
         {
             var entries = new HashSet<T>();
