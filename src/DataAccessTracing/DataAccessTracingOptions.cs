@@ -336,7 +336,8 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing an undefined reason is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
-        public IEnumerable<InvalidParameterReason> ValidationSuppressedInvalidParameterReasons
+        // ValidationSuppressedProblematicCommandTextReasons に合わせて一旦隠す。
+        internal IEnumerable<InvalidParameterReason> ValidationSuppressedInvalidParameterReasons
         {
             get;
             set
