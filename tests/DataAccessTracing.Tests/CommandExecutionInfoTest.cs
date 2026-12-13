@@ -16,12 +16,14 @@ namespace DataAccessTracing.Tests
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
             bool isCommandTextValidationEnabled = false, string[]? validationSuppressedCommandTextHashes = null,
-            string[]? validationSuppressedCallerMethods = null, string[]? validationSuppressedReasons = null, MethodBase? callerMethod = null)
+            string[]? validationSuppressedCallerMethods = null, InvalidParameterReason[]? validationSuppressedInvalidParameterReasons = null,
+            ProblematicCommandTextReason[]? validationSuppressedProblematicCommandTextReasons = null, MethodBase? callerMethod = null)
         {
             var suppression = new ValidationSuppression(
                 ValidationSuppression.CreateCommandTextHashes(validationSuppressedCommandTextHashes ?? [], "hashes"),
                 ValidationSuppression.CreateCallerMethods(validationSuppressedCallerMethods ?? [], "methods"),
-                ValidationSuppression.CreateReasons(validationSuppressedReasons ?? [], "reasons"));
+                ValidationSuppression.CreateInvalidParameterReasons(validationSuppressedInvalidParameterReasons ?? [], "invalidParameterReasons"),
+                ValidationSuppression.CreateProblematicCommandTextReasons(validationSuppressedProblematicCommandTextReasons ?? [], "problematicCommandTextReasons"));
             var context = new TracingContext(traceHandler, bindingMode, isParameterValidationEnabled: isParameterValidationEnabled,
                 isCommandTextValidationEnabled: isCommandTextValidationEnabled, validationSuppression: suppression);
             return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, callerMethod, context, SystemStopwatch.Factory());
@@ -793,17 +795,17 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationSuppressedReasonSuppressesOnlyThatReason()
         {
-            CommandExecutionInfo CreateParameterInfo(params string[] reasons)
+            CommandExecutionInfo CreateParameterInfo(params InvalidParameterReason[] reasons)
                 => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
                     nameof(ValidationSuppressedReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), true,
-                    validationSuppressedReasons: reasons);
+                    validationSuppressedInvalidParameterReasons: reasons);
 
             // 重複を抑止しても、続けてコマンドテキストにないパラメーターを検証する。
-            var ex = Assert.Throws<InvalidParameterException>(() => CreateParameterInfo("DuplicateParameterName").Begin());
+            var ex = Assert.Throws<InvalidParameterException>(() => CreateParameterInfo(InvalidParameterReason.DuplicateParameterName).Begin());
             Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
 
             // コマンドテキストにないパラメーターを抑止しても、重複を検出し、Dispose 後も展開後のテキストとパラメーターを取得できる。
-            var missingSuppressed = CreateParameterInfo("MissingInCommandText");
+            var missingSuppressed = CreateParameterInfo(InvalidParameterReason.MissingInCommandText);
             ex = Assert.Throws<InvalidParameterException>(() =>
             {
                 using (missingSuppressed.GetDisposer())
@@ -813,22 +815,22 @@ namespace DataAccessTracing.Tests
             Assert.Equal("SELECT 1", ex.ExecutionInfo.GetParameterExpandedCommandText());
             Assert.Equal(3, ex.ExecutionInfo.GetParameters().Count());
 
-            // 理由の名前は大文字と小文字を区別しない。両方抑止すれば通知しない。
-            CreateParameterInfo("duplicateparametername", "MISSINGINCOMMANDTEXT").Begin();
+            // 両方抑止すれば通知しない。
+            CreateParameterInfo(InvalidParameterReason.DuplicateParameterName, InvalidParameterReason.MissingInCommandText).Begin();
 
             // コマンドテキスト検証でも、抑止された理由の後の別の理由を引き続き検証する。
             const string sql = "SELECT A FROM T WHERE 1 = 1 AND B = 2 OR C = 3";
-            CommandExecutionInfo CreateCommandTextInfo(params string[] reasons)
+            CommandExecutionInfo CreateCommandTextInfo(params ProblematicCommandTextReason[] reasons)
                 => CreateCommandExecutionInfo(sql, CommandType.Text, [],
                     nameof(ValidationSuppressedReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), false,
-                    isCommandTextValidationEnabled: true, validationSuppressedReasons: reasons);
+                    isCommandTextValidationEnabled: true, validationSuppressedProblematicCommandTextReasons: reasons);
 
-            var commandTextEx = Assert.Throws<ProblematicCommandTextException>(() => CreateCommandTextInfo("AlwaysTrueCondition").Begin());
+            var commandTextEx = Assert.Throws<ProblematicCommandTextException>(() => CreateCommandTextInfo(ProblematicCommandTextReason.AlwaysTrueCondition).Begin());
             Assert.Equal(ProblematicCommandTextReason.MixedAndOr, commandTextEx.Reason);
-            CreateCommandTextInfo("AlwaysTrueCondition", "MixedAndOr").Begin();
+            CreateCommandTextInfo(ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.MixedAndOr).Begin();
 
             // すべてのコマンドテキスト検証理由を抑止しても通知しない。
-            CreateCommandTextInfo(Enum.GetNames(typeof(ProblematicCommandTextReason))).Begin();
+            CreateCommandTextInfo((ProblematicCommandTextReason[])Enum.GetValues(typeof(ProblematicCommandTextReason))).Begin();
         }
 
         [Fact]

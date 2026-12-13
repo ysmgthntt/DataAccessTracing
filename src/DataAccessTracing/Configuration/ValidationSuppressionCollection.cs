@@ -1,5 +1,6 @@
 ﻿#if NETFRAMEWORK
 using System.Configuration;
+using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Internal;
 
 namespace DataAccessTracing.Configuration
@@ -143,31 +144,37 @@ namespace DataAccessTracing.Configuration
         // コード側の HashSet と同じく、同じ理由の重複指定 (大文字・小文字違いや親の構成ファイルからの引き継ぎを含む) は上書きとして許容する。
         protected override bool ThrowOnDuplicate => false;
 
-        internal bool HasEntriesOrIsPresent => Count > 0 || ElementInformation.IsPresent;
-
         protected override ConfigurationElement CreateNewElement() => new Element();
 
         protected override object GetElementKey(ConfigurationElement element)
             => ((Element)element).Reason.Trim().ToLowerInvariant();
 
-        // 各 <add> 要素を検証し、DataAccessTracingOptions に渡す理由名の配列を返す。
-        internal string[] ToEntries()
+        // 各 <add> 要素を検証し、検証種別ごとの抑止理由として DataAccessTracingOptions に反映する。
+        internal void ApplyTo(DataAccessTracingOptions options)
         {
-            var entries = new string[Count];
+            if (Count == 0 && !ElementInformation.IsPresent)
+                return;
+
+            var invalidParameterReasons = new List<InvalidParameterReason>();
+            var problematicCommandTextReasons = new List<ProblematicCommandTextReason>();
             for (var i = 0; i < Count; i++)
             {
                 var entry = (Element)BaseGet(i);
                 var reason = entry.Reason.Trim();
-                if (ValidationSuppression.NormalizeReason(reason) is null)
+                if (ValidationSuppression.TryParseInvalidParameterReason(reason, out var parameterReason))
+                    invalidParameterReasons.Add(parameterReason);
+                else if (ValidationSuppression.TryParseProblematicCommandTextReason(reason, out var commandTextReason))
+                    problematicCommandTextReasons.Add(commandTextReason);
+                else
                 {
                     var info = entry.ReasonPropertyInfo;
                     throw new ConfigurationErrorsException(
                         $"The value of the attribute '{info.Name}' is invalid. '{reason}' {ValidationSuppression.InvalidReasonMessage}.",
                         info.Source, info.LineNumber);
                 }
-                entries[i] = reason;
             }
-            return entries;
+            options.ValidationSuppressedInvalidParameterReasons = invalidParameterReasons.ToArray();
+            options.ValidationSuppressedProblematicCommandTextReasons = problematicCommandTextReasons.ToArray();
         }
     }
 }

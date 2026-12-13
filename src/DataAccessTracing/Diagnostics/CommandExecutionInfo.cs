@@ -259,7 +259,7 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
-        // ValidationSuppressedCommandTextHashes、ValidationSuppressedCallerMethods、ValidationSuppressedReasons で指定されたものは、検出しても通知しない。
+        // ValidationSuppressedCommandTextHashes、ValidationSuppressedCallerMethods、および検証種別ごとの抑止理由で指定されたものは、検出しても通知しない。
         private bool IsSuppressed(Enum reason) => _context.ValidationSuppression.IsSuppressed(this, reason);
 
         [SuppressMessage("Style", "IDE0305")]
