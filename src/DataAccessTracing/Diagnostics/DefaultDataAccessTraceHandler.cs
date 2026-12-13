@@ -36,6 +36,16 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public bool IsCommandExceptionTraceEnabled { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether an exception is thrown when a validation problem is detected.
+        /// </summary>
+        /// <remarks>
+        /// When this is <see langword="false"/>, validation exceptions such as <see cref="InvalidParameterException"/> are not thrown;
+        /// instead, the problem is only written to <see cref="System.Diagnostics.Trace"/> and command execution continues.
+        /// The default is <see langword="true"/>. On .NET Framework, the default can be changed in the configuration file.
+        /// </remarks>
+        public bool IsValidationExceptionEnabled { get; set; } = true;
+
         /// <inheritdoc />
         protected internal override void OnConnectionOpened(ConnectionInfo info)
         {
@@ -157,16 +167,20 @@ namespace DataAccessTracing.Diagnostics
         /// <inheritdoc />
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details)
         {
-            Trace.WriteLine($"Invalid parameter detected: {details.Reason}, CommandText hash: {details.ExecutionInfo.CommandTextHash}");
-            throw new InvalidParameterException(details);
+            var info = details.ExecutionInfo;
+            Trace.WriteLine($"Invalid parameter detected: {details.Reason}, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{Environment.NewLine}{InvalidParameterException.CreateMessage(details)}");
+            if (IsValidationExceptionEnabled)
+                throw new InvalidParameterException(details);
         }
 
         /// <inheritdoc />
         // 実験中
         internal override void OnProblematicCommandTextDetected(ProblematicCommandTextDetails details)
         {
-            Trace.WriteLine($"Problematic command text detected: {details.Reason}, CommandText hash: {details.ExecutionInfo.CommandTextHash}");
-            throw new ProblematicCommandTextException(details);
+            var info = details.ExecutionInfo;
+            Trace.WriteLine($"Problematic command text detected: {details.Reason}, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{Environment.NewLine}{ProblematicCommandTextException.CreateMessage(details)}");
+            if (IsValidationExceptionEnabled)
+                throw new ProblematicCommandTextException(details);
         }
 
         /// <inheritdoc />

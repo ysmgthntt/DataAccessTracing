@@ -258,6 +258,88 @@ namespace DataAccessTracing.Tests
                 + $"SELECT A{nl}     , B{nl}  FROM T{nl} WHERE A = 1{nl}Execution Id: {info.ExecutionId}", message);
         }
 
+        [Fact]
+        public void OnInvalidParameterDetectedWritesTraceAndThrowsByDefault()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            Assert.True(handler.IsValidationExceptionEnabled);
+
+            var info = CreateExecutionInfo(new TracingContext(handler, isParameterValidationEnabled: true), "SELECT 1");
+            InvalidParameterException? exception = null;
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () =>
+            {
+                exception = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            }));
+
+            Assert.NotNull(exception);
+            var nl = Environment.NewLine;
+            Assert.Equal($"Invalid parameter detected: MissingInCommandText, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
+                + $"Parameters are not referenced in the command text: @a (CommandText hash: {info.CommandTextHash})", message);
+        }
+
+        [Fact]
+        public void OnInvalidParameterDetectedWritesTraceWithoutThrowingWhenDisabled()
+        {
+            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = false };
+            var batchExecutionId = Guid.NewGuid();
+            var info = CreateExecutionInfo(new TracingContext(handler, isParameterValidationEnabled: true), "SELECT 1", batchExecutionId);
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"Invalid parameter detected: MissingInCommandText, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}"
+                + $"Parameters are not referenced in the command text: @a (CommandText hash: {info.CommandTextHash})", message);
+        }
+
+        [Fact]
+        public void OnProblematicCommandTextDetectedWritesTraceAndThrowsByDefault()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            Assert.True(handler.IsValidationExceptionEnabled);
+
+            var info = CreateExecutionInfo(new TracingContext(handler, isCommandTextValidationEnabled: true), "DELETE FROM T");
+            ProblematicCommandTextException? exception = null;
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () =>
+            {
+                exception = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            }));
+
+            Assert.NotNull(exception);
+            var nl = Environment.NewLine;
+            Assert.Equal($"Problematic command text detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
+                + $"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})", message);
+        }
+
+        [Fact]
+        public void OnProblematicCommandTextDetectedWritesTraceWithoutThrowingWhenDisabled()
+        {
+            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = false };
+            var batchExecutionId = Guid.NewGuid();
+            var info = CreateExecutionInfo(new TracingContext(handler, isCommandTextValidationEnabled: true), "DELETE FROM T", batchExecutionId);
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"Problematic command text detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}"
+                + $"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})", message);
+        }
+
+        [Fact]
+        public void ValidationWritesBothParameterAndCommandTextTracesWithoutThrowingWhenDisabled()
+        {
+            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = false };
+            var context = new TracingContext(handler, isParameterValidationEnabled: true, isCommandTextValidationEnabled: true);
+            var info = CreateExecutionInfo(context, "DELETE FROM T");
+            var messages = CaptureMessages(info.ExecutionId, () => info.Begin());
+
+            var nl = Environment.NewLine;
+            Assert.Equal(new[]
+            {
+                $"Invalid parameter detected: MissingInCommandText, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
+                    + $"Parameters are not referenced in the command text: @a (CommandText hash: {info.CommandTextHash})",
+                $"Problematic command text detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
+                    + $"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})",
+            }, messages);
+        }
+
 #if NET
         private sealed class CommandExceptionRecordingHandler : DefaultDataAccessTraceHandler
         {

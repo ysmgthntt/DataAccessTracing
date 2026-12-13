@@ -32,7 +32,7 @@
             _details = details;
         }
 
-        private static string CreateMessage(ProblematicCommandTextDetails details)
+        internal static string CreateMessage(ProblematicCommandTextDetails details)
         {
             // base のコンストラクターにメッセージを渡すため、null チェックもここで行う (InvalidParameterException と同じ)。
             ArgumentNullException.ThrowIfNull(details);

@@ -10,8 +10,13 @@ namespace DataAccessTracing.Configuration
     {
         // 指定されていない属性は反映しないため、既定値は使わない。
         private static readonly ConfigurationProperty s_isCommandExceptionTraceEnabled = new("isCommandExceptionTraceEnabled", typeof(bool), null, ConfigurationPropertyOptions.None);
+        private static readonly ConfigurationProperty s_isValidationExceptionEnabled = new("isValidationExceptionEnabled", typeof(bool), null, ConfigurationPropertyOptions.None);
 
-        private static readonly ConfigurationPropertyCollection s_properties = new() { s_isCommandExceptionTraceEnabled };
+        private static readonly ConfigurationPropertyCollection s_properties = new()
+        {
+            s_isCommandExceptionTraceEnabled,
+            s_isValidationExceptionEnabled,
+        };
 
         protected override ConfigurationPropertyCollection Properties => s_properties;
 
@@ -19,6 +24,8 @@ namespace DataAccessTracing.Configuration
         {
             if (ElementInformation.Properties[s_isCommandExceptionTraceEnabled.Name].ValueOrigin != PropertyValueOrigin.Default)
                 handler.IsCommandExceptionTraceEnabled = (bool)this[s_isCommandExceptionTraceEnabled];
+            if (ElementInformation.Properties[s_isValidationExceptionEnabled.Name].ValueOrigin != PropertyValueOrigin.Default)
+                handler.IsValidationExceptionEnabled = (bool)this[s_isValidationExceptionEnabled];
         }
     }
 }
