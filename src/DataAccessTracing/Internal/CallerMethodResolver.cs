@@ -75,6 +75,7 @@ namespace DataAccessTracing.Internal
             return s_asyncMethodCache.GetOrAdd(stateMachineType, FindAsyncMethod) ?? method;
         }
 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0220")]
         private static MethodBase? FindAsyncMethod(Type stateMachineType)
         {
             var parentType = stateMachineType.DeclaringType;

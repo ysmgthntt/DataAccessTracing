@@ -228,3 +228,6 @@ dotnet_diagnostic.IDE0032.severity = silent
 
 # CA1851: IEnumerable コレクションの複数列挙の可能性
 dotnet_diagnostic.CA1851.severity = suggestion
+
+# CA2249: String.IndexOf の代わりに String.Contains を使用することを検討します
+dotnet_diagnostic.CA2249.severity = silent

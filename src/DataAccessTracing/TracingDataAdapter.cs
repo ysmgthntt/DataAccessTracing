@@ -108,7 +108,7 @@ namespace DataAccessTracing
             private readonly MethodBase? _caller;
             private readonly RowUpdateEventProxy<RowUpdatingEventArgs> _updating;
             private readonly RowUpdateEventProxy<RowUpdatedEventArgs> _updated;
-            private readonly Dictionary<IDbCommand, CommandInfo> _commandInfos = new();
+            private readonly Dictionary<IDbCommand, CommandInfo> _commandInfos = [];
             private CommandExecutionInfo? _pending;
             private DataRow? _pendingRow;
 
