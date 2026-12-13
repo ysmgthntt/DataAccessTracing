@@ -174,7 +174,7 @@ namespace DataAccessTracing.Tests
             public string? B { get; set; }
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task DataReaderDisposeAsync()
         {

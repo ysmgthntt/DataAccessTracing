@@ -1,4 +1,4 @@
-﻿#if NET
+﻿#if LIBRARY_NET
 using System.Data;
 using System.Data.Common;
 using DataAccessTracing.Diagnostics;

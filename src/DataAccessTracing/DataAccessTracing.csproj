@@ -63,9 +63,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Condition="'$(TargetFramework)' != 'net35'" Include="DataAccessTracing.Tests" />
+    <InternalsVisibleTo Condition="'$(TargetFramework)' == 'netstandard2.1'" Include="DataAccessTracing.Tests.NetStandard" />
+    <InternalsVisibleTo Condition="'$(TargetFramework)' != 'net35' And '$(TargetFramework)' != 'netstandard2.1'" Include="DataAccessTracing.Tests" />
     <InternalsVisibleTo Condition="'$(TargetFramework)' == 'net35'" Include="DataAccessTracing.Tests.Net35" />
-    <InternalsVisibleTo Condition="'$(TargetFramework)' != 'net35'" Include="DataAccessTracing.Benchmarks" />
+    <InternalsVisibleTo Condition="'$(TargetFramework)' != 'net35' And '$(TargetFramework)' != 'netstandard2.1'" Include="DataAccessTracing.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

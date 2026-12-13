@@ -10,6 +10,12 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
 
+  <!-- LIBRARY_NET: テスト対象のライブラリが net 版であることを表す（NET はテスト側の BCL を表す）。 -->
+  <!-- ライブラリの net 版にしかない API のテストに使うため、NetStandard / Net35 では定義しない。 -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <DefineConstants>$(DefineConstants);LIBRARY_NET</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />

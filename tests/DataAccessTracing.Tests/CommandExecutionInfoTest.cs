@@ -1191,7 +1191,7 @@ namespace DataAccessTracing.Tests
                     Test("SELECT '10:20:30' ", new DateTime(2026, 12, 4, 10, 20, 30), DbType.Time);
                     Test("SELECT '2026-12-04 10:20:30 +09:00' ", new DateTimeOffset(2026, 12, 4, 10, 20, 30, TimeSpan.FromHours(9)), DbType.DateTimeOffset);
                     Test("SELECT '01:02:03' ", new TimeSpan(1, 2, 3), DbType.Time);
-#if NET
+#if LIBRARY_NET
                     Test("SELECT '2026-12-04' ", new DateOnly(2026, 12, 4), DbType.Date);
                     Test("SELECT '10:20:30.5' ", new TimeOnly(10, 20, 30, 500), DbType.Time);
 #endif

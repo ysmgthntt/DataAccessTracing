@@ -443,7 +443,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task CloseAsync()
         {
             using var dt = new DataTable();
@@ -510,7 +510,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task DisposeAsyncTest()
         {
             var traceHandler = new TestTraceHandler
@@ -589,7 +589,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task DisposeAsyncWithCloseConnection()
         {
             int leakCount = 0;
@@ -739,7 +739,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task UnusedAsync()
         {
             int unusedCount = 0;
@@ -934,7 +934,7 @@ namespace DataAccessTracing.Tests
             var unused = new List<DbObjectInfo>();
             using (var reader = CreateReaderForUsedTest(unused))
                 await reader.NextResultAsync(TestContext.Current.CancellationToken);
-#if NET
+#if LIBRARY_NET
             using (var reader = CreateReaderForUsedTest(unused))
                 await reader.GetSchemaTableAsync(TestContext.Current.CancellationToken);
             using (var reader = CreateReaderForUsedTest(unused))

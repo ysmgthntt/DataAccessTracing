@@ -16,6 +16,7 @@
   <Folder Name="/tests/">
     <File Path="tests/.editorconfig" />
     <Project Path="tests/DataAccessTracing.Tests.Net35/DataAccessTracing.Tests.Net35.csproj" Id="d55ff938-505f-4509-a27d-d172317fdece" />
+    <Project Path="tests/DataAccessTracing.Tests.NetStandard/DataAccessTracing.Tests.NetStandard.csproj" Id="01a26dd9-95e8-7735-b040-355b58addbaf" />
     <Project Path="tests/DataAccessTracing.Tests/DataAccessTracing.Tests.csproj" Id="37678cbb-d886-4234-bbc2-7348fa1ca91b" />
   </Folder>
 </Solution>

@@ -39,7 +39,7 @@ namespace DataAccessTracing.Tests.Mocks
             _rollback = true;
         }
 
-#if NET
+#if LIBRARY_NET
         public override bool SupportsSavepoints => true;
 
         // セーブポイントの操作の記録。非同期版が同期版に転送されていないことを確認できるよう、同期版と区別して記録する。

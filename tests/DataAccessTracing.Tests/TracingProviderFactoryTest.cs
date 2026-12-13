@@ -134,7 +134,7 @@ namespace DataAccessTracing.Tests
             public override bool CanCreateCommandBuilder => true;
             public override bool CanCreateDataAdapter => true;
 #endif
-#if NET
+#if LIBRARY_NET
             public TestBatchCommand BatchCommand { get; } = new();
             public override DbBatchCommand CreateBatchCommand() => BatchCommand;
 #endif
@@ -155,7 +155,7 @@ namespace DataAccessTracing.Tests
             Assert.True(factory.CanCreateCommandBuilder);
             Assert.True(factory.CanCreateDataAdapter);
 #endif
-#if NET
+#if LIBRARY_NET
             Assert.Same(inner.BatchCommand, factory.CreateBatchCommand());
 #endif
         }
@@ -208,7 +208,7 @@ namespace DataAccessTracing.Tests
             }
         }
 
-#if NET
+#if LIBRARY_NET
         private sealed class BatchProviderFactory : DbProviderFactory
         {
             public override bool CanCreateBatch => true;

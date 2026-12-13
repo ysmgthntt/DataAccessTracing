@@ -112,7 +112,7 @@ namespace DataAccessTracing.Tests.Mocks
             await Task.Delay(10, cancellationToken).ConfigureAwait(false);
         }
 
-#if NET
+#if LIBRARY_NET
         protected override async ValueTask<DbTransaction> BeginDbTransactionAsync(IsolationLevel isolationLevel, CancellationToken cancellationToken)
         {
             var trans = await base.BeginDbTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
