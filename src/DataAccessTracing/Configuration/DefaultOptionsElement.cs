@@ -88,8 +88,7 @@ namespace DataAccessTracing.Configuration
                 options.ValidationSuppressedCommandTextHashes = ValidationSuppressedCommandTextHashes.ToEntries();
             if (ValidationSuppressedCallerMethods.HasEntriesOrIsPresent)
                 options.ValidationSuppressedCallerMethods = ValidationSuppressedCallerMethods.ToEntries();
-            if (ValidationSuppressedReasons.HasEntriesOrIsPresent)
-                options.ValidationSuppressedReasons = ValidationSuppressedReasons.ToEntries();
+            ValidationSuppressedReasons.ApplyTo(options);
 
             // 呼び出し元メソッドの取得
             Apply<bool>(s_isCallerMethodCaptureEnabled, value => options.IsCallerMethodCaptureEnabled = value);
