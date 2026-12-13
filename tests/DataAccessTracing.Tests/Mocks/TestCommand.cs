@@ -71,7 +71,7 @@ namespace DataAccessTracing.Tests.Mocks
 
         public override void Prepare() => PrepareCount++;
 
-#if NET
+#if LIBRARY_NET
         // 非同期版が同期版に転送されていないことを確認できるよう、同期版と区別して記録する。
         public int PrepareAsyncCount { get; private set; }
 

@@ -144,7 +144,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task CommitAsync()
         {
             var stopwatch = new TestStopwatch();
@@ -244,7 +244,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task RollbackAsync()
         {
             var stopwatch = new TestStopwatch();
@@ -344,7 +344,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task DisposeAsyncTest()
         {
             var traceHandler = new TestTraceHandler
@@ -367,7 +367,7 @@ namespace DataAccessTracing.Tests
         public void DisposeAsyncTest() { }
 #endif
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task DisposeAsyncStopsDuration()
         {
@@ -481,7 +481,7 @@ namespace DataAccessTracing.Tests
             Assert.True(innerConnection.LastTransaction!.IsDisposed);
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task InnerTransactionIsDisposedWhenWrappingFailsAsync()
         {
@@ -500,7 +500,7 @@ namespace DataAccessTracing.Tests
 #endif
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task HandlerExceptionIsKeptWhenInnerTransactionDisposeThrows()
 #else
         public void HandlerExceptionIsKeptWhenInnerTransactionDisposeThrows()
@@ -520,7 +520,7 @@ namespace DataAccessTracing.Tests
             // 破棄時の例外は無視され、きっかけとなったハンドラーの例外が throw される。
             Assert.Same(handlerError, Assert.Throws<InvalidOperationException>(() => tracingConnection.BeginTransaction()));
             Assert.True(innerConnection.LastTransaction!.IsDisposed);
-#if NET
+#if LIBRARY_NET
             Assert.Same(handlerError, await Assert.ThrowsAsync<InvalidOperationException>(async () => await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken)));
             Assert.True(innerConnection.LastTransaction!.IsDisposed);
 #endif
@@ -689,7 +689,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task LongRunningTransactionDetectedWithBeginTransactionAsync()
         {
             var scheduler = new TestTimerScheduler();
@@ -706,7 +706,7 @@ namespace DataAccessTracing.Tests
         public void LongRunningTransactionDetectedWithBeginTransactionAsync() { }
 #endif
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task SavepointsAreForwardedWithoutEndingTransaction()
         {
@@ -810,7 +810,7 @@ namespace DataAccessTracing.Tests
             Assert.Single(detected);
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task UncompletedTransactionDetectedOnDisposeAsync()
         {
@@ -876,7 +876,7 @@ namespace DataAccessTracing.Tests
                 rolledBack.Rollback();
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task UncompletedTransactionNotDetectedAfterCommitOrRollbackAsync()
         {
@@ -931,7 +931,7 @@ namespace DataAccessTracing.Tests
             }
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task UncompletedTransactionNotDetectedWhenCommitOrRollbackAsyncThrows()
         {
@@ -1032,7 +1032,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, leakCount);
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task UncompletedTransactionDetectedAfterSavepointRollback()
         {

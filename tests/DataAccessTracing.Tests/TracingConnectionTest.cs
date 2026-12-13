@@ -73,7 +73,7 @@ namespace DataAccessTracing.Tests
             Assert.Same(transaction, inner.EnlistedTransaction);
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task AsyncOperationsAreForwarded()
         {
@@ -238,7 +238,7 @@ namespace DataAccessTracing.Tests
                 stopwatch.Advance(duration);
                 Assert.Equal(duration, tracingConnection.Info.Duration);
 
-#if NET
+#if LIBRARY_NET
                 await tracingConnection.CloseAsync();
 #else
                 tracingConnection.Close();
@@ -291,7 +291,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task BeginTransactionAsync()
         {
             int beginTransCount = 0;
@@ -353,7 +353,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(nameof(CreateCommand), info?.CreationMethod?.Name);
         }
 
-#if NET
+#if LIBRARY_NET
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
@@ -458,7 +458,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task DisposeAsyncTest()
         {
             var stopwatch = new TestStopwatch();
@@ -1370,7 +1370,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(0, GetOpenConnectionCount(context));
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task OpenConnectionCountIsDecrementedWhenDisposedAsyncWithoutStateChange()
         {

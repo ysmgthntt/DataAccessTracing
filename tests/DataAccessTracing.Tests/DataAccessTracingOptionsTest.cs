@@ -628,7 +628,7 @@ namespace DataAccessTracing.Tests
         public void HandlerAndOptionsConstructorIsNotPublic()
         {
             Assert.Null(typeof(TracingProviderFactory).GetConstructor([typeof(DbProviderFactory), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions)]));
-#if NET
+#if LIBRARY_NET
             Assert.Null(typeof(TracingDataSource).GetConstructor([typeof(DbDataSource), typeof(DataAccessTraceHandler), typeof(DataAccessTracingOptions)]));
 #endif
         }
@@ -637,7 +637,7 @@ namespace DataAccessTracing.Tests
         public void BindingModeIsOnlyExposedThroughOptions()
         {
             Assert.Null(typeof(TracingProviderFactory).GetProperty(nameof(DataAccessTracingOptions.ParameterBindingMode)));
-#if NET
+#if LIBRARY_NET
             Assert.Null(typeof(TracingDataSource).GetProperty(nameof(DataAccessTracingOptions.ParameterBindingMode)));
 #endif
             Assert.NotNull(typeof(TracingProviderFactory).GetProperty(nameof(TracingProviderFactory.IsParameterValidationEnabled)));
@@ -778,7 +778,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(nameof(FactoryOptionsApplyToBuilderAdapterTransactionAndReader), Assert.Single(readerInfos).CreationMethod?.Name);
         }
 
-#if NET
+#if LIBRARY_NET
         private sealed class SourceFactory : DbProviderFactory
         {
             public override DbDataSource CreateDataSource(string connectionString) => new TestDataSource();
@@ -927,7 +927,7 @@ namespace TracingOptionsExcluded
         internal static DbTransaction BeginTransaction(DbConnection connection) => connection.BeginTransaction();
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static DbDataReader ExecuteReader(DbCommand command) => command.ExecuteReader();
-#if NET
+#if LIBRARY_NET
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static TracingDataSource CreateSource(DbDataSource inner, DataAccessTracingOptions options) => new(inner, options);
         [MethodImpl(MethodImplOptions.NoInlining)]

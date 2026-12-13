@@ -661,7 +661,7 @@ namespace DataAccessTracing.Tests
         public void DapperListParametersAreExpanded() { }
 #endif
 
-#if NET
+#if LIBRARY_NET
         // トレースしない場合と同じ列情報 (プロバイダー固有の DbColumn) が取得できることを確認する。
         // IDbColumnSchemaGenerator を実装していない DataReader では、GetColumnSchema は GetSchemaTable からの互換処理になる。
         [Fact]

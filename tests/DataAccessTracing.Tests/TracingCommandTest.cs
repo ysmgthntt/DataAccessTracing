@@ -109,7 +109,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, inner.PrepareCount);
         }
 
-#if NET
+#if LIBRARY_NET
         [Fact]
         public async Task PrepareAsyncIsForwarded()
         {
@@ -1305,7 +1305,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task DisposeAsyncTest()
         {
             var traceHandler = new TestTraceHandler();
@@ -1437,7 +1437,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task UnusedAsync()
         {
             static async Task<TracingConnection> CreateOpenConnection(DataAccessTraceHandler traceHandler)
@@ -1572,7 +1572,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-#if NET
+#if LIBRARY_NET
         public async Task UnusedWithLoopAsync()
         {
             static async Task<TracingConnection> CreateOpenConnection(DataAccessTraceHandler traceHandler)

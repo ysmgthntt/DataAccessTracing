@@ -138,7 +138,7 @@ namespace DataAccessTracing.Tests
             Assert.Empty(emptyFactory.ContextStore.Current.StackTraceExcludedNamespacePrefixes);
             Assert.Equal("GetCallerMethodInSystem", System.Tests.DataAccessTraceTestInSystemNamespace.GetCallerMethod(emptyFactory.ContextStore.Current)?.Name);
 
-#if NET
+#if LIBRARY_NET
             using (var inner = new TestDataSource())
             using (var source = new TracingDataSource(inner, options))
             using (var command = source.CreateCommand("SELECT 1"))

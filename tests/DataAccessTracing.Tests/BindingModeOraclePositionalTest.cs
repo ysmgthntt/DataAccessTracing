@@ -189,7 +189,7 @@ namespace DataAccessTracing.Tests
             Assert.False(laterContext.IsParameterValidationEnabled);
         }
 
-#if NET
+#if LIBRARY_NET
         private sealed class DataSourceFactory : DbProviderFactory
         {
             public override DbDataSource CreateDataSource(string connectionString) => new TestDataSource();

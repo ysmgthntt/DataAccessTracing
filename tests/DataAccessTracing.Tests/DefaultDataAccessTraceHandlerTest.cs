@@ -340,7 +340,7 @@ namespace DataAccessTracing.Tests
             }, messages);
         }
 
-#if NET
+#if LIBRARY_NET
         private sealed class CommandExceptionRecordingHandler : DefaultDataAccessTraceHandler
         {
             public List<CommandExecutionInfo> CommandExceptions { get; } = [];
