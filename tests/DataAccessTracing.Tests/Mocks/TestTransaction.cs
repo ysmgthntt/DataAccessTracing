@@ -15,11 +15,17 @@ namespace DataAccessTracing.Tests.Mocks
         // SqlClient のように、完了したら Connection を null にする。
         public bool ReleasesConnectionOnCompletion { get; set; }
 
+        public Exception? CommitException { get; set; }
+
+        public Exception? RollbackException { get; set; }
+
         private bool _commit;
 
         public override void Commit()
         {
             CheckAvailable();
+            if (CommitException is not null)
+                throw CommitException;
             _commit = true;
         }
 
@@ -28,6 +34,8 @@ namespace DataAccessTracing.Tests.Mocks
         public override void Rollback()
         {
             CheckAvailable();
+            if (RollbackException is not null)
+                throw RollbackException;
             _rollback = true;
         }
 

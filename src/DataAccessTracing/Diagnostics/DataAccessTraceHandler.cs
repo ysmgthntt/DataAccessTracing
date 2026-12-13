@@ -188,6 +188,19 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
+        /// Called when a database transaction is disposed without calling commit or rollback.
+        /// </summary>
+        /// <param name="info">Information about the transaction.</param>
+        /// <remarks>
+        /// <see cref="DefaultDataAccessTraceHandler"/> does not report this, since relying on dispose to roll back is a common pattern.
+        /// Not called for transactions begun outside the tracing connection, or when the transaction is finalized without being disposed.
+        /// If the transaction was also never used, <see cref="OnUnusedObjectDetected"/> is called as well.
+        /// </remarks>
+        protected internal virtual void OnUncompletedTransactionDetected(TransactionInfo info)
+        {
+        }
+
+        /// <summary>
         /// Called when the number of simultaneously open connections reaches <see cref="DataAccessTracingOptions.OpenConnectionCountThreshold"/>.
         /// </summary>
         /// <param name="info">Information about the connection whose opening reached the threshold.</param>
