@@ -26,6 +26,9 @@ namespace DataAccessTracing.Formatting
         // SQL Server の結合ヒント (LEFT HASH JOIN など)。
         private static readonly string[] s_joinHintWords = ["LOOP", "HASH", "MERGE", "REMOTE"];
 
+        // UPDATE の SET 句を終わらせる語。 UPDATE は別に処理し、 OUTPUT は列名 (SET Output = 1 AND ...) を見逃さないよう含めない。
+        private static readonly string[] s_setClauseEndWords = ["WHERE", "FROM", "WHEN", "RETURNING", "SELECT", "INSERT", "DELETE", "MERGE"];
+
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
         private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "NULL", "UPDATE", "DELETE", "AND"];
 
@@ -37,6 +40,7 @@ namespace DataAccessTracing.Formatting
         // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
+        // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         internal static IEnumerable<ProblematicCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
         {
@@ -580,6 +584,101 @@ namespace DataAccessTracing.Formatting
 
             if (HasMixedAndOr())
                 yield return ProblematicCommandTextReason.MixedAndOr;
+
+            // UPDATE 文の SET 句の中の、括弧の外の AND は、代入の区切りであるカンマの書き間違いになりやすい。
+            bool HasAndInSetClause()
+            {
+                // ON DUPLICATE KEY UPDATE は先に判定済みのため、 KEY の直後の UPDATE (FOR NO KEY UPDATE) も除外できる。
+                bool IsNonRowUpdate(int index)
+                    => Is(index - 1, SqlTokenKind.Comma)
+                        || IsWord(index - 1, "ON")
+                        || IsWord(index - 1, "FOR")
+                        || IsWord(index - 1, "KEY")
+                        || IsWord(index - 1, "OF")
+                        || IsWord(index - 1, "AFTER")
+                        || IsWord(index - 1, "BEFORE")
+                        || IsWord(index - 1, "GRANT")
+                        || IsWord(index - 1, "REVOKE")
+                        || IsWord(index - 1, "DENY")
+                        || IsWord(index + 1, "STATISTICS")
+                        || IsWord(index + 1, "AS");
+
+                bool IsOnDuplicateKeyUpdate(int index)
+                    => IsWord(index - 1, "KEY") && IsWord(index - 2, "DUPLICATE") && IsWord(index - 3, "ON");
+
+                // IS [NOT] DISTINCT FROM の FROM と、結合ヒントの MERGE (LEFT MERGE JOIN) は、 SET 句の終わりではない。
+                bool IsSetClauseEndWord(int index)
+                    => Array.Exists(s_setClauseEndWords, word => IsWord(index, word))
+                        && !(IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT"))
+                        && !(IsWord(index, "MERGE") && IsWord(index + 1, "JOIN"));
+
+                var outer = new Stack<SetClauseLevel>();
+                var level = new SetClauseLevel();
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    switch (tokens[i].Kind)
+                    {
+                        case SqlTokenKind.OpenParenthesis:
+                            outer.Push(level);
+                            level = new SetClauseLevel();
+                            break;
+                        case SqlTokenKind.CloseParenthesis when outer.Count > 0:
+                            level = outer.Pop();
+                            break;
+                        case SqlTokenKind.Semicolon:
+                            outer.Clear();
+                            level = new SetClauseLevel();
+                            break;
+                        case SqlTokenKind.Word:
+                            if (IsWord(i, "CASE"))
+                            {
+                                outer.Push(level);
+                                level = new SetClauseLevel();
+                            }
+                            else if (IsWord(i, "END"))
+                            {
+                                if (outer.Count > 0)
+                                    level = outer.Pop();
+                            }
+                            else if (IsWord(i, "UPDATE"))
+                            {
+                                if (IsOnDuplicateKeyUpdate(i))
+                                    level = new SetClauseLevel(isInSet: true);
+                                else if (!IsNonRowUpdate(i))
+                                    level = new SetClauseLevel(isInUpdate: true);
+                            }
+                            else if (IsWord(i, "SET"))
+                            {
+                                if (level.IsInUpdate)
+                                    level = new SetClauseLevel(isInSet: true);
+                            }
+                            else if (IsSetClauseEndWord(i))
+                            {
+                                level = new SetClauseLevel();
+                            }
+                            else if (IsWord(i, "BETWEEN"))
+                            {
+                                if (level.IsInSet)
+                                    level.IsInBetween = true;
+                            }
+                            else if (IsWord(i, "AND"))
+                            {
+                                if (level.IsInSet)
+                                {
+                                    if (level.IsInBetween)
+                                        level.IsInBetween = false;
+                                    else
+                                        return true;
+                                }
+                            }
+                            break;
+                    }
+                }
+                return false;
+            }
+
+            if (HasAndInSetClause())
+                yield return ProblematicCommandTextReason.AndInSetClause;
         }
 
         // 常に真になる条件や同じもの同士の比較の検出で、括弧や CASE の段ごとに持つ状態。
@@ -616,6 +715,17 @@ namespace DataAccessTracing.Formatting
             public bool HasAnd { get; set; }
 
             public bool HasOr { get; set; }
+
+            // BETWEEN の後で、対になる AND をまだ読んでいないか。
+            public bool IsInBetween { get; set; }
+        }
+
+        // UPDATE の SET 句の中の AND の検出で、括弧や CASE の段ごとに持つ状態。
+        private sealed class SetClauseLevel(bool isInUpdate = false, bool isInSet = false)
+        {
+            public bool IsInUpdate { get; } = isInUpdate;
+
+            public bool IsInSet { get; } = isInSet;
 
             // BETWEEN の後で、対になる AND をまだ読んでいないか。
             public bool IsInBetween { get; set; }
