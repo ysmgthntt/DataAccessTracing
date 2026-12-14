@@ -29,6 +29,9 @@ namespace DataAccessTracing.Tests
         private static void AssertMixedAndOr(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.MixedAndOr, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertAndInSetClause(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.AndInSetClause, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -202,6 +205,7 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = 2 OR C = 3");
             AssertNullComparison("SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = NULL");
             AssertMissingWhereClause("UPDATE T SET A = :where");
+            AssertAndInSetClause("UPDATE T SET A = :between AND B = 2 WHERE Id = @id");
         }
 
         [Fact]
@@ -546,6 +550,9 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.SelfComparison },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND A = A", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.AndInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
 
@@ -603,6 +610,59 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE A = 1 AND B = 2 UNION SELECT A FROM U WHERE C = 3 OR D = 4",
                 "SELECT A FROM T WHERE A = 'x AND y' OR B = 2",
                 "SELECT A FROM T WHERE A = 1 OR B = 2 -- AND C = 3");
+        }
+
+        [Fact]
+        public void DetectsAndInSetClause()
+        {
+            AssertAndInSetClause(
+                "UPDATE T SET A = 1 AND B = 2 WHERE Id = @id",
+                "update t set a = 1 and b = 2 where id = @id",
+                "UPDATE T SET A = @a AND B = @b WHERE Id = @id",
+                "UPDATE T SET A = 1, B = 2 AND C = 3 WHERE Id = @id",
+                "UPDATE TOP (10) T WITH (ROWLOCK) SET A = 1 AND B = 2 WHERE Id = @id",
+                "UPDATE T JOIN U ON T.Id = U.Id SET T.A = 1 AND T.B = 2",
+                "UPDATE T SET A = CASE WHEN X = 1 AND Y = 2 THEN 1 END AND B = 2 WHERE Id = @id",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1 AND D = 2) AND E = 3 WHERE Id = @id",
+                "UPDATE T SET (A, B) = (1, 2), C = 3 AND D = 4 WHERE Id = @id",
+                "UPDATE T SET Output = 1 AND B = 2 WHERE Id = @id",
+                "UPDATE T SET A = B IS DISTINCT FROM C AND D = 1 WHERE Id = @id",
+                "WITH X AS (SELECT Id FROM U) UPDATE T SET A = 1 AND B = 2 WHERE Id IN (SELECT Id FROM X)",
+                "WITH X AS (UPDATE T SET A = 1 AND B = 2 WHERE Id = @id RETURNING *) SELECT * FROM X",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED THEN UPDATE SET A = 1 AND B = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON CONFLICT (Id) DO UPDATE SET A = 1 AND B = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON DUPLICATE KEY UPDATE A = 1 AND B = 2");
+        }
+
+        [Fact]
+        public void DoesNotDetectValidAndInUpdateStatements()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1, B = 2 WHERE C = 3 AND D = 4",
+                "UPDATE T SET Flag = (A = 1 AND B = 2) WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN X = 1 AND Y = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1 AND D = 2) WHERE Id = @id",
+                "UPDATE T SET InRange = X BETWEEN 1 AND 10 WHERE Id = @id",
+                "UPDATE T SET A = U.A FROM U JOIN V ON U.Id = V.Id AND U.Key = V.Key WHERE T.Id = U.Id",
+                "UPDATE T JOIN U ON T.Id = U.Id AND T.Key = U.Key SET T.A = 1, T.B = 2",
+                "UPDATE T SET A = 1 OUTPUT INSERTED.A WHERE B = 1 AND C = 2",
+                "UPDATE T SET A = 1 WHERE B = 1 RETURNING C = 1 AND D = 2",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED THEN UPDATE SET A = 1 WHEN NOT MATCHED AND U.B = 1 THEN INSERT (A) VALUES (U.A)",
+                "SET @a = 1 AND 2",
+                "SET NOCOUNT ON; SELECT A FROM T WHERE B = 1 AND C = 2",
+                "ALTER TABLE T ADD FOREIGN KEY (A) REFERENCES U (A) ON UPDATE SET NULL",
+                "SELECT A FROM T WHERE B = 1 AND C = 2 FOR UPDATE",
+                "UPDATE T SET A = 'x AND y' WHERE Id = @id",
+                "UPDATE T SET A = 1 -- AND B = 2\r\nWHERE Id = @id",
+                "UPDATE T SET A = :and WHERE Id = @id",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON DUPLICATE KEY UPDATE A = 1, B = (C = 1 AND D = 2)",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON CONFLICT (Id) DO UPDATE SET A = 1 WHERE T.B = 2 AND T.C = 3",
+                "CREATE TRIGGER trg ON T AFTER INSERT, UPDATE AS SET NOCOUNT ON IF @a = 1 AND @b = 2 SELECT 1",
+                "CREATE TRIGGER trg ON T INSTEAD OF UPDATE AS SET NOCOUNT ON IF @a = 1 AND @b = 2 SELECT 1",
+                "CREATE TRIGGER trg AFTER UPDATE ON T FOR EACH ROW SET @x = 1 AND 2",
+                "CREATE TRIGGER trg BEFORE UPDATE ON T FOR EACH ROW SET NEW.A = NEW.B AND NEW.C",
+                "GRANT SELECT, UPDATE ON T TO u SET @x = 1 AND 2",
+                "SELECT A FROM T FOR NO KEY UPDATE SET @x = 1 AND 2");
         }
 
         [Fact]

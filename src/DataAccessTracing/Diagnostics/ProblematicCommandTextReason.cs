@@ -47,5 +47,14 @@
         /// Handle this reason in a custom trace handler if this rule is not used.
         /// </remarks>
         MixedAndOr,
+
+        /// <summary>
+        /// A SET clause of an UPDATE statement contains AND outside parentheses, such as <c>UPDATE T SET A = 1 AND B = 2 WHERE Id = @id</c>.
+        /// </summary>
+        /// <remarks>
+        /// Assignments in a SET clause are separated by commas, not AND.
+        /// Wrap a boolean expression in parentheses if assigning a boolean value is intended. The AND of <c>BETWEEN ... AND</c> is not counted.
+        /// </remarks>
+        AndInSetClause,
     }
 }
