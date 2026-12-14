@@ -41,7 +41,7 @@
             {
                 ProblematicCommandTextReason.AlwaysTrueCondition => "The WHERE clause starts with a condition that is always true.",
                 ProblematicCommandTextReason.SelfComparison => "The WHERE clause starts with a comparison of the same column or parameter.",
-                ProblematicCommandTextReason.NullComparison => "A condition compares a value with NULL using a comparison operator or CASE ... WHEN NULL. Use IS NULL or IS NOT NULL instead.",
+                ProblematicCommandTextReason.NullComparison => "A condition compares a value with NULL using a comparison operator, IN / NOT IN, or CASE ... WHEN NULL. Use IS NULL or IS NOT NULL instead.",
                 ProblematicCommandTextReason.MissingWhereClause => "An UPDATE or DELETE statement has no WHERE clause.",
                 ProblematicCommandTextReason.MixedAndOr => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
                 _ => $"A problematic command text was detected ({details.Reason}).",
