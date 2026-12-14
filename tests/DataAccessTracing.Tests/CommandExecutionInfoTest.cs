@@ -593,7 +593,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
             Assert.Equal(ProblematicCommandTextReason.NullComparison, ex.Reason);
-            Assert.Equal($"A condition compares a value with NULL using a comparison operator. Use IS NULL or IS NOT NULL instead. (CommandText hash: {info.CommandTextHash})", ex.Message);
+            Assert.Equal($"A condition compares a value with NULL using a comparison operator or CASE ... WHEN NULL. Use IS NULL or IS NOT NULL instead. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]

@@ -313,6 +313,67 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DetectsCaseWhenNull()
+        {
+            AssertNullComparison(
+                "SELECT CASE A WHEN NULL THEN 1 END FROM T",
+                "SELECT CASE A WHEN null THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1 THEN 'a' WHEN NULL THEN 'b' END FROM T",
+                "SELECT CASE WHEN NULL THEN 1 END FROM T",
+                "SELECT CASE A WHEN (NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN ((NULL)) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (( /* comment */ NULL )) THEN 1 END FROM T",
+                "SELECT CASE WHEN (NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1, NULL THEN 1 END FROM T",
+                "SELECT CASE A WHEN NULL, 1 THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1, NULL, 2 THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1, (NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1), (NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1, 2), NULL THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1 THEN CASE B WHEN NULL THEN 2 END END FROM T",
+                "SELECT CASE A WHEN CASE B WHEN 1 THEN 2 END, NULL THEN 3 END FROM T",
+                "SELECT CASE A WHEN (CASE B WHEN NULL THEN 1 END) THEN 2 END FROM T");
+        }
+
+        [Fact]
+        public void DetectsCaseWhenNullInAnyClause()
+        {
+            AssertNullComparison(
+                "SELECT A FROM T WHERE CASE A WHEN NULL THEN 1 ELSE 0 END = 1",
+                "SELECT A FROM T ORDER BY CASE A WHEN NULL THEN 0 ELSE 1 END",
+                "UPDATE T SET A = CASE B WHEN NULL THEN 1 ELSE 2 END WHERE C = 1",
+                "SELECT A FROM T GROUP BY A HAVING MAX(CASE B WHEN NULL THEN 1 END) = 1",
+                "SELECT A FROM T JOIN U ON T.A = CASE U.A WHEN NULL THEN 1 ELSE U.A END");
+        }
+
+        [Fact]
+        public void DoesNotDetectValidNullInCase()
+        {
+            AssertNotDetected(
+                "SELECT CASE WHEN A IS NULL THEN 1 END FROM T",
+                "SELECT CASE WHEN A IS NOT NULL THEN 1 END FROM T",
+                "SELECT CASE WHEN F(NULL) THEN 1 END FROM T",
+                "SELECT CASE WHEN F((NULL)) THEN 1 END FROM T",
+                "SELECT CASE WHEN F(1, NULL) THEN 1 END FROM T",
+                "SELECT CASE WHEN F(1, NULL, 2) THEN 1 END FROM T",
+                "SELECT CASE A WHEN COALESCE(B, NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (SELECT NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN ARRAY[NULL] THEN 1 END FROM T",
+                "SELECT CASE A WHEN ARRAY[(NULL)] THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1, NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1, NULL, 2) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1, (NULL), 2) THEN 1 END FROM T",
+                "SELECT CASE A WHEN NULL + 1 THEN 1 END FROM T",
+                "SELECT CASE WHEN NULL IS NULL THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1 THEN NULL ELSE NULL END FROM T",
+                "SELECT CASE A WHEN :null THEN 1 END FROM T",
+                "SELECT CASE A WHEN 'NULL' THEN 1 END FROM T",
+                "SELECT CASE A WHEN \"NULL\" THEN 1 END FROM T",
+                "SELECT A FROM T WHERE B IN (1, NULL)",
+                "SELECT CASE WHEN A IN (1, NULL, 2) THEN 1 END FROM T");
+        }
+
+        [Fact]
         public void DetectsUpdateAndDeleteWithoutWhere()
         {
             AssertMissingWhereClause(
