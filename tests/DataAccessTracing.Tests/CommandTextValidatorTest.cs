@@ -32,6 +32,9 @@ namespace DataAccessTracing.Tests
         private static void AssertAndInSetClause(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.AndInSetClause, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertDuplicateColumnInSetClause(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.DuplicateColumnInSetClause, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -553,6 +556,12 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.AndInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = 1, A = 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.AndInSetClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2, A = 3 WHERE Id = @id", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
 
@@ -626,6 +635,7 @@ namespace DataAccessTracing.Tests
                 "UPDATE T SET A = (SELECT B FROM U WHERE C = 1 AND D = 2) AND E = 3 WHERE Id = @id",
                 "UPDATE T SET (A, B) = (1, 2), C = 3 AND D = 4 WHERE Id = @id",
                 "UPDATE T SET Output = 1 AND B = 2 WHERE Id = @id",
+                "UPDATE T SET A = Output AND B = 2 WHERE Id = @id",
                 "UPDATE T SET A = B IS DISTINCT FROM C AND D = 1 WHERE Id = @id",
                 "WITH X AS (SELECT Id FROM U) UPDATE T SET A = 1 AND B = 2 WHERE Id IN (SELECT Id FROM X)",
                 "WITH X AS (UPDATE T SET A = 1 AND B = 2 WHERE Id = @id RETURNING *) SELECT * FROM X",
@@ -663,6 +673,58 @@ namespace DataAccessTracing.Tests
                 "CREATE TRIGGER trg BEFORE UPDATE ON T FOR EACH ROW SET NEW.A = NEW.B AND NEW.C",
                 "GRANT SELECT, UPDATE ON T TO u SET @x = 1 AND 2",
                 "SELECT A FROM T FOR NO KEY UPDATE SET @x = 1 AND 2");
+        }
+
+        [Fact]
+        public void DetectsDuplicateColumnInSetClause()
+        {
+            AssertDuplicateColumnInSetClause(
+                "UPDATE T SET A = 1, A = 2 WHERE Id = @id",
+                "UPDATE T SET A = @a, B = @b, A = @c WHERE Id = @id",
+                "UPDATE T SET T.A = 1, T.A = 2 WHERE Id = @id",
+                "UPDATE T SET \"A\" = 1, \"A\" = 2 WHERE Id = @id",
+                "UPDATE T SET [A] = 1, [A] = 2 WHERE Id = @id",
+                "UPDATE T SET `A` = 1, `A` = 2 WHERE Id = @id",
+                "UPDATE T SET T.[A] = 1, T.[A] = 2 WHERE Id = @id",
+                "UPDATE T SET A = 1, A += 2 WHERE Id = @id",
+                "UPDATE T SET A += 1, A += 2 WHERE Id = @id",
+                "UPDATE T SET Output = 1, Output = 2 WHERE Id = @id",
+                "UPDATE T SET A = Output, A = 2 WHERE Id = @id",
+                "UPDATE T SET (A, A) = (1, 2) WHERE Id = @id",
+                "UPDATE T SET (A, B) = (1, 2), A = 3 WHERE Id = @id",
+                "UPDATE T SET A = 1, (B, A) = (2, 3) WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN X = 1 THEN 1 ELSE 2 END, A = 3 WHERE Id = @id",
+                "UPDATE T SET A = COALESCE(B, C), A = 2 WHERE Id = @id",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1), A = 2 WHERE Id = @id",
+                "UPDATE TOP (10) T WITH (ROWLOCK) SET A = 1, A = 2 WHERE Id = @id",
+                "UPDATE T JOIN U ON T.Id = U.Id SET T.A = 1, T.A = 2",
+                "WITH X AS (UPDATE T SET A = 1, A = 2 WHERE Id = @id RETURNING *) SELECT * FROM X",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED THEN UPDATE SET A = 1, A = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON CONFLICT (Id) DO UPDATE SET A = 1, A = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON DUPLICATE KEY UPDATE A = 1, B = 2, A = 3");
+        }
+
+        [Fact]
+        public void DoesNotDetectNonDuplicateAssignmentsInSetClause()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1, B = 2 WHERE Id = @id",
+                "UPDATE T SET A = A + 1 WHERE Id = @id",
+                "UPDATE T SET A = COALESCE(B, A), B = 2 WHERE Id = @id",
+                "UPDATE T SET A = 1, a = 2 WHERE Id = @id",
+                "UPDATE T SET \"A\" = 1, A = 2 WHERE Id = @id",
+                "UPDATE T SET T.A = 1, A = 2 WHERE Id = @id",
+                "UPDATE T1 JOIN T2 ON T1.Id = T2.Id SET T1.A = 1, T2.A = 2",
+                "UPDATE T SET (A, B) = (1, 2), C = 3 WHERE Id = @id",
+                "UPDATE T SET Arr[1] = 10, Arr[2] = 20 WHERE Id = @id",
+                "UPDATE T SET XmlCol.modify('delete /a'), XmlCol.modify('delete /b') WHERE Id = @id",
+                "UPDATE T SET (Comp).X = 1, (Comp).Y = 2 WHERE Id = @id",
+                "UPDATE T SET @x = 1, @x = @x + 1, A = @x WHERE Id = @id",
+                "UPDATE T SET A = 1 WHERE A = 2",
+                "UPDATE T SET A = 1 OUTPUT B = INSERTED.B, A = DELETED.A WHERE Id = @id",
+                "UPDATE T SET A = 1 WHERE Id = 1; UPDATE T SET A = 2 WHERE Id = 2",
+                "WITH X AS (UPDATE T SET A = 1 WHERE Id = 1 RETURNING Id) UPDATE U SET A = 2 WHERE Id IN (SELECT Id FROM X)",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND U.Flag = 1 THEN UPDATE SET A = 1 WHEN MATCHED AND U.Flag = 2 THEN UPDATE SET A = 2");
         }
 
         [Fact]
