@@ -36,7 +36,7 @@ namespace DataAccessTracing.Formatting
         // ValidationSuppressedCommandTextHashes などで抑止された理由の後も、続けて別の理由を検査できるようにするため。
         // - AlwaysTrueCondition: WHERE の直後の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
         // - SelfComparison: WHERE の直後の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
-        // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など) と、 CASE の WHEN NULL
+        // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // WHERE の直後の判定では、式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
@@ -239,7 +239,7 @@ namespace DataAccessTracing.Formatting
             bool IsOtherClauseWord(int index)
                 => Array.Exists(s_otherClauseWords, word => IsWord(index, word)) && !(IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT"));
 
-            // 比較演算子で NULL と比較する条件や CASE の WHEN NULL は、 IS NULL / IS NOT NULL の書き間違い。比較の結果は UNKNOWN になり、真にならない。
+            // 比較演算子で NULL と比較する条件、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL は、 IS NULL / IS NOT NULL の書き間違い。比較の結果は UNKNOWN になり、真にならない。
             bool HasNullComparison()
             {
                 // NULL (または NULL を囲む括弧) の直前 (direction が -1) または直後 (1) に、比較演算子があるか。
@@ -279,51 +279,67 @@ namespace DataAccessTracing.Formatting
                     return false;
                 }
 
-                // CASE の WHEN 句の直下に単独の NULL (NULL だけを囲む丸括弧や、複数値 WHEN 1, NULL を含む) があるか。
-                // 単純 CASE (CASE A WHEN NULL) は = で比較されるため一致せず、検索 CASE (CASE WHEN NULL) も真にならない。
-                bool IsWhenNull(int index, int whenParenthesisDepth)
+                // NULL だけを囲む丸括弧を、指定した深さの分だけ外側へたどる。
+                bool TryUnwrapNullParentheses(int index, int depth, out int first, out int last)
                 {
-                    if (whenParenthesisDepth < 0)
+                    first = index;
+                    last = index;
+                    if (depth < 0)
                         return false;
-                    int first = index;
-                    int last = index;
-                    while (whenParenthesisDepth > 0 && IsOpenRoundParenthesis(first - 1) && IsCloseRoundParenthesis(last + 1))
+                    while (depth > 0 && IsOpenRoundParenthesis(first - 1) && IsCloseRoundParenthesis(last + 1))
                     {
                         first--;
                         last++;
-                        whenParenthesisDepth--;
+                        depth--;
                     }
-                    return whenParenthesisDepth == 0
-                        && (IsWord(first - 1, "WHEN") || Is(first - 1, SqlTokenKind.Comma))
-                        && (IsWord(last + 1, "THEN") || Is(last + 1, SqlTokenKind.Comma));
+                    return depth == 0;
                 }
 
-                // 括弧と CASE の外側で、条件を書く句の中だったかと、 WHEN 句からの括弧の深さを保存する。
+                // CASE の WHEN 句の直下に単独の NULL (NULL だけを囲む丸括弧や、複数値 WHEN 1, NULL を含む) があるか。
+                // 単純 CASE (CASE A WHEN NULL) は = で比較されるため一致せず、検索 CASE (CASE WHEN NULL) も真にならない。
+                bool IsWhenNull(int index, int whenParenthesisDepth)
+                    => TryUnwrapNullParentheses(index, whenParenthesisDepth, out int first, out int last)
+                        && (IsWord(first - 1, "WHEN") || Is(first - 1, SqlTokenKind.Comma))
+                        && (IsWord(last + 1, "THEN") || Is(last + 1, SqlTokenKind.Comma));
+
+                // IN / NOT IN のリストの直下に単独の NULL (NULL だけを囲む丸括弧を含む) があるか。
+                // IN (1, NULL) の NULL は一致せず、 NOT IN (1, NULL) はどの行でも真にならない。
+                bool IsInNull(int index, int inListParenthesisDepth)
+                    => TryUnwrapNullParentheses(index, inListParenthesisDepth, out int first, out int last)
+                        && (IsOpenRoundParenthesis(first - 1) || Is(first - 1, SqlTokenKind.Comma))
+                        && (IsCloseRoundParenthesis(last + 1) || Is(last + 1, SqlTokenKind.Comma));
+
+                static int Deepen(int depth) => depth >= 0 ? depth + 1 : -1;
+
+                // 括弧と CASE の外側で、条件を書く句の中だったかと、 WHEN 句・ IN (...) リストからの括弧の深さを保存する。
                 // 括弧は条件のまとまりのこともあるため中も同じ句とし、副問い合わせは中の SELECT で条件の外になる。
                 // CASE の中は WHEN から THEN までだけを条件とする。
                 var outer = new Stack<NullComparisonLevel>();
-                var level = new NullComparisonLevel(isInCondition: false, whenParenthesisDepth: -1);
+                var level = NullComparisonLevel.Outside;
                 for (int i = 0; i < tokens.Count; i++)
                 {
                     switch (tokens[i].Kind)
                     {
                         case SqlTokenKind.OpenParenthesis:
                             outer.Push(level);
-                            if (level.WhenParenthesisDepth >= 0)
-                                level = new NullComparisonLevel(level.IsInCondition, level.WhenParenthesisDepth + 1);
+                            int whenDepth = Deepen(level.WhenParenthesisDepth);
+                            int inListDepth = level.IsInCondition && IsOpenRoundParenthesis(i) && IsWord(i - 1, "IN")
+                                ? 0
+                                : Deepen(level.InListParenthesisDepth);
+                            level = new NullComparisonLevel(level.IsInCondition, whenDepth, inListDepth);
                             break;
                         case SqlTokenKind.CloseParenthesis when outer.Count > 0:
                             level = outer.Pop();
                             break;
                         case SqlTokenKind.Semicolon:
                             outer.Clear();
-                            level = new NullComparisonLevel(isInCondition: false, whenParenthesisDepth: -1);
+                            level = NullComparisonLevel.Outside;
                             break;
                         case SqlTokenKind.Word:
                             if (IsWord(i, "CASE"))
                             {
                                 outer.Push(level);
-                                level = new NullComparisonLevel(isInCondition: false, whenParenthesisDepth: -1);
+                                level = NullComparisonLevel.Outside;
                             }
                             else if (IsWord(i, "END"))
                             {
@@ -332,14 +348,15 @@ namespace DataAccessTracing.Formatting
                             }
                             else if (IsConditionClauseWord(i))
                             {
-                                level = new NullComparisonLevel(isInCondition: true, whenParenthesisDepth: IsWord(i, "WHEN") ? 0 : -1);
+                                level = new NullComparisonLevel(isInCondition: true, whenParenthesisDepth: IsWord(i, "WHEN") ? 0 : -1, inListParenthesisDepth: -1);
                             }
                             else if (IsOtherClauseWord(i))
                             {
-                                level = new NullComparisonLevel(isInCondition: false, whenParenthesisDepth: -1);
+                                level = NullComparisonLevel.Outside;
                             }
                             else if (level.IsInCondition && IsWord(i, "NULL")
-                                && (IsNextToComparisonOperator(i, -1) || IsNextToComparisonOperator(i, 1) || IsParenthesizedNullComparison(i) || IsWhenNull(i, level.WhenParenthesisDepth)))
+                                && (IsNextToComparisonOperator(i, -1) || IsNextToComparisonOperator(i, 1) || IsParenthesizedNullComparison(i)
+                                    || IsWhenNull(i, level.WhenParenthesisDepth) || IsInNull(i, level.InListParenthesisDepth)))
                             {
                                 return true;
                             }
@@ -500,12 +517,17 @@ namespace DataAccessTracing.Formatting
         }
 
         // NULL との比較の検出で、括弧や CASE の段ごとに持つ状態。
-        private readonly struct NullComparisonLevel(bool isInCondition, int whenParenthesisDepth)
+        private readonly struct NullComparisonLevel(bool isInCondition, int whenParenthesisDepth, int inListParenthesisDepth)
         {
+            public static NullComparisonLevel Outside { get; } = new(false, -1, -1);
+
             public bool IsInCondition { get; } = isInCondition;
 
             // WHEN 句の中にいるときの、 WHEN からの括弧の深さ。 WHEN 句の外では -1。
             public int WhenParenthesisDepth { get; } = whenParenthesisDepth;
+
+            // IN (...) リストの中にいるときの、 IN ( からの括弧の深さ。 IN (...) リストの外では -1。
+            public int InListParenthesisDepth { get; } = inListParenthesisDepth;
         }
 
         // AND と OR の混在の検出で、括弧や CASE の段ごとに持つ状態。

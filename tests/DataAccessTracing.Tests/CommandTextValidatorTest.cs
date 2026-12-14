@@ -368,9 +368,74 @@ namespace DataAccessTracing.Tests
                 "SELECT CASE A WHEN 1 THEN NULL ELSE NULL END FROM T",
                 "SELECT CASE A WHEN :null THEN 1 END FROM T",
                 "SELECT CASE A WHEN 'NULL' THEN 1 END FROM T",
-                "SELECT CASE A WHEN \"NULL\" THEN 1 END FROM T",
-                "SELECT A FROM T WHERE B IN (1, NULL)",
-                "SELECT CASE WHEN A IN (1, NULL, 2) THEN 1 END FROM T");
+                "SELECT CASE A WHEN \"NULL\" THEN 1 END FROM T");
+        }
+
+        [Fact]
+        public void DetectsNullInInList()
+        {
+            AssertNullComparison(
+                "SELECT A FROM T WHERE A IN (NULL)",
+                "SELECT A FROM T WHERE A NOT IN (NULL)",
+                "SELECT A FROM T WHERE A in (null)",
+                "SELECT A FROM T WHERE A IN (1, NULL)",
+                "SELECT A FROM T WHERE A IN (NULL, 1)",
+                "SELECT A FROM T WHERE A IN (1, NULL, 2)",
+                "SELECT A FROM T WHERE A NOT IN (1, 2, NULL)",
+                "SELECT A FROM T WHERE A NOT IN ('a', NULL)",
+                "SELECT A FROM T WHERE A IN ((NULL))",
+                "SELECT A FROM T WHERE A IN (1, (NULL), 2)",
+                "SELECT A FROM T WHERE A IN ((( /* comment */ NULL )))",
+                "SELECT A FROM T WHERE A IN ((NULL), 1)",
+                "SELECT A FROM T WHERE A IN ((SELECT 1), NULL)",
+                "SELECT A FROM T WHERE A IN (CASE WHEN B = 1 THEN 1 END, NULL)",
+                "SELECT A FROM T WHERE A IN (F(1), NULL)",
+                "SELECT A FROM T WHERE A IN (SELECT B FROM U WHERE C IN (1, NULL))",
+                "SELECT A FROM T WHERE A IN (1, B IN (2, NULL))",
+                "SELECT A FROM T WHERE A IN (B IN (NULL))");
+        }
+
+        [Fact]
+        public void DetectsNullInInListInAnyCondition()
+        {
+            AssertNullComparison(
+                "SELECT A FROM T GROUP BY A HAVING MAX(B) IN (1, NULL)",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND U.B NOT IN (1, NULL)",
+                "SELECT CASE WHEN A IN (1, NULL, 2) THEN 1 END FROM T",
+                "UPDATE T SET A = 1 WHERE B IN (1, NULL)",
+                "DELETE FROM T WHERE A NOT IN (NULL)",
+                "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED AND T.B IN (1, NULL) THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectValidNullInInList()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A IN (1, 2)",
+                "SELECT A FROM T WHERE A IN (SELECT NULL FROM U)",
+                "SELECT A FROM T WHERE A IN ((SELECT NULL FROM U))",
+                "SELECT A FROM T WHERE A IN (VALUES (NULL))",
+                "SELECT A FROM T WHERE A IN (F(NULL))",
+                "SELECT A FROM T WHERE A IN (F((NULL)))",
+                "SELECT A FROM T WHERE A IN (COALESCE(B, NULL))",
+                "SELECT A FROM T WHERE A IN (1, F(1, NULL))",
+                "SELECT A FROM T WHERE A IN (CAST(NULL AS INT))",
+                "SELECT A FROM T WHERE A IN (ARRAY[NULL])",
+                "SELECT A FROM T WHERE A IN (ARRAY[(NULL)])",
+                "SELECT A FROM T WHERE (A, B) IN ((1, NULL))",
+                "SELECT A FROM T WHERE (A, B) IN ((1, NULL), (2, 3))",
+                "SELECT A FROM T WHERE (A, B) IN ((1, (NULL)))",
+                "SELECT A FROM T WHERE A IN (NULL + 1)",
+                "SELECT A FROM T WHERE A IN (1 + (NULL))",
+                "SELECT A FROM T WHERE A IN ((NULL) + 1)",
+                "SELECT A FROM T WHERE A IN (CASE WHEN B = 1 THEN NULL END)",
+                "SELECT A FROM T WHERE A IN ('NULL')",
+                "SELECT A FROM T WHERE A IN (\"NULL\")",
+                "SELECT A FROM T WHERE A IN (:null)",
+                "SELECT A FROM T WHERE A IN (@null)",
+                "SELECT A FROM T WHERE A = :in AND (NULL)",
+                "SELECT A FROM T WHERE :in (NULL)",
+                "SELECT A IN (1, NULL) FROM T");
         }
 
         [Fact]

@@ -20,10 +20,11 @@
         SelfComparison,
 
         /// <summary>
-        /// A condition in a WHERE, HAVING, ON or WHEN clause compares a value with <c>NULL</c> using a comparison operator, such as <c>A = NULL</c>, or a CASE expression uses <c>WHEN NULL</c>.
+        /// A condition in a WHERE, HAVING, ON or WHEN clause compares a value with <c>NULL</c> using a comparison operator (such as <c>A = NULL</c>), an <c>IN</c> / <c>NOT IN</c> list containing <c>NULL</c>, or <c>CASE ... WHEN NULL</c>.
         /// </summary>
         /// <remarks>
-        /// Such a comparison is never true, and <c>WHEN NULL</c> never matches. Use <c>IS NULL</c> or <c>IS NOT NULL</c> instead.
+        /// Such a comparison is never true, <c>WHEN NULL</c> and <c>NULL</c> in <c>IN</c> never match, and <c>NOT IN</c> with <c>NULL</c> is never true.
+        /// Use <c>IS NULL</c> or <c>IS NOT NULL</c> instead.
         /// </remarks>
         NullComparison,
 
