@@ -7,12 +7,12 @@
     internal enum ProblematicCommandTextReason
     {
         /// <summary>
-        /// The WHERE clause starts with a fixed condition that is always true, such as <c>1 = 1</c>, <c>2 &gt; 1</c> or <c>TRUE</c>.
+        /// A condition in a WHERE, HAVING, ON or WHEN clause is always true, such as <c>1 = 1</c>, <c>2 &gt; 1</c> or <c>TRUE</c>.
         /// </summary>
         AlwaysTrueCondition,
 
         /// <summary>
-        /// The WHERE clause starts with a comparison of the same column or parameter, such as <c>A = A</c> or <c>@p = @p</c>.
+        /// A condition in a WHERE, HAVING, ON or WHEN clause compares the same column or parameter, such as <c>A = A</c> or <c>@p = @p</c>.
         /// </summary>
         /// <remarks>
         /// Such a condition is not always true because it is not true when the value is <c>NULL</c>.

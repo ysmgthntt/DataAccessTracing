@@ -7,12 +7,10 @@ namespace DataAccessTracing.Formatting
     // パラメーターの値によって結果が変わる条件 (@flag = 1 など) を検出しないよう、展開前のコマンドテキストを渡す。
     internal static class CommandTextValidator
     {
-        // 条件の後に続いてよい語。条件の区切り (AND / OR) と、 WHERE 句の後に続く句の始まりだけとする。
-        // それ以外の語 (IS、 COLLATE、 LIKE など) は条件の式の一部の可能性があるため、誤検出しないよう条件の終わりとみなさない。
-        private static readonly string[] s_conditionEndWords =
-            ["AND", "OR", "ORDER", "GROUP", "HAVING", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "WINDOW", "RETURNING", "OPTION"];
+        // 結合の種類を表す語。 ON 句の直後に次の結合が続く場合 (ON T.A = T.A LEFT JOIN ...) の条件の終わりとする。
+        private static readonly string[] s_joinModifierWords = ["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "STRAIGHT_JOIN"];
 
-        // 条件を書く句の始まりの語。 NULL との比較は、これらの句の中だけを対象にする。
+        // 条件を書く句の始まりの語。
         private static readonly string[] s_conditionClauseWords = ["WHERE", "HAVING", "ON", "WHEN"];
 
         // 条件を書く句を終わらせる語。代入 (SET A = NULL や EXEC P @a = NULL など) や値の指定を、条件と誤認しないようにする。
@@ -29,17 +27,17 @@ namespace DataAccessTracing.Formatting
         private static readonly string[] s_joinHintWords = ["LOOP", "HASH", "MERGE", "REMOTE"];
 
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
-        private static readonly string[] s_requiredWords = ["WHERE", "NULL", "UPDATE", "DELETE", "AND"];
+        private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "NULL", "UPDATE", "DELETE", "AND"];
 
         // コマンドテキストの書き方の誤りの理由を、見つけた順に返す (同じ理由を複数回返すこともある)。
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
         // ValidationSuppressedCommandTextHashes などで抑止された理由の後も、続けて別の理由を検査できるようにするため。
-        // - AlwaysTrueCondition: WHERE の直後の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
-        // - SelfComparison: WHERE の直後の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
-        // - NullComparison: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
+        // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
+        // - SelfComparison: 条件を書く句の中の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
+        // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
-        // WHERE の直後の判定では、式 (1 + 1 = 2 など) や、 2 つ目以降の条件は対象外。
+        // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         internal static IEnumerable<ProblematicCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
         {
             if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
@@ -184,14 +182,27 @@ namespace DataAccessTracing.Formatting
                 _ => false,
             };
 
+            // 丸括弧か。 ARRAY[...] の角かっこも括弧の字句になるため、文字で区別する。
+            bool IsOpenRoundParenthesis(int index) => Is(index, SqlTokenKind.OpenParenthesis) && commandText[tokens[index].Start] == '(';
+
+            bool IsCloseRoundParenthesis(int index) => Is(index, SqlTokenKind.CloseParenthesis) && commandText[tokens[index].Start] == ')';
+
+            bool IsConditionClauseWord(int index) => Array.Exists(s_conditionClauseWords, word => IsWord(index, word));
+
+            // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
+            bool IsOtherClauseWord(int index)
+                => Array.Exists(s_otherClauseWords, word => IsWord(index, word)) && !(IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT"));
+
             // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
             // 条件を囲む括弧は、閉じた後に続くもので判定する ((TRUE) IS FALSE も式の一部のため)。
             bool IsConditionEnd(int index, int parenthesisDepth)
             {
-                for (; parenthesisDepth > 0 && Is(index, SqlTokenKind.CloseParenthesis); parenthesisDepth--)
+                for (; parenthesisDepth > 0 && IsCloseRoundParenthesis(index); parenthesisDepth--)
                     index++;
                 return index >= tokens.Count || tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
-                    || Array.Exists(s_conditionEndWords, word => IsWord(index, word));
+                    || IsWord(index, "AND") || IsWord(index, "OR")
+                    || IsConditionClauseWord(index) || IsOtherClauseWord(index)
+                    || Array.Exists(s_joinModifierWords, word => IsWord(index, word));
             }
 
             bool IsAlwaysTrueCondition(int index, int parenthesisDepth)
@@ -216,28 +227,88 @@ namespace DataAccessTracing.Formatting
                     && Evaluate(0, op)
                     && IsConditionEnd(index, parenthesisDepth);
 
-            for (int i = 0; i < tokens.Count; i++)
+            // 括弧と CASE の外側で、条件を書く句の中だったかなどを保存しながら、条件の始まり (WHERE / HAVING / ON / WHEN、 AND / OR) を検査する。
+            IEnumerable<ProblematicCommandTextReason> FindConstantConditions()
             {
-                if (!IsWord(i, "WHERE"))
-                    continue;
-                int condition = i + 1;
-                int parenthesisDepth = 0;
-                while (Is(condition, SqlTokenKind.OpenParenthesis))
+                var outer = new Stack<ConditionLevel>();
+                var level = new ConditionLevel(isInCondition: false);
+                for (int i = 0; i < tokens.Count; i++)
                 {
-                    condition++;
-                    parenthesisDepth++;
+                    switch (tokens[i].Kind)
+                    {
+                        case SqlTokenKind.OpenParenthesis:
+                            outer.Push(level);
+                            level = new ConditionLevel(level.IsInCondition);
+                            break;
+                        case SqlTokenKind.CloseParenthesis when outer.Count > 0:
+                            level = outer.Pop();
+                            break;
+                        case SqlTokenKind.Semicolon:
+                            outer.Clear();
+                            level = new ConditionLevel(isInCondition: false);
+                            break;
+                        case SqlTokenKind.Word:
+                            bool checkCondition = false;
+                            if (IsWord(i, "CASE"))
+                            {
+                                outer.Push(level);
+                                level = new ConditionLevel(isInCondition: false, isSimpleCase: !IsWord(i + 1, "WHEN"));
+                            }
+                            else if (IsWord(i, "END"))
+                            {
+                                if (outer.Count > 0)
+                                    level = outer.Pop();
+                            }
+                            else if (IsConditionClauseWord(i))
+                            {
+                                if (!(IsWord(i, "WHEN") && level.IsSimpleCase))
+                                {
+                                    level = new ConditionLevel(isInCondition: true, level.IsSimpleCase);
+                                    checkCondition = true;
+                                }
+                            }
+                            else if (IsOtherClauseWord(i))
+                            {
+                                level = new ConditionLevel(isInCondition: false, level.IsSimpleCase);
+                            }
+                            else if (IsWord(i, "BETWEEN"))
+                            {
+                                level.IsInBetween = true;
+                            }
+                            else if (IsWord(i, "AND"))
+                            {
+                                if (level.IsInBetween)
+                                    level.IsInBetween = false;
+                                else if (level.IsInCondition)
+                                    checkCondition = true;
+                            }
+                            else if (IsWord(i, "OR"))
+                            {
+                                if (level.IsInCondition)
+                                    checkCondition = true;
+                            }
+
+                            if (checkCondition)
+                            {
+                                int condition = i + 1;
+                                int parenthesisDepth = 0;
+                                while (IsOpenRoundParenthesis(condition))
+                                {
+                                    condition++;
+                                    parenthesisDepth++;
+                                }
+                                if (IsAlwaysTrueCondition(condition, parenthesisDepth))
+                                    yield return ProblematicCommandTextReason.AlwaysTrueCondition;
+                                else if (IsSelfComparison(condition, parenthesisDepth))
+                                    yield return ProblematicCommandTextReason.SelfComparison;
+                            }
+                            break;
+                    }
                 }
-                if (IsAlwaysTrueCondition(condition, parenthesisDepth))
-                    yield return ProblematicCommandTextReason.AlwaysTrueCondition;
-                else if (IsSelfComparison(condition, parenthesisDepth))
-                    yield return ProblematicCommandTextReason.SelfComparison;
             }
 
-            bool IsConditionClauseWord(int index) => Array.Exists(s_conditionClauseWords, word => IsWord(index, word));
-
-            // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
-            bool IsOtherClauseWord(int index)
-                => Array.Exists(s_otherClauseWords, word => IsWord(index, word)) && !(IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT"));
+            foreach (var reason in FindConstantConditions())
+                yield return reason;
 
             // 比較演算子で NULL と比較する条件、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL は、 IS NULL / IS NOT NULL の書き間違い。比較の結果は UNKNOWN になり、真にならない。
             bool HasNullComparison()
@@ -254,11 +325,6 @@ namespace DataAccessTracing.Formatting
                         op = direction < 0 ? TextOf(next) + op : op + TextOf(next);
                     return op is "=" or "<>" or "!=" or "<" or ">" or "<=" or ">=";
                 }
-
-                // 丸括弧か。 ARRAY[...] の角かっこも括弧の字句になるため、文字で区別する。
-                bool IsOpenRoundParenthesis(int index) => Is(index, SqlTokenKind.OpenParenthesis) && commandText[tokens[index].Start] == '(';
-
-                bool IsCloseRoundParenthesis(int index) => Is(index, SqlTokenKind.CloseParenthesis) && commandText[tokens[index].Start] == ')';
 
                 // 条件の始まり (WHERE などの句、 AND / OR / NOT、外側の括弧、引数の区切り) か。
                 bool IsConditionStart(int index)
@@ -514,6 +580,18 @@ namespace DataAccessTracing.Formatting
 
             if (HasMixedAndOr())
                 yield return ProblematicCommandTextReason.MixedAndOr;
+        }
+
+        // 常に真になる条件や同じもの同士の比較の検出で、括弧や CASE の段ごとに持つ状態。
+        private sealed class ConditionLevel(bool isInCondition, bool isSimpleCase = false)
+        {
+            public bool IsInCondition { get; } = isInCondition;
+
+            // 単純 CASE (CASE expr WHEN ...) の中か。単純 CASE の WHEN は値であり条件ではない。
+            public bool IsSimpleCase { get; } = isSimpleCase;
+
+            // BETWEEN の後で、対になる AND をまだ読んでいないか。
+            public bool IsInBetween { get; set; }
         }
 
         // NULL との比較の検出で、括弧や CASE の段ごとに持つ状態。

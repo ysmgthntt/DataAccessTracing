@@ -571,7 +571,7 @@ namespace DataAccessTracing.Tests
             var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
             Assert.Equal(ProblematicCommandTextReason.AlwaysTrueCondition, ex.Reason);
             Assert.Same(info, ex.ExecutionInfo);
-            Assert.Equal($"The WHERE clause starts with a condition that is always true. (CommandText hash: {info.CommandTextHash})", ex.Message);
+            Assert.Equal($"A condition is always true. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -582,7 +582,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
             Assert.Equal(ProblematicCommandTextReason.SelfComparison, ex.Reason);
-            Assert.Equal($"The WHERE clause starts with a comparison of the same column or parameter. (CommandText hash: {info.CommandTextHash})", ex.Message);
+            Assert.Equal($"A condition compares the same column or parameter. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
