@@ -65,5 +65,15 @@
         /// Column names are matched as written in the command text.
         /// </remarks>
         DuplicateColumnInSetClause,
+
+        /// <summary>
+        /// An ORDER BY or GROUP BY clause contains a standalone string literal,
+        /// such as <c>ORDER BY 'CreatedAt' DESC</c>.
+        /// </summary>
+        /// <remarks>
+        /// Some databases treat the literal as a constant expression.
+        /// The named column then has no effect on sorting or grouping.
+        /// </remarks>
+        StringLiteralInOrderOrGroupBy,
     }
 }

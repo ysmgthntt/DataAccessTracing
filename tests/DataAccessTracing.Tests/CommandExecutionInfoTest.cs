@@ -641,6 +641,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ProblematicCommandTextExceptionMessageForStringLiteralInOrderOrGroupBy()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T ORDER BY 'CreatedAt'", CommandType.Text, [],
+                nameof(ProblematicCommandTextExceptionMessageForStringLiteralInOrderOrGroupBy), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy, ex.Reason);
+            Assert.Equal($"An ORDER BY or GROUP BY clause contains a standalone string literal. Use a column name instead of a single-quoted string. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextHashIsFirst16HexDigitsOfSha256WithLineBreaksNormalized()
         {
             // 期待値は PowerShell で計算した値: [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("SELECT A`nFROM T")))

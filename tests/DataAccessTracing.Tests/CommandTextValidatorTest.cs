@@ -35,6 +35,9 @@ namespace DataAccessTracing.Tests
         private static void AssertDuplicateColumnInSetClause(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.DuplicateColumnInSetClause, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertStringLiteralInOrderOrGroupBy(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -562,6 +565,9 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { ProblematicCommandTextReason.AndInSetClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2, A = 3 WHERE Id = @id", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
 
@@ -982,6 +988,90 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T /* WHERE 1 = 1 */",
                 "SELECT [WHERE] FROM T",
                 "SELECT A AS \"WHERE\" FROM T");
+        }
+
+        [Fact]
+        public void DetectsStringLiteralInOrderBy()
+        {
+            AssertStringLiteralInOrderOrGroupBy(
+                "SELECT A FROM T ORDER BY 'CreatedAt'",
+                "select a from t order by 'CreatedAt' desc",
+                "SELECT A FROM T ORDER BY 'CreatedAt' ASC NULLS LAST",
+                "SELECT A FROM T ORDER BY 'CreatedAt' NULLS FIRST",
+                "SELECT A FROM T ORDER BY 'CreatedAt' COLLATE Latin1_General_CS_AS",
+                "SELECT A FROM T ORDER BY A, 'CreatedAt' DESC",
+                "SELECT A FROM T ORDER BY Rows, 'CreatedAt'",
+                "SELECT A FROM T ORDER BY Range, 'CreatedAt'",
+                "SELECT A FROM T ORDER BY T.Rows, 'CreatedAt'",
+                "SELECT A FROM T ORDER BY ('CreatedAt') DESC",
+                "SELECT A FROM T ORDER BY (('CreatedAt'))",
+                "SELECT A FROM T ORDER BY 'CreatedAt' LIMIT 10",
+                "SELECT A FROM T ORDER BY 'CreatedAt' OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY",
+                "SELECT A FROM T ORDER BY F(1, 'a'), 'CreatedAt'",
+                "SELECT A FROM T ORDER BY CASE WHEN A = 1 THEN 'a' END, 'CreatedAt'");
+        }
+
+        [Fact]
+        public void DetectsStringLiteralInGroupBy()
+        {
+            AssertStringLiteralInOrderOrGroupBy(
+                "SELECT A FROM T GROUP BY 'Category'",
+                "SELECT A FROM T GROUP BY A, 'Category'",
+                "SELECT A FROM T GROUP BY T.Range, 'Category'",
+                "SELECT A FROM T GROUP BY ('Category') HAVING COUNT(*) > 1",
+                "SELECT A FROM T GROUP BY ALL (('Category'))",
+                "SELECT A FROM T GROUP BY DISTINCT 'Category'",
+                "SELECT A FROM T GROUP BY 'Category' ORDER BY A",
+                "SELECT A FROM T GROUP BY A ORDER BY 'Category';");
+        }
+
+        [Fact]
+        public void DetectsStringLiteralInNestedOrderBy()
+        {
+            AssertStringLiteralInOrderOrGroupBy(
+                "SELECT ROW_NUMBER() OVER (ORDER BY 'Id') FROM T",
+                "SELECT ROW_NUMBER() OVER (PARTITION BY A ORDER BY 'Id' DESC) FROM T",
+                "SELECT ROW_NUMBER() OVER (ORDER BY 'Id' ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM T",
+                "SELECT STRING_AGG(A, ',' ORDER BY 'Id') FROM T",
+                "SELECT A FROM (SELECT A FROM T ORDER BY 'A') X",
+                "SELECT A FROM T GROUP BY A, (SELECT 'B' FROM U ORDER BY 'C')");
+        }
+
+        [Fact]
+        public void DoesNotDetectNonStandaloneStringLiteralInOrderOrGroupBy()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T ORDER BY CreatedAt DESC",
+                "SELECT A FROM T ORDER BY \"CreatedAt\", [Name], `Id`",
+                "SELECT A FROM T ORDER BY 1, 2 DESC",
+                "SELECT A FROM T ORDER BY (SELECT NULL)",
+                "SELECT A FROM T ORDER BY 'a' || B",
+                "SELECT A FROM T ORDER BY 'a' + B",
+                "SELECT A FROM T ORDER BY ('a') || B",
+                "SELECT A FROM T ORDER BY ('a' || B)",
+                "SELECT A FROM T ORDER BY COALESCE(A, 'default')",
+                "SELECT A FROM T ORDER BY NULLIF(A, ''), B",
+                "SELECT A FROM T ORDER BY CASE WHEN A = 1 THEN 'a' ELSE 'b' END",
+                "SELECT A FROM T GROUP BY COALESCE(Category, 'Unknown')",
+                "SELECT A FROM T GROUP BY ROLLUP(A, B)",
+                "SELECT A FROM T ORDER BY A = 'x'",
+                "SELECT A FROM T ORDER BY 'x' = A",
+                "SELECT A FROM T ORDER BY 'x' IN (A, B)");
+        }
+
+        [Fact]
+        public void DoesNotDetectStringLiteralsOutsideOrderOrGroupBy()
+        {
+            AssertNotDetected(
+                "SELECT STRING_AGG(A, ',') FROM T",
+                "SELECT ROW_NUMBER() OVER (PARTITION BY 'Category' ORDER BY Id) FROM T",
+                "SELECT A FROM T GROUP BY A HAVING MAX(B) = 'x'",
+                "SELECT A FROM T ORDER BY A LIMIT 10; SELECT 'x' FROM T",
+                "SELECT A FROM T ORDER BY A EXEC P 'a', 'b'",
+                "SELECT A FROM T ORDER BY A EXECUTE P 'a', 'b'",
+                "SELECT A FROM T WHERE B = :order AND C = :by",
+                "SELECT A FROM T ORDER BY A -- 'B'",
+                "SELECT 'ORDER BY ''A''' FROM T");
         }
     }
 }

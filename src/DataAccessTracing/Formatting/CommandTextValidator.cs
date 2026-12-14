@@ -29,8 +29,15 @@ namespace DataAccessTracing.Formatting
         // UPDATE の SET 句を終わらせる語。 UPDATE と OUTPUT は別に処理する (OUTPUT は列名 SET Output = 1 ... と区別するため)。
         private static readonly string[] s_setClauseEndWords = ["WHERE", "FROM", "WHEN", "RETURNING", "SELECT", "INSERT", "DELETE", "MERGE"];
 
+        // ORDER BY / GROUP BY 句を終わらせる語。ウィンドウフレームの始まりも含む。
+        private static readonly string[] s_orderOrGroupByEndWords =
+        [
+            "HAVING", "ORDER", "WINDOW", "QUALIFY", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "OPTION",
+            "RETURNING", "INTO", "WITH", "ROWS", "RANGE", "GROUPS", "SELECT", "INSERT", "UPDATE", "DELETE", "MERGE", "EXEC", "EXECUTE"
+        ];
+
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
-        private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "NULL", "UPDATE", "DELETE", "AND"];
+        private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "NULL", "UPDATE", "DELETE", "AND", "ORDER", "GROUP"];
 
         // コマンドテキストの書き方の誤りの理由を、見つけた順に返す (同じ理由を複数回返すこともある)。
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
@@ -42,6 +49,7 @@ namespace DataAccessTracing.Formatting
         // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
         // - DuplicateColumnInSetClause: UPDATE 文の SET 句の中の、同じ列への複数回の代入 (UPDATE T SET A = 1, A = 2 など)
+        // - StringLiteralInOrderOrGroupBy: ORDER BY / GROUP BY 句の単独の文字列リテラル (ORDER BY 'CreatedAt' DESC など)
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         internal static IEnumerable<ProblematicCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
         {
@@ -770,6 +778,92 @@ namespace DataAccessTracing.Formatting
 
             foreach (var reason in FindSetClauseProblems())
                 yield return reason;
+
+            // ORDER BY / GROUP BY 句に単独の文字列リテラルがあるかを調べる。
+            bool HasStringLiteralInOrderOrGroupBy()
+            {
+                bool IsOrderOrGroupByItemEnd(int index)
+                    => index >= tokens.Count
+                        || tokens[index].Kind is SqlTokenKind.Comma or SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
+                        || IsWord(index, "ASC") || IsWord(index, "DESC") || IsWord(index, "NULLS") || IsWord(index, "COLLATE")
+                        || Array.Exists(s_orderOrGroupByEndWords, word => IsWord(index, word));
+
+                bool IsStandaloneStringLiteralItem(int index)
+                {
+                    int depth = 0;
+                    while (IsOpenRoundParenthesis(index))
+                    {
+                        depth++;
+                        index++;
+                    }
+                    if (!Is(index, SqlTokenKind.Quoted) || commandText[tokens[index].Start] != '\'')
+                        return false;
+
+                    index++;
+                    for (; depth > 0; depth--)
+                    {
+                        if (!IsCloseRoundParenthesis(index))
+                            return false;
+                        index++;
+                    }
+                    return IsOrderOrGroupByItemEnd(index);
+                }
+
+                var outer = new Stack<OrderOrGroupByLevel>();
+                var level = new OrderOrGroupByLevel();
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    switch (tokens[i].Kind)
+                    {
+                        case SqlTokenKind.OpenParenthesis:
+                            if (i == level.ItemIndex && IsStandaloneStringLiteralItem(i))
+                                return true;
+                            outer.Push(level);
+                            level = new OrderOrGroupByLevel();
+                            break;
+                        case SqlTokenKind.CloseParenthesis when outer.Count > 0:
+                            level = outer.Pop();
+                            break;
+                        case SqlTokenKind.Semicolon:
+                            outer.Clear();
+                            level = new OrderOrGroupByLevel();
+                            break;
+                        case SqlTokenKind.Comma:
+                            if (level.IsInClause)
+                                level.ItemIndex = i + 1;
+                            break;
+                        case SqlTokenKind.Quoted:
+                            if (i == level.ItemIndex && IsStandaloneStringLiteralItem(i))
+                                return true;
+                            break;
+                        case SqlTokenKind.Word:
+                            if (IsWord(i, "CASE"))
+                            {
+                                outer.Push(level);
+                                level = new OrderOrGroupByLevel();
+                            }
+                            else if (IsWord(i, "END"))
+                            {
+                                if (outer.Count > 0)
+                                    level = outer.Pop();
+                            }
+                            else if (IsWord(i, "BY") && (IsWord(i - 1, "ORDER") || IsWord(i - 1, "GROUP")))
+                            {
+                                int itemIndex = IsWord(i - 1, "GROUP") && (IsWord(i + 1, "ALL") || IsWord(i + 1, "DISTINCT")) ? i + 2 : i + 1;
+                                level = new OrderOrGroupByLevel(isInClause: true, itemIndex: itemIndex);
+                            }
+                            else if (level.IsInClause && i != level.ItemIndex && !IsSymbol(i - 1, '.') && Array.Exists(s_orderOrGroupByEndWords, word => IsWord(i, word)))
+                            {
+                                level = new OrderOrGroupByLevel();
+                            }
+                            break;
+                    }
+                }
+                return false;
+            }
+
+            if (HasStringLiteralInOrderOrGroupBy())
+                yield return ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy;
         }
 
         // 常に真になる条件や同じもの同士の比較の検出で、括弧や CASE の段ごとに持つ状態。
@@ -828,6 +922,15 @@ namespace DataAccessTracing.Formatting
 
             public bool TryAddAssignedColumn(string column)
                 => (_assignedColumns ??= new HashSet<string>(StringComparer.Ordinal)).Add(column);
+        }
+
+        // ORDER BY / GROUP BY 句の検出で、括弧や CASE の段ごとに持つ状態。
+        private sealed class OrderOrGroupByLevel(bool isInClause = false, int itemIndex = -1)
+        {
+            public bool IsInClause { get; } = isInClause;
+
+            // ORDER BY / GROUP BY 句の項目が始まるトークンの位置。該当しない場合は -1。
+            public int ItemIndex { get; set; } = itemIndex;
         }
     }
 }
