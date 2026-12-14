@@ -630,6 +630,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ProblematicCommandTextExceptionMessageForDuplicateColumnInSetClause()
+        {
+            var info = CreateCommandExecutionInfo("UPDATE T SET A = 1, A = 2 WHERE Id = @id", CommandType.Text, [],
+                nameof(ProblematicCommandTextExceptionMessageForDuplicateColumnInSetClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.DuplicateColumnInSetClause, ex.Reason);
+            Assert.Equal($"A SET clause of an UPDATE statement assigns the same column more than once. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextHashIsFirst16HexDigitsOfSha256WithLineBreaksNormalized()
         {
             // 期待値は PowerShell で計算した値: [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("SELECT A`nFROM T")))

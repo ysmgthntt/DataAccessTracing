@@ -56,5 +56,14 @@
         /// Wrap a boolean expression in parentheses if assigning a boolean value is intended. The AND of <c>BETWEEN ... AND</c> is not counted.
         /// </remarks>
         AndInSetClause,
+
+        /// <summary>
+        /// A SET clause of an UPDATE statement assigns the same column more than once, such as <c>UPDATE T SET A = 1, A = 2 WHERE Id = @id</c>.
+        /// </summary>
+        /// <remarks>
+        /// Most databases reject duplicate assignments as an error, while some (such as MySQL and SQLite) silently overwrite earlier assignments.
+        /// Column names are matched as written in the command text.
+        /// </remarks>
+        DuplicateColumnInSetClause,
     }
 }
