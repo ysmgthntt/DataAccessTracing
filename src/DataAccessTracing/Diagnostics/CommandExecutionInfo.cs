@@ -237,6 +237,9 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
+        // N+1 問題の検出とリテラル違いの検出で共有し、 1 回の実行で 1 度だけ作る。
+        private CommandShape Shape => field ??= CommandShape.Create(CommandText);
+
         // バッチでは Validate だけを呼ぶため、 N+1 問題の検出では数えない。
         internal void Begin()
         {
@@ -260,7 +263,7 @@ namespace DataAccessTracing.Diagnostics
                     return;
 
                 // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
-                string key = CommandType == CommandType.Text ? CommandShape.Create(CommandText).Text : CommandText;
+                string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
                 if (counter.Increment(key, threshold, out int count))
                     _context.TraceHandler.OnRepeatedCommandDetected(new RepeatedCommandDetails(this, count, scope));
             }
@@ -288,6 +291,17 @@ namespace DataAccessTracing.Diagnostics
                     _context.TraceHandler.OnProblematicCommandTextDetected(new ProblematicCommandTextDetails(this, reason));
                     return;
                 }
+            }
+
+            // 実行をまたぐ検査。リテラルのない形は覚えない。
+            // 抑止されている場合は値も覚えない (抑止した呼び出し元の値と比べて、別の呼び出し元を通知しないように)。
+            var tracker = _context.LiteralVariationTracker;
+            if (tracker is not null && Shape.Literals.Length > 0
+                && !IsSuppressed(ProblematicCommandTextReason.LiteralInsteadOfParameter)
+                && tracker.TryReport(Shape.Text, Shape.Literals))
+            {
+                _context.TraceHandler.OnProblematicCommandTextDetected(
+                    new ProblematicCommandTextDetails(this, ProblematicCommandTextReason.LiteralInsteadOfParameter));
             }
         }
 
