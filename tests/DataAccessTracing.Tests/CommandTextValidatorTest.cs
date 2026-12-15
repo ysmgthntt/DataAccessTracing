@@ -38,6 +38,12 @@ namespace DataAccessTracing.Tests
         private static void AssertStringLiteralInOrderOrGroupBy(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertDuplicateCondition(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.DuplicateCondition, ParameterBindingMode.Named, commandTexts);
+
+        private static void AssertContradictoryCondition(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.ContradictoryCondition, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -547,9 +553,105 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DetectsDuplicateCondition()
+        {
+            AssertDuplicateCondition(
+                "SELECT A FROM T WHERE A = @a AND A = @a",
+                "SELECT A FROM T WHERE FirstName = @name OR FirstName = @name",
+                "SELECT A FROM T WHERE A = 1 AND 1 = A",
+                "SELECT A FROM T WHERE A = 1 AND A = 1.0",
+                "SELECT A FROM T WHERE A = +1 AND A = 1",
+                "SELECT A FROM T WHERE A < 10 AND 10 > A",
+                "SELECT A FROM T WHERE A <> 1 AND A != 1",
+                "SELECT A FROM T WHERE (A = @a) AND (A = @a)",
+                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3) AND A = 1",
+                "SELECT A FROM T WHERE A = 1 AND B = CASE WHEN C = 1 THEN 1 ELSE 2 END AND A = 1",
+                "SELECT A FROM T WHERE A IS NULL OR A IS NULL",
+                "SELECT A FROM T WHERE A IS NOT NULL AND A IS NOT NULL",
+                "SELECT A FROM T WHERE A = :p AND A = :p",
+                "SELECT A FROM T WHERE A = 'x' OR A = 'x'",
+                "SELECT A FROM T WHERE (A < B AND B > A)",
+                "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND T.K1 = U.K1",
+                "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND U.K1 = T.K1",
+                "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 1",
+                "SELECT CASE WHEN A = 1 OR A = 1 THEN 1 END FROM T");
+        }
+
+        [Fact]
+        public void DetectsContradictoryCondition()
+        {
+            AssertContradictoryCondition(
+                "SELECT A FROM T WHERE Status = 1 AND Status = 2",
+                "SELECT A FROM T WHERE Status = 1 AND 2 = Status",
+                "SELECT A FROM T WHERE Status = 1 AND Status = 1.5",
+                "SELECT A FROM T WHERE Status = 'open' AND Status = 'closed'",
+                "SELECT A FROM T WHERE A = @a AND A <> @a",
+                "SELECT A FROM T WHERE A = @a AND A != @a",
+                "SELECT A FROM T WHERE A = @a AND @a <> A",
+                "SELECT A FROM T WHERE A = B AND B <> A",
+                "SELECT A FROM T WHERE A = 1 AND A > 1",
+                "SELECT A FROM T WHERE A = 1 AND A < 1",
+                "SELECT A FROM T WHERE A < 1 AND A > 1",
+                "SELECT A FROM T WHERE A < 1 AND A >= 1",
+                "SELECT A FROM T WHERE A > 1 AND A <= 1",
+                "SELECT A FROM T WHERE (A = 1) AND (A = 2)",
+                "SELECT A FROM T WHERE ((A = 1)) AND A = 2",
+                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3) AND A = 2",
+                "SELECT A FROM T WHERE A IS NULL AND A IS NOT NULL",
+                "SELECT A FROM T WHERE A IS NOT NULL AND A IS NULL",
+                "SELECT A FROM T JOIN U ON T.A = 1 AND T.A = 2",
+                "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 2",
+                "SELECT CASE WHEN A = 1 AND A = 2 THEN 1 END FROM T",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND T.Status = 1 AND T.Status = 2 THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectUnrelatedOrCompatibleConditions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE Status = 1 OR Status = 2",
+                "SELECT A FROM T WHERE A = @a OR A <> @a",
+                "SELECT A FROM T WHERE A IS NULL OR A IS NOT NULL",
+                "SELECT A FROM T WHERE A = 1 AND A >= 1",
+                "SELECT A FROM T WHERE A <= 1 AND A >= 1",
+                "SELECT A FROM T WHERE A <> 1 AND A > 1",
+                "SELECT A FROM T WHERE A <> 1 AND A <> 2",
+                "SELECT A FROM T WHERE A = 'a' AND A = 'A'",
+                "SELECT A FROM T WHERE A = 'a' AND A = 'a '",
+                "SELECT A FROM T WHERE A = 'ア' AND A = 'ｱ'",
+                "SELECT A FROM T WHERE A = 'e' AND A = 'é'",
+                "SELECT A FROM T WHERE A = 1 AND A = '1'",
+                "SELECT A FROM T WHERE A = 1 AND a = 1",
+                "SELECT A FROM T WHERE T.A = 1 AND A = 1",
+                "SELECT A FROM T WHERE A = ? AND A = ?",
+                "SELECT A FROM T WHERE (A = 1 AND B = 2) OR (A = 1 AND C = 3)",
+                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND A = 2",
+                "SELECT A FROM T WHERE A = 1 AND (A = 2 OR B = 3)",
+                "SELECT A FROM T WHERE NOT A = 1 AND NOT A = 2",
+                "SELECT A FROM T WHERE A = 1 AND NOT A = 1",
+                "SELECT A FROM T WHERE A = 1 AND A = 1 + B",
+                "SELECT A FROM T WHERE (A = 1) IS FALSE AND A = 2",
+                "SELECT A FROM T WHERE A = 1 AND B BETWEEN 1 AND 2",
+                "SELECT A FROM T WHERE A = 1 AND B = 2; SELECT A FROM T WHERE A = 1 AND C = 3",
+                "SELECT A FROM T WHERE A = 1 AND B = 2 GROUP BY A HAVING A = 1 AND C = 3",
+                "SELECT A FROM T WHERE 1 = 0 AND 1 = 0",
+                "SELECT CASE A WHEN 1 THEN 1 END FROM T",
+                "SELECT A FROM T GROUP BY A HAVING MAX(B) > 1 AND MAX(B) > 1");
+            AssertReason(null, ParameterBindingMode.OraclePositional, [
+                "SELECT A FROM T WHERE A = :p AND A = :p",
+                "SELECT A FROM T WHERE A = :p AND A <> :p"]);
+        }
+
+        [Fact]
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0300")]
         public void ReturnsAllReasonsInOrder()
         {
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.DuplicateCondition, ProblematicCommandTextReason.ContradictoryCondition },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND A = 1 AND A = 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.MixedAndOr },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND B = 2 OR A = 1 AND C = 3", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
                 new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.NullComparison, ProblematicCommandTextReason.MixedAndOr },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
