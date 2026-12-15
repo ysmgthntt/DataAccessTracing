@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Reflection;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Internal;
 
 namespace DataAccessTracing
 {
@@ -281,5 +282,32 @@ namespace DataAccessTracing
                 DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
             }
         }
+
+        /// <summary>
+        /// Begins a scope and makes it current until it is disposed.
+        /// </summary>
+        /// <param name="name">The name of the scope.</param>
+        /// <returns>The begun scope. Dispose it to restore the previous current scope.</returns>
+        /// <remarks>
+        /// The scope flows to asynchronous code and tasks started within it, such as <c>using (DataAccessTrace.BeginScope(name)) await next(context);</c>.
+        /// On .NET Framework 3.5, the scope is current only on the calling thread.
+        /// </remarks>
+        // 実験中
+        internal static DataAccessTraceScope BeginScope(string? name = null)
+        {
+            var scope = new DataAccessTraceScope(name, ScopeStorage.Current);
+            ScopeStorage.Current = scope;
+            return scope;
+        }
+
+        /// <summary>
+        /// Gets or sets the function that returns the current scope when no scope has been begun by <see cref="BeginScope"/>.
+        /// </summary>
+        /// <remarks>
+        /// Use this with <see cref="DataAccessTraceScope.Create"/> when a scope cannot enclose the code,
+        /// such as a scope stored in <c>HttpContext.Items</c> between <c>BeginRequest</c> and <c>EndRequest</c> in ASP.NET.
+        /// </remarks>
+        // 実験中
+        internal static Func<DataAccessTraceScope?>? ScopeResolver { get; set; }
     }
 }
