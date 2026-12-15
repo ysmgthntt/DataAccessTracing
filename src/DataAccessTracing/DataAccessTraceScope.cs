@@ -1,0 +1,77 @@
+﻿using DataAccessTracing.Internal;
+
+namespace DataAccessTracing
+{
+    /// <summary>
+    /// Represents a unit of data access, such as a web request or a batch job.
+    /// </summary>
+    /// <remarks>
+    /// Use <see cref="DataAccessTrace.BeginScope"/> to make a scope current for the enclosed code, including asynchronous code.
+    /// When the start and end are separate events, use <see cref="Create"/> together with <see cref="DataAccessTrace.ScopeResolver"/>.
+    /// </remarks>
+    // 実験中
+    internal sealed class DataAccessTraceScope : IDisposable
+    {
+        internal DataAccessTraceScope(string? name, DataAccessTraceScope? parent)
+        {
+            Name = name;
+            Parent = parent;
+        }
+
+        /// <summary>
+        /// Gets the unique identifier of the scope.
+        /// </summary>
+        public Guid Id { get; } = Guid.NewGuid();
+
+        /// <summary>
+        /// Gets the name of the scope.
+        /// </summary>
+        public string? Name { get; }
+
+        // BeginScope の時点で現在のスコープだったもの。Dispose で現在のスコープに戻す。
+        internal DataAccessTraceScope? Parent { get; }
+
+        // スコープ内で始めた処理 (Fire-and-forget など) は、破棄後も別のスレッドからこのスコープを参照するため volatile にする。
+        private volatile bool _isDisposed;
+        internal bool IsDisposed => _isDisposed;
+
+        /// <summary>
+        /// Gets the current scope.
+        /// </summary>
+        /// <remarks>
+        /// Returns the scope begun by <see cref="DataAccessTrace.BeginScope"/> in the current flow, even if it has been disposed.
+        /// If there is none, returns the result of <see cref="DataAccessTrace.ScopeResolver"/>.
+        /// </remarks>
+        public static DataAccessTraceScope? Current
+            => ScopeStorage.Current ?? DataAccessTrace.ScopeResolver?.Invoke();
+
+        /// <summary>
+        /// Creates a scope without making it current.
+        /// </summary>
+        /// <param name="name">The name of the scope.</param>
+        /// <returns>The created scope.</returns>
+        /// <remarks>
+        /// Use this method when the start and end of the scope are separate events, such as <c>BeginRequest</c> and <c>EndRequest</c> in ASP.NET,
+        /// and return the scope from <see cref="DataAccessTrace.ScopeResolver"/>.
+        /// </remarks>
+        public static DataAccessTraceScope Create(string? name = null)
+            => new(name, parent: null);
+
+        /// <summary>
+        /// Ends the scope and restores its parent as the current scope.
+        /// </summary>
+        public void Dispose()
+        {
+            _isDisposed = true;
+
+            // 外側のスコープを先に破棄した場合や Create で作成したスコープでは、現在のスコープは別物のため変えない。
+            if (ScopeStorage.Current != this)
+                return;
+
+            // 親が破棄済みでも飛ばさずに戻す。破棄後も流れている処理 (Fire-and-forget) が入れ子のスコープを終えたときに、
+            // 外側や接続単位で数えられないよう、破棄済みの親 (= 数えない) を現在のスコープに残す。
+            // 同じ流れで外側を先に破棄した場合も破棄済みの外側が残るが、数えない側に倒れるため許容する。
+            ScopeStorage.Current = Parent;
+        }
+    }
+}

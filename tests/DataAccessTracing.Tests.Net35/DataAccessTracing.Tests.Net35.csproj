@@ -20,6 +20,7 @@
     <Compile Include="..\DataAccessTracing.Tests\CommandShapeTest.cs" Link="CommandShapeTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.cs" Link="CommandTextValidatorTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\ConfiguredTracingProviderFactoryTest.cs" Link="ConfiguredTracingProviderFactoryTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceScopeTest.cs" Link="DataAccessTraceScopeTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.cs" Link="DataAccessTraceTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DefaultDataAccessTraceHandlerTest.cs" Link="DefaultDataAccessTraceHandlerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DisposeFromFinalizerTest.cs" Link="DisposeFromFinalizerTest.cs" />
