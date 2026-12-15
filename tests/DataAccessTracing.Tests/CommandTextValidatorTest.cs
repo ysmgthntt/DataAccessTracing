@@ -653,7 +653,7 @@ namespace DataAccessTracing.Tests
                 new[] { ProblematicCommandTextReason.MixedAndOr },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND B = 2 OR A = 1 AND C = 3", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.NullComparison, ProblematicCommandTextReason.MixedAndOr },
+                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.MixedAndOr, ProblematicCommandTextReason.NullComparison },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
                 new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.SelfComparison },
