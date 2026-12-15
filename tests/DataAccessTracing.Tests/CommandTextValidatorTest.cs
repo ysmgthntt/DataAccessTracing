@@ -20,14 +20,20 @@ namespace DataAccessTracing.Tests
         private static void AssertSelfComparison(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertDuplicateCondition(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.DuplicateCondition, ParameterBindingMode.Named, commandTexts);
+
+        private static void AssertContradictoryCondition(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.ContradictoryCondition, ParameterBindingMode.Named, commandTexts);
+
+        private static void AssertMixedAndOr(params string[] commandTexts)
+            => AssertReason(ProblematicCommandTextReason.MixedAndOr, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNullComparison(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.NullComparison, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertMissingWhereClause(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
-
-        private static void AssertMixedAndOr(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.MixedAndOr, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertAndInSetClause(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.AndInSetClause, ParameterBindingMode.Named, commandTexts);
@@ -38,14 +44,92 @@ namespace DataAccessTracing.Tests
         private static void AssertStringLiteralInOrderOrGroupBy(params string[] commandTexts)
             => AssertReason(ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy, ParameterBindingMode.Named, commandTexts);
 
-        private static void AssertDuplicateCondition(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.DuplicateCondition, ParameterBindingMode.Named, commandTexts);
-
-        private static void AssertContradictoryCondition(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.ContradictoryCondition, ParameterBindingMode.Named, commandTexts);
-
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
+
+        [Fact]
+        public void DoesNotValidateCommandTextWithAmbiguousLiterals()
+        {
+            // バックスラッシュのエスケープや Oracle の q'...' は、方言によってリテラルの終わりが変わる。
+            AssertNotDetected(
+                @"SELECT A FROM T WHERE A = E'it\'s WHERE 1 = 1 AND x'",
+                @"SELECT A FROM T WHERE A = 'it\'s WHERE 1 = 1 AND x'",
+                "SELECT A FROM T WHERE A = q'[it's WHERE 1 = 1 AND x]'",
+                @"SELECT E'\'' FROM T WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void DoesNotValidateCommandTextWithNestedComments()
+        {
+            // 入れ子のコメントは、方言によってコメントの終わりが変わる。
+            AssertNotDetected(
+                "SELECT A FROM T /* outer /* inner */ WHERE 1 = 1 AND x */",
+                "SELECT A FROM T /* /* */ */ WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void DoesNotValidateCommandTextWithHashComments()
+        {
+            // 単独の # は、 MySQL では行末までのコメントになる。
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = 1 OR B = 2 # AND C = 3",
+                "SELECT A FROM T WHERE B = 1 # AND C = NULL",
+                "SELECT A FROM T # WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void ValidatesCommandTextWithTemporaryTables()
+        {
+            // SQL Server の一時テーブル (#T、 ##T) は、 # のコメントとみなさない。
+            AssertAlwaysTrue("SELECT A FROM ##T WHERE 1 = 1");
+            AssertMissingWhereClause("DELETE FROM #T");
+            AssertMixedAndOr("SELECT A FROM #T WHERE A = 1 AND B = 2 OR C = 3");
+        }
+
+        [Fact]
+        public void DoesNotTreatNamedParametersAsKeywords()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = :and OR B = 2",
+                "SELECT A FROM T WHERE A = :or AND B = 2");
+            AssertMixedAndOr(
+                "SELECT A FROM T WHERE A = :between AND B = 2 OR C = 3",
+                "SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = 2 OR C = 3");
+            AssertNullComparison("SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = NULL");
+            AssertMissingWhereClause("UPDATE T SET A = :where");
+            AssertAndInSetClause("UPDATE T SET A = :between AND B = 2 WHERE Id = @id");
+        }
+
+        [Fact]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0300")]
+        public void ReturnsAllReasonsInOrder()
+        {
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.DuplicateCondition, ProblematicCommandTextReason.ContradictoryCondition },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND A = 1 AND A = 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.MixedAndOr },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND B = 2 OR A = 1 AND C = 3", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.MixedAndOr, ProblematicCommandTextReason.NullComparison },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.SelfComparison },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND A = A", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.AndInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = 1, A = 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.AndInSetClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2, A = 3 WHERE Id = @id", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
+            Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
+        }
 
         [Fact]
         public void DetectsSameNumbers()
@@ -135,6 +219,97 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DetectsParenthesizedConditionFollowedByConditionEnd()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE (1 = 1) AND A = @a",
+                "SELECT A FROM T WHERE ((1 = 1) AND A = @a)",
+                "SELECT A FROM T WHERE ((1 = 1)) ORDER BY A",
+                "SELECT A FROM (SELECT A FROM T WHERE (1 = 1)) X");
+            AssertSelfComparison("SELECT A FROM T WHERE (A = A) AND B = @b");
+        }
+
+        [Fact]
+        public void DetectsSameEmptyStrings()
+        {
+            // Oracle では '' は NULL になるが、そう書くこと自体を誤りとして検出する。
+            AssertAlwaysTrue("SELECT A FROM T WHERE '' = ''");
+        }
+
+        [Fact]
+        public void DetectsInUpdateAndDelete()
+        {
+            AssertAlwaysTrue(
+                "UPDATE T SET A = 1 WHERE 1 = 1",
+                "DELETE FROM T WHERE 1 = 1",
+                "SELECT 1; DELETE FROM T WHERE 1 = 1");
+        }
+
+        [Fact]
+        public void DetectsLaterConditionsAndParenthesizedConditions()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE A = @a AND 1 = 1",
+                "SELECT A FROM T WHERE A = @a OR 1 = 1",
+                "SELECT A FROM T WHERE A = @a AND (1 = 1 OR B = @b)",
+                "SELECT A FROM T WHERE (A = @a) OR (TRUE)",
+                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 AND 1 = 1");
+            AssertSelfComparison(
+                "SELECT A FROM T WHERE B = 1 AND A = A",
+                "SELECT A FROM T WHERE A = @a AND B = B",
+                "SELECT A FROM T WHERE A = @a AND ((B = B) OR C = @c)",
+                "SELECT A FROM T WHERE A = (SELECT B FROM U WHERE C = 1) AND D = D",
+                "SELECT A FROM T WHERE A IS DISTINCT FROM B AND C = C");
+        }
+
+        [Fact]
+        public void DetectsConditionsInOnClause()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T JOIN U ON 1 = 1 AND T.Id = U.Id",
+                "SELECT A FROM T JOIN U ON (1 = 1) OR T.Id = U.Id",
+                "SELECT A FROM T JOIN U ON (1 = 1 AND T.Id = U.Id)",
+                "SELECT A FROM T JOIN U ON T.Id = U.Id AND 1 = 1 INNER JOIN V ON V.Id = U.Id",
+                "MERGE INTO T USING U ON 1 = 1 WHEN MATCHED THEN UPDATE SET T.A = U.A",
+                "MERGE INTO T USING U ON TRUE WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING (SELECT @a AS A FROM U JOIN V ON U.Id = V.Id) S ON (1 = 1) WHEN MATCHED THEN UPDATE SET T.A = S.A",
+                "MERGE INTO T USING U AS S ON 1 = 1 WHEN MATCHED THEN UPDATE SET T.A = S.A; SELECT A FROM T JOIN U ON 1 = 1",
+                "MERGE INTO T USING U JOIN V ON U.Id = V.Id ON 1 = 1 WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U LEFT JOIN V ON U.Id = V.Id JOIN W ON W.Id = V.Id ON TRUE WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U JOIN V USING (Id) ON 1 = 1 WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U CROSS JOIN V ON 1 = 1 WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U NATURAL LEFT JOIN V ON 1 = 1 WHEN MATCHED THEN DELETE");
+            AssertSelfComparison(
+                "SELECT A FROM T JOIN U ON T.Id = T.Id",
+                "SELECT A FROM T JOIN U ON T.Id = U.Id AND T.Key = T.Key LEFT JOIN V ON V.Id = U.Id",
+                "UPDATE T JOIN U ON T.Id = T.Id SET T.A = 1",
+                "MERGE INTO T USING U ON T.Id = T.Id WHEN MATCHED THEN DELETE");
+        }
+
+        [Fact]
+        public void DetectsConditionsInHavingClause()
+        {
+            AssertAlwaysTrue(
+                "SELECT A FROM T GROUP BY A HAVING 1 = 1",
+                "SELECT A FROM T GROUP BY A HAVING COUNT(*) > 0 OR 1 = 1");
+            AssertSelfComparison(
+                "SELECT A FROM T GROUP BY A HAVING A = A");
+        }
+
+        [Fact]
+        public void DetectsConditionsInWhenClause()
+        {
+            AssertAlwaysTrue(
+                "SELECT CASE WHEN 1 = 1 THEN A END FROM T",
+                "SELECT CASE WHEN 1 = 1 THEN 1 END FROM T",
+                "SELECT CASE WHEN TRUE THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1 THEN CASE WHEN TRUE THEN 2 END END FROM T");
+            AssertSelfComparison(
+                "SELECT CASE WHEN A = 1 OR B = B THEN 1 END FROM T",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND T.A = T.A THEN DELETE");
+        }
+
+        [Fact]
         public void DoesNotDetectConditionFollowedByOperatorWords()
         {
             AssertNotDetected(
@@ -157,74 +332,345 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DetectsParenthesizedConditionFollowedByConditionEnd()
-        {
-            AssertAlwaysTrue(
-                "SELECT A FROM T WHERE (1 = 1) AND A = @a",
-                "SELECT A FROM T WHERE ((1 = 1) AND A = @a)",
-                "SELECT A FROM T WHERE ((1 = 1)) ORDER BY A",
-                "SELECT A FROM (SELECT A FROM T WHERE (1 = 1)) X");
-            AssertSelfComparison("SELECT A FROM T WHERE (A = A) AND B = @b");
-        }
-
-        [Fact]
-        public void DoesNotValidateCommandTextWithAmbiguousLiterals()
-        {
-            // バックスラッシュのエスケープや Oracle の q'...' は、方言によってリテラルの終わりが変わる。
-            AssertNotDetected(
-                @"SELECT A FROM T WHERE A = E'it\'s WHERE 1 = 1 AND x'",
-                @"SELECT A FROM T WHERE A = 'it\'s WHERE 1 = 1 AND x'",
-                "SELECT A FROM T WHERE A = q'[it's WHERE 1 = 1 AND x]'",
-                @"SELECT E'\'' FROM T WHERE 1 = 1");
-        }
-
-        [Fact]
-        public void DoesNotValidateCommandTextWithNestedComments()
-        {
-            // 入れ子のコメントは、方言によってコメントの終わりが変わる。
-            AssertNotDetected(
-                "SELECT A FROM T /* outer /* inner */ WHERE 1 = 1 AND x */",
-                "SELECT A FROM T /* /* */ */ WHERE 1 = 1");
-        }
-
-        [Fact]
-        public void DoesNotValidateCommandTextWithHashComments()
-        {
-            // 単独の # は、 MySQL では行末までのコメントになる。
-            AssertNotDetected(
-                "SELECT A FROM T WHERE A = 1 OR B = 2 # AND C = 3",
-                "SELECT A FROM T WHERE B = 1 # AND C = NULL",
-                "SELECT A FROM T # WHERE 1 = 1");
-        }
-
-        [Fact]
-        public void ValidatesCommandTextWithTemporaryTables()
-        {
-            // SQL Server の一時テーブル (#T、 ##T) は、 # のコメントとみなさない。
-            AssertAlwaysTrue("SELECT A FROM ##T WHERE 1 = 1");
-            AssertMissingWhereClause("DELETE FROM #T");
-            AssertMixedAndOr("SELECT A FROM #T WHERE A = 1 AND B = 2 OR C = 3");
-        }
-
-        [Fact]
-        public void DoesNotTreatNamedParametersAsKeywords()
+        public void DoesNotDetectConditionsThatAreNotAlwaysTrue()
         {
             AssertNotDetected(
-                "SELECT A FROM T WHERE A = :and OR B = 2",
-                "SELECT A FROM T WHERE A = :or AND B = 2");
+                "SELECT A FROM T WHERE 1 = 0",
+                "SELECT A FROM T WHERE 2 < 1",
+                "SELECT A FROM T WHERE 1 <> 1",
+                "SELECT A FROM T WHERE 'a' <> 'a'",
+                "SELECT A FROM T WHERE FALSE");
+        }
+
+        [Fact]
+        public void DoesNotDetectStringComparisonsThatDependOnCollation()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE 'a' = 'A'",
+                "SELECT A FROM T WHERE 'a' <> 'b'",
+                "SELECT A FROM T WHERE 'b' > 'a'",
+                "SELECT A FROM T WHERE 1 = '1'");
+        }
+
+        [Fact]
+        public void DoesNotDetectParametersAndColumnsComparedWithLiterals()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE @p = 1",
+                "SELECT A FROM T WHERE 1 = @p",
+                "SELECT A FROM T WHERE :p = 1",
+                "SELECT A FROM T WHERE ? = 1",
+                "SELECT A FROM T WHERE $1 = 1",
+                "SELECT A FROM T WHERE A = 1",
+                "SELECT A FROM T WHERE TRUE_FLAG = 1");
+        }
+
+        [Fact]
+        public void DoesNotDetectExpressions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE 1 + 1 = 2",
+                "SELECT A FROM T WHERE 1 = 1 + A",
+                "SELECT A FROM T WHERE TRUE = A",
+                "SELECT A FROM T WHERE 1 = 1e3",
+                "SELECT A FROM T WHERE 1 < > 2");
+        }
+
+        [Fact]
+        public void DoesNotDetectConstantOnlyJoinCondition()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T JOIN U ON TRUE",
+                "SELECT A FROM T JOIN U ON 1 = 1",
+                "SELECT A FROM T JOIN U ON (1 = 1)",
+                "SELECT A FROM T JOIN U ON 1 = 1 WHERE T.A = 1",
+                "SELECT A FROM T LEFT JOIN LATERAL (SELECT B FROM U WHERE U.Id = T.Id) X ON TRUE WHERE T.A = 1",
+                "SELECT A FROM T LEFT JOIN U ON TRUE LEFT JOIN V ON V.Id = U.Id",
+                "SELECT A FROM T JOIN U USING (Id) JOIN V ON TRUE",
+                "SELECT A FROM T STRAIGHT_JOIN U ON TRUE",
+                "SELECT A FROM T CROSS JOIN U JOIN V ON TRUE",
+                "SELECT A FROM T LEFT HASH JOIN U ON 1 = 1",
+                "SELECT A FROM T JOIN U JOIN V ON U.Id = V.Id ON TRUE",
+                "MERGE INTO T USING U JOIN V ON TRUE ON T.Id = V.Id WHEN MATCHED THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectConditionAfterNot()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE NOT 1 = 0",
+                "SELECT A FROM T WHERE NOT TRUE",
+                "SELECT A FROM T WHERE NOT (1 = 1)",
+                "SELECT A FROM T WHERE NOT A = A");
+        }
+
+        [Fact]
+        public void DoesNotDetectSimpleCaseAndCaseResults()
+        {
+            AssertNotDetected(
+                "SELECT CASE IsActive WHEN TRUE THEN 'Yes' ELSE 'No' END FROM T",
+                "SELECT CASE IsActive WHEN (TRUE) THEN 1 END FROM T",
+                "SELECT CASE A WHEN B = B THEN 1 END FROM T",
+                "SELECT CASE (A) WHEN TRUE THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1 THEN 'a' WHEN TRUE THEN 'b' END FROM T",
+                "SELECT CASE WHEN A = 1 THEN TRUE ELSE TRUE END FROM T",
+                "SELECT CASE WHEN A = 1 THEN B = B END FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectOutsideConditionClause()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T",
+                "SELECT 1 = 1",
+                "SELECT TRUE FROM T",
+                "SELECT A = A FROM T",
+                "UPDATE T SET A = 1 WHERE B = @b",
+                "UPDATE T SET A = (1 = 1) WHERE B = @b",
+                "INSERT INTO T (A) VALUES (TRUE)",
+                "SELECT A FROM T WHERE B BETWEEN 1 AND 2",
+                "SELECT A FROM T WHERE B BETWEEN 1 AND TRUE",
+                "SELECT A FROM T WHERE F(TRUE) = 1",
+                "SELECT A FROM T WHERE F((TRUE)) = 1",
+                "SELECT A FROM T WHERE A IN (TRUE)",
+                "SELECT A FROM T WHERE A = (TRUE)",
+                "SELECT A FROM T WHERE A = (1 = 1)");
+        }
+
+        [Fact]
+        public void DoesNotDetectOperatorContinuationsInLaterConditions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE B = 1 AND (TRUE) IS FALSE",
+                "SELECT A FROM T WHERE B = 1 AND (1 = 1) = FALSE",
+                "SELECT A FROM T WHERE B = 1 AND A = A + 1",
+                "SELECT A FROM T WHERE B = 1 AND A = A COLLATE Latin1_General_CS_AS");
+        }
+
+        [Fact]
+        public void DoesNotDetectInLiteralsAndComments()
+        {
+            AssertNotDetected(
+                "SELECT 'WHERE 1 = 1' FROM T",
+                "SELECT A FROM T -- WHERE 1 = 1",
+                "SELECT A FROM T /* WHERE 1 = 1 */",
+                "SELECT [WHERE] FROM T",
+                "SELECT A AS \"WHERE\" FROM T");
+        }
+
+        [Fact]
+        public void DetectsSameColumns()
+        {
+            AssertSelfComparison(
+                "SELECT A FROM T WHERE A = A",
+                "SELECT A FROM T WHERE A=A AND B = @b",
+                "SELECT A FROM T WHERE T.A = T.A",
+                "SELECT A FROM T WHERE dbo.T.A = dbo.T.A",
+                "SELECT A FROM T WHERE \"A\" = \"A\"",
+                "SELECT A FROM T WHERE [A] = [A]",
+                "SELECT A FROM T WHERE `A` = `A`",
+                "SELECT A FROM T WHERE (A = A)",
+                "SELECT A FROM T WHERE A >= A",
+                "SELECT A FROM T WHERE A <= A ORDER BY A");
+        }
+
+        [Fact]
+        public void DetectsSameParameters()
+        {
+            AssertSelfComparison(
+                "SELECT A FROM T WHERE @p = @p",
+                "SELECT A FROM T WHERE :p = :p",
+                "SELECT A FROM T WHERE $1 = $1");
+            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE @p = @p"]);
+        }
+
+        [Fact]
+        public void DoesNotDetectDifferentColumnsAndParameters()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = B",
+                "SELECT A FROM T WHERE A = a",
+                "SELECT A FROM T WHERE T.A = A",
+                "SELECT A FROM T WHERE T.A = U.A",
+                "SELECT A FROM T WHERE \"A\" = A",
+                "SELECT A FROM T WHERE @p = @q",
+                "SELECT A FROM T WHERE @p = :p");
+        }
+
+        [Fact]
+        public void DoesNotDetectPositionalPlaceholders()
+        {
+            // 位置指定のプレースホルダーは、同じ字面でも別々の値が割り当てられる。
+            AssertNotDetected("SELECT A FROM T WHERE ? = ?");
+            AssertReason(null, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE :p = :p", "SELECT A FROM T WHERE :1 = :1"]);
+            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE A = A"]);
+        }
+
+        [Fact]
+        public void DoesNotDetectSelfComparisonsThatAreNeverTrue()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A <> A",
+                "SELECT A FROM T WHERE A != A",
+                "SELECT A FROM T WHERE A < A",
+                "SELECT A FROM T WHERE A > A");
+        }
+
+        [Fact]
+        public void DoesNotDetectSelfComparisonsInExpressions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = A + 1",
+                "SELECT A FROM T WHERE A + 1 = A",
+                "SELECT A FROM T WHERE F(A) = F(A)",
+                "SELECT A FROM T WHERE A = A(1)",
+                "SELECT A FROM T WHERE T . A = T . A");
+        }
+
+        [Fact]
+        public void DetectsDuplicateCondition()
+        {
+            AssertDuplicateCondition(
+                "SELECT A FROM T WHERE A = @a AND A = @a",
+                "SELECT A FROM T WHERE FirstName = @name OR FirstName = @name",
+                "SELECT A FROM T WHERE A = 1 AND 1 = A",
+                "SELECT A FROM T WHERE A = 1 AND A = 1.0",
+                "SELECT A FROM T WHERE A = +1 AND A = 1",
+                "SELECT A FROM T WHERE A < 10 AND 10 > A",
+                "SELECT A FROM T WHERE A <> 1 AND A != 1",
+                "SELECT A FROM T WHERE (A = @a) AND (A = @a)",
+                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3) AND A = 1",
+                "SELECT A FROM T WHERE A = 1 AND B = CASE WHEN C = 1 THEN 1 ELSE 2 END AND A = 1",
+                "SELECT A FROM T WHERE A IS NULL OR A IS NULL",
+                "SELECT A FROM T WHERE A IS NOT NULL AND A IS NOT NULL",
+                "SELECT A FROM T WHERE A = :p AND A = :p",
+                "SELECT A FROM T WHERE A = 'x' OR A = 'x'",
+                "SELECT A FROM T WHERE (A < B AND B > A)",
+                "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND T.K1 = U.K1",
+                "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND U.K1 = T.K1",
+                "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 1",
+                "SELECT CASE WHEN A = 1 OR A = 1 THEN 1 END FROM T");
+        }
+
+        [Fact]
+        public void DetectsContradictoryCondition()
+        {
+            AssertContradictoryCondition(
+                "SELECT A FROM T WHERE Status = 1 AND Status = 2",
+                "SELECT A FROM T WHERE Status = 1 AND 2 = Status",
+                "SELECT A FROM T WHERE Status = 1 AND Status = 1.5",
+                "SELECT A FROM T WHERE Status = 'open' AND Status = 'closed'",
+                "SELECT A FROM T WHERE A = @a AND A <> @a",
+                "SELECT A FROM T WHERE A = @a AND A != @a",
+                "SELECT A FROM T WHERE A = @a AND @a <> A",
+                "SELECT A FROM T WHERE A = B AND B <> A",
+                "SELECT A FROM T WHERE A = 1 AND A > 1",
+                "SELECT A FROM T WHERE A = 1 AND A < 1",
+                "SELECT A FROM T WHERE A < 1 AND A > 1",
+                "SELECT A FROM T WHERE A < 1 AND A >= 1",
+                "SELECT A FROM T WHERE A > 1 AND A <= 1",
+                "SELECT A FROM T WHERE (A = 1) AND (A = 2)",
+                "SELECT A FROM T WHERE ((A = 1)) AND A = 2",
+                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3) AND A = 2",
+                "SELECT A FROM T WHERE A IS NULL AND A IS NOT NULL",
+                "SELECT A FROM T WHERE A IS NOT NULL AND A IS NULL",
+                "SELECT A FROM T JOIN U ON T.A = 1 AND T.A = 2",
+                "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 2",
+                "SELECT CASE WHEN A = 1 AND A = 2 THEN 1 END FROM T",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND T.Status = 1 AND T.Status = 2 THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectUnrelatedOrCompatibleConditions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE Status = 1 OR Status = 2",
+                "SELECT A FROM T WHERE A = @a OR A <> @a",
+                "SELECT A FROM T WHERE A IS NULL OR A IS NOT NULL",
+                "SELECT A FROM T WHERE A = 1 AND A >= 1",
+                "SELECT A FROM T WHERE A <= 1 AND A >= 1",
+                "SELECT A FROM T WHERE A <> 1 AND A > 1",
+                "SELECT A FROM T WHERE A <> 1 AND A <> 2",
+                "SELECT A FROM T WHERE A = 'a' AND A = 'A'",
+                "SELECT A FROM T WHERE A = 'a' AND A = 'a '",
+                "SELECT A FROM T WHERE A = 'ア' AND A = 'ｱ'",
+                "SELECT A FROM T WHERE A = 'e' AND A = 'é'",
+                "SELECT A FROM T WHERE A = 1 AND A = '1'",
+                "SELECT A FROM T WHERE A = 1 AND a = 1",
+                "SELECT A FROM T WHERE T.A = 1 AND A = 1",
+                "SELECT A FROM T WHERE A = ? AND A = ?",
+                "SELECT A FROM T WHERE (A = 1 AND B = 2) OR (A = 1 AND C = 3)",
+                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND A = 2",
+                "SELECT A FROM T WHERE A = 1 AND (A = 2 OR B = 3)",
+                "SELECT A FROM T WHERE NOT A = 1 AND NOT A = 2",
+                "SELECT A FROM T WHERE A = 1 AND NOT A = 1",
+                "SELECT A FROM T WHERE A = 1 AND A = 1 + B",
+                "SELECT A FROM T WHERE (A = 1) IS FALSE AND A = 2",
+                "SELECT A FROM T WHERE A = 1 AND B BETWEEN 1 AND 2",
+                "SELECT A FROM T WHERE A = 1 AND B = 2; SELECT A FROM T WHERE A = 1 AND C = 3",
+                "SELECT A FROM T WHERE A = 1 AND B = 2 GROUP BY A HAVING A = 1 AND C = 3",
+                "SELECT A FROM T WHERE 1 = 0 AND 1 = 0",
+                "SELECT CASE A WHEN 1 THEN 1 END FROM T",
+                "SELECT A FROM T GROUP BY A HAVING MAX(B) > 1 AND MAX(B) > 1");
+            AssertReason(null, ParameterBindingMode.OraclePositional, [
+                "SELECT A FROM T WHERE A = :p AND A = :p",
+                "SELECT A FROM T WHERE A = :p AND A <> :p"]);
+        }
+
+        [Fact]
+        public void DetectsMixedAndOr()
+        {
             AssertMixedAndOr(
-                "SELECT A FROM T WHERE A = :between AND B = 2 OR C = 3",
-                "SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = 2 OR C = 3");
-            AssertNullComparison("SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = NULL");
-            AssertMissingWhereClause("UPDATE T SET A = :where");
-            AssertAndInSetClause("UPDATE T SET A = :between AND B = 2 WHERE Id = @id");
+                "SELECT A FROM T WHERE A = 1 AND B = 2 OR C = 3",
+                "SELECT A FROM T WHERE A = 1 OR B = 2 AND C = 3",
+                "select a from t where a = 1 and b = 2 or c = 3",
+                "SELECT A FROM T WHERE (A = 1 AND B = 2 OR C = 3)",
+                "SELECT A FROM T WHERE D = 4 AND (A = 1 AND B = 2 OR C = 3)",
+                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND C = 3 OR D = 4",
+                "SELECT A FROM T WHERE A = 1\r\n  AND B = 2\r\n   OR C = 3",
+                "SELECT A FROM T GROUP BY A HAVING COUNT(*) > 1 AND MAX(B) = 2 OR MIN(B) = 0",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND U.B = 1 OR U.C = 2",
+                "SELECT CASE WHEN A = 1 OR B = 2 AND C = 3 THEN 1 END FROM T",
+                "SELECT A FROM T WHERE B IN (SELECT B FROM U WHERE C = 1 AND D = 2 OR E = 3)",
+                "UPDATE T SET A = 1 WHERE B = 2 AND C = 3 OR D = 4",
+                "DELETE FROM T WHERE B = 2 OR C = 3 AND D = 4",
+                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 AND C = 3 OR D = 4");
         }
 
         [Fact]
-        public void DetectsSameEmptyStrings()
+        public void DoesNotDetectAndOrSeparatedByParentheses()
         {
-            // Oracle では '' は NULL になるが、そう書くこと自体を誤りとして検出する。
-            AssertAlwaysTrue("SELECT A FROM T WHERE '' = ''");
+            AssertNotDetected(
+                "SELECT A FROM T WHERE (A = 1 AND B = 2) OR C = 3",
+                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3)",
+                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND (C = 3 OR D = 4)",
+                "SELECT A FROM T WHERE A = 1 AND B = 2 AND C = 3",
+                "SELECT A FROM T WHERE A = 1 OR B = 2 OR C = 3",
+                "SELECT A FROM T WHERE A = 1 AND B IN (SELECT B FROM U WHERE C = 1 OR D = 2)",
+                "SELECT A FROM T WHERE CASE WHEN A = 1 OR B = 2 THEN 1 END = 1 AND C = 3");
+        }
+
+        [Fact]
+        public void DoesNotDetectAndOfBetween()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 OR C = 3",
+                "SELECT A FROM T WHERE B NOT BETWEEN 1 AND 2 OR C BETWEEN 3 AND 4",
+                "SELECT A FROM T WHERE B BETWEEN SYMMETRIC 2 AND 1 OR C = 3");
+        }
+
+        [Fact]
+        public void DoesNotDetectAndOrInDifferentClauses()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = 1 AND B = 2 GROUP BY A HAVING COUNT(*) > 1 OR MAX(B) = 2",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND T.B = U.B JOIN V ON V.A = T.A OR V.B = T.B",
+                "SELECT A FROM T JOIN U ON T.A = U.A AND T.B = U.B WHERE T.C = 1 OR T.D = 2",
+                "SELECT CASE WHEN A = 1 AND B = 2 THEN 1 WHEN C = 3 OR D = 4 THEN 2 END FROM T",
+                "SELECT A FROM T WHERE A = 1 AND B = 2; SELECT A FROM T WHERE C = 3 OR D = 4",
+                "SELECT A FROM T WHERE A = 1 AND B = 2 UNION SELECT A FROM U WHERE C = 3 OR D = 4",
+                "SELECT A FROM T WHERE A = 'x AND y' OR B = 2",
+                "SELECT A FROM T WHERE A = 1 OR B = 2 -- AND C = 3");
         }
 
         [Fact]
@@ -254,20 +700,6 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DoesNotDetectNullInFunctionOrArray()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE F(NULL) = A",
-                "SELECT A FROM T WHERE F((NULL)) = A",
-                "SELECT A FROM T WHERE \"F\" (NULL) = A",
-                "SELECT A FROM T WHERE A = F((NULL))",
-                "SELECT A FROM T WHERE ARRAY[NULL] = ARRAY[1]",
-                "SELECT A FROM T WHERE (NULL) <=> A",
-                "SELECT A FROM T WHERE A <=> ((NULL))",
-                "SELECT A FROM T WHERE (:null) = A");
-        }
-
-        [Fact]
         public void DetectsNullComparisonsInAnyCondition()
         {
             AssertNullComparison(
@@ -281,42 +713,6 @@ namespace DataAccessTracing.Tests
                 "UPDATE T SET A = 1 WHERE B = NULL",
                 "DELETE FROM T WHERE A = NULL",
                 "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED AND T.B = NULL THEN DELETE");
-        }
-
-        [Fact]
-        public void DoesNotDetectNullAssignments()
-        {
-            AssertNotDetected(
-                "UPDATE T SET A = NULL WHERE B = @b",
-                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1), B = NULL WHERE D = @d",
-                "INSERT INTO T (A) VALUES (NULL)",
-                "INSERT INTO T (A) VALUES (1) ON DUPLICATE KEY UPDATE A = NULL",
-                "INSERT INTO T (A) VALUES (1) ON CONFLICT (A) DO UPDATE SET B = NULL",
-                "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED THEN UPDATE SET B = NULL",
-                "SELECT CASE WHEN A = 1 THEN NULL ELSE NULL END FROM T WHERE B = @b",
-                "SELECT A FROM T WHERE B = CASE WHEN C = 1 THEN NULL END",
-                "EXEC P @a = NULL",
-                "DECLARE @a INT = NULL",
-                "SET @a = NULL",
-                "SELECT NULL");
-        }
-
-        [Fact]
-        public void DoesNotDetectCorrectNullChecks()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE A IS NULL",
-                "SELECT A FROM T WHERE A IS NOT NULL",
-                "SELECT A FROM T WHERE A <=> NULL",
-                "SELECT A FROM T WHERE A IS NOT DISTINCT FROM NULL",
-                "SELECT A FROM T WHERE COALESCE(A, NULL) = 1",
-                "SELECT A FROM T WHERE NULLIF(A, 0) = 1",
-                "SELECT A FROM T WHERE A = 'NULL'",
-                "SELECT A FROM T WHERE A = \"NULL\"",
-                "SELECT A FROM T WHERE A = 1 -- = NULL",
-                "SELECT A FROM T WHERE :null = 1",
-                "SELECT A FROM T WHERE A = :null",
-                "SELECT A FROM T WHERE @null = 1");
         }
 
         [Fact]
@@ -363,31 +759,6 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DoesNotDetectValidNullInCase()
-        {
-            AssertNotDetected(
-                "SELECT CASE WHEN A IS NULL THEN 1 END FROM T",
-                "SELECT CASE WHEN A IS NOT NULL THEN 1 END FROM T",
-                "SELECT CASE WHEN F(NULL) THEN 1 END FROM T",
-                "SELECT CASE WHEN F((NULL)) THEN 1 END FROM T",
-                "SELECT CASE WHEN F(1, NULL) THEN 1 END FROM T",
-                "SELECT CASE WHEN F(1, NULL, 2) THEN 1 END FROM T",
-                "SELECT CASE A WHEN COALESCE(B, NULL) THEN 1 END FROM T",
-                "SELECT CASE A WHEN (SELECT NULL) THEN 1 END FROM T",
-                "SELECT CASE A WHEN ARRAY[NULL] THEN 1 END FROM T",
-                "SELECT CASE A WHEN ARRAY[(NULL)] THEN 1 END FROM T",
-                "SELECT CASE A WHEN (1, NULL) THEN 1 END FROM T",
-                "SELECT CASE A WHEN (1, NULL, 2) THEN 1 END FROM T",
-                "SELECT CASE A WHEN (1, (NULL), 2) THEN 1 END FROM T",
-                "SELECT CASE A WHEN NULL + 1 THEN 1 END FROM T",
-                "SELECT CASE WHEN NULL IS NULL THEN 1 END FROM T",
-                "SELECT CASE A WHEN 1 THEN NULL ELSE NULL END FROM T",
-                "SELECT CASE A WHEN :null THEN 1 END FROM T",
-                "SELECT CASE A WHEN 'NULL' THEN 1 END FROM T",
-                "SELECT CASE A WHEN \"NULL\" THEN 1 END FROM T");
-        }
-
-        [Fact]
         public void DetectsNullInInList()
         {
             AssertNullComparison(
@@ -421,6 +792,81 @@ namespace DataAccessTracing.Tests
                 "UPDATE T SET A = 1 WHERE B IN (1, NULL)",
                 "DELETE FROM T WHERE A NOT IN (NULL)",
                 "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED AND T.B IN (1, NULL) THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectNullInFunctionOrArray()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE F(NULL) = A",
+                "SELECT A FROM T WHERE F((NULL)) = A",
+                "SELECT A FROM T WHERE \"F\" (NULL) = A",
+                "SELECT A FROM T WHERE A = F((NULL))",
+                "SELECT A FROM T WHERE ARRAY[NULL] = ARRAY[1]",
+                "SELECT A FROM T WHERE (NULL) <=> A",
+                "SELECT A FROM T WHERE A <=> ((NULL))",
+                "SELECT A FROM T WHERE (:null) = A");
+        }
+
+        [Fact]
+        public void DoesNotDetectNullAssignments()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = NULL WHERE B = @b",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1), B = NULL WHERE D = @d",
+                "INSERT INTO T (A) VALUES (NULL)",
+                "INSERT INTO T (A) VALUES (1) ON DUPLICATE KEY UPDATE A = NULL",
+                "INSERT INTO T (A) VALUES (1) ON CONFLICT (A) DO UPDATE SET B = NULL",
+                "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED THEN UPDATE SET B = NULL",
+                "SELECT CASE WHEN A = 1 THEN NULL ELSE NULL END FROM T WHERE B = @b",
+                "SELECT A FROM T WHERE B = CASE WHEN C = 1 THEN NULL END",
+                "EXEC P @a = NULL",
+                "DECLARE @a INT = NULL",
+                "SET @a = NULL",
+                "SELECT NULL");
+        }
+
+        [Fact]
+        public void DoesNotDetectCorrectNullChecks()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A IS NULL",
+                "SELECT A FROM T WHERE A IS NOT NULL",
+                "SELECT A FROM T WHERE A <=> NULL",
+                "SELECT A FROM T WHERE A IS NOT DISTINCT FROM NULL",
+                "SELECT A FROM T WHERE COALESCE(A, NULL) = 1",
+                "SELECT A FROM T WHERE NULLIF(A, 0) = 1",
+                "SELECT A FROM T WHERE A = 'NULL'",
+                "SELECT A FROM T WHERE A = \"NULL\"",
+                "SELECT A FROM T WHERE A = 1 -- = NULL",
+                "SELECT A FROM T WHERE :null = 1",
+                "SELECT A FROM T WHERE A = :null",
+                "SELECT A FROM T WHERE @null = 1");
+        }
+
+        [Fact]
+        public void DoesNotDetectValidNullInCase()
+        {
+            AssertNotDetected(
+                "SELECT CASE WHEN A IS NULL THEN 1 END FROM T",
+                "SELECT CASE WHEN A IS NOT NULL THEN 1 END FROM T",
+                "SELECT CASE WHEN F(NULL) THEN 1 END FROM T",
+                "SELECT CASE WHEN F((NULL)) THEN 1 END FROM T",
+                "SELECT CASE WHEN F(1, NULL) THEN 1 END FROM T",
+                "SELECT CASE WHEN F(1, NULL, 2) THEN 1 END FROM T",
+                "SELECT CASE A WHEN COALESCE(B, NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (SELECT NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN ARRAY[NULL] THEN 1 END FROM T",
+                "SELECT CASE A WHEN ARRAY[(NULL)] THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1, NULL) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1, NULL, 2) THEN 1 END FROM T",
+                "SELECT CASE A WHEN (1, (NULL), 2) THEN 1 END FROM T",
+                "SELECT CASE A WHEN NULL + 1 THEN 1 END FROM T",
+                "SELECT CASE WHEN NULL IS NULL THEN 1 END FROM T",
+                "SELECT CASE A WHEN 1 THEN NULL ELSE NULL END FROM T",
+                "SELECT CASE A WHEN :null THEN 1 END FROM T",
+                "SELECT CASE A WHEN 'NULL' THEN 1 END FROM T",
+                "SELECT CASE A WHEN \"NULL\" THEN 1 END FROM T");
         }
 
         [Fact]
@@ -553,183 +999,6 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DetectsDuplicateCondition()
-        {
-            AssertDuplicateCondition(
-                "SELECT A FROM T WHERE A = @a AND A = @a",
-                "SELECT A FROM T WHERE FirstName = @name OR FirstName = @name",
-                "SELECT A FROM T WHERE A = 1 AND 1 = A",
-                "SELECT A FROM T WHERE A = 1 AND A = 1.0",
-                "SELECT A FROM T WHERE A = +1 AND A = 1",
-                "SELECT A FROM T WHERE A < 10 AND 10 > A",
-                "SELECT A FROM T WHERE A <> 1 AND A != 1",
-                "SELECT A FROM T WHERE (A = @a) AND (A = @a)",
-                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3) AND A = 1",
-                "SELECT A FROM T WHERE A = 1 AND B = CASE WHEN C = 1 THEN 1 ELSE 2 END AND A = 1",
-                "SELECT A FROM T WHERE A IS NULL OR A IS NULL",
-                "SELECT A FROM T WHERE A IS NOT NULL AND A IS NOT NULL",
-                "SELECT A FROM T WHERE A = :p AND A = :p",
-                "SELECT A FROM T WHERE A = 'x' OR A = 'x'",
-                "SELECT A FROM T WHERE (A < B AND B > A)",
-                "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND T.K1 = U.K1",
-                "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND U.K1 = T.K1",
-                "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 1",
-                "SELECT CASE WHEN A = 1 OR A = 1 THEN 1 END FROM T");
-        }
-
-        [Fact]
-        public void DetectsContradictoryCondition()
-        {
-            AssertContradictoryCondition(
-                "SELECT A FROM T WHERE Status = 1 AND Status = 2",
-                "SELECT A FROM T WHERE Status = 1 AND 2 = Status",
-                "SELECT A FROM T WHERE Status = 1 AND Status = 1.5",
-                "SELECT A FROM T WHERE Status = 'open' AND Status = 'closed'",
-                "SELECT A FROM T WHERE A = @a AND A <> @a",
-                "SELECT A FROM T WHERE A = @a AND A != @a",
-                "SELECT A FROM T WHERE A = @a AND @a <> A",
-                "SELECT A FROM T WHERE A = B AND B <> A",
-                "SELECT A FROM T WHERE A = 1 AND A > 1",
-                "SELECT A FROM T WHERE A = 1 AND A < 1",
-                "SELECT A FROM T WHERE A < 1 AND A > 1",
-                "SELECT A FROM T WHERE A < 1 AND A >= 1",
-                "SELECT A FROM T WHERE A > 1 AND A <= 1",
-                "SELECT A FROM T WHERE (A = 1) AND (A = 2)",
-                "SELECT A FROM T WHERE ((A = 1)) AND A = 2",
-                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3) AND A = 2",
-                "SELECT A FROM T WHERE A IS NULL AND A IS NOT NULL",
-                "SELECT A FROM T WHERE A IS NOT NULL AND A IS NULL",
-                "SELECT A FROM T JOIN U ON T.A = 1 AND T.A = 2",
-                "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 2",
-                "SELECT CASE WHEN A = 1 AND A = 2 THEN 1 END FROM T",
-                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND T.Status = 1 AND T.Status = 2 THEN DELETE");
-        }
-
-        [Fact]
-        public void DoesNotDetectUnrelatedOrCompatibleConditions()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE Status = 1 OR Status = 2",
-                "SELECT A FROM T WHERE A = @a OR A <> @a",
-                "SELECT A FROM T WHERE A IS NULL OR A IS NOT NULL",
-                "SELECT A FROM T WHERE A = 1 AND A >= 1",
-                "SELECT A FROM T WHERE A <= 1 AND A >= 1",
-                "SELECT A FROM T WHERE A <> 1 AND A > 1",
-                "SELECT A FROM T WHERE A <> 1 AND A <> 2",
-                "SELECT A FROM T WHERE A = 'a' AND A = 'A'",
-                "SELECT A FROM T WHERE A = 'a' AND A = 'a '",
-                "SELECT A FROM T WHERE A = 'ア' AND A = 'ｱ'",
-                "SELECT A FROM T WHERE A = 'e' AND A = 'é'",
-                "SELECT A FROM T WHERE A = 1 AND A = '1'",
-                "SELECT A FROM T WHERE A = 1 AND a = 1",
-                "SELECT A FROM T WHERE T.A = 1 AND A = 1",
-                "SELECT A FROM T WHERE A = ? AND A = ?",
-                "SELECT A FROM T WHERE (A = 1 AND B = 2) OR (A = 1 AND C = 3)",
-                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND A = 2",
-                "SELECT A FROM T WHERE A = 1 AND (A = 2 OR B = 3)",
-                "SELECT A FROM T WHERE NOT A = 1 AND NOT A = 2",
-                "SELECT A FROM T WHERE A = 1 AND NOT A = 1",
-                "SELECT A FROM T WHERE A = 1 AND A = 1 + B",
-                "SELECT A FROM T WHERE (A = 1) IS FALSE AND A = 2",
-                "SELECT A FROM T WHERE A = 1 AND B BETWEEN 1 AND 2",
-                "SELECT A FROM T WHERE A = 1 AND B = 2; SELECT A FROM T WHERE A = 1 AND C = 3",
-                "SELECT A FROM T WHERE A = 1 AND B = 2 GROUP BY A HAVING A = 1 AND C = 3",
-                "SELECT A FROM T WHERE 1 = 0 AND 1 = 0",
-                "SELECT CASE A WHEN 1 THEN 1 END FROM T",
-                "SELECT A FROM T GROUP BY A HAVING MAX(B) > 1 AND MAX(B) > 1");
-            AssertReason(null, ParameterBindingMode.OraclePositional, [
-                "SELECT A FROM T WHERE A = :p AND A = :p",
-                "SELECT A FROM T WHERE A = :p AND A <> :p"]);
-        }
-
-        [Fact]
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0300")]
-        public void ReturnsAllReasonsInOrder()
-        {
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.DuplicateCondition, ProblematicCommandTextReason.ContradictoryCondition },
-                CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND A = 1 AND A = 2", ParameterBindingMode.Named).ToArray());
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.MixedAndOr },
-                CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND B = 2 OR A = 1 AND C = 3", ParameterBindingMode.Named).ToArray());
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.MixedAndOr, ProblematicCommandTextReason.NullComparison },
-                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.SelfComparison },
-                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND A = A", ParameterBindingMode.Named).ToArray());
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.AndInSetClause },
-                CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2", ParameterBindingMode.Named).ToArray());
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
-                CommandTextValidator.Validate("UPDATE T SET A = 1, A = 2", ParameterBindingMode.Named).ToArray());
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.AndInSetClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
-                CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2, A = 3 WHERE Id = @id", ParameterBindingMode.Named).ToArray());
-            Assert.Equal(
-                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy },
-                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
-            Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
-        }
-
-        [Fact]
-        public void DetectsMixedAndOr()
-        {
-            AssertMixedAndOr(
-                "SELECT A FROM T WHERE A = 1 AND B = 2 OR C = 3",
-                "SELECT A FROM T WHERE A = 1 OR B = 2 AND C = 3",
-                "select a from t where a = 1 and b = 2 or c = 3",
-                "SELECT A FROM T WHERE (A = 1 AND B = 2 OR C = 3)",
-                "SELECT A FROM T WHERE D = 4 AND (A = 1 AND B = 2 OR C = 3)",
-                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND C = 3 OR D = 4",
-                "SELECT A FROM T WHERE A = 1\r\n  AND B = 2\r\n   OR C = 3",
-                "SELECT A FROM T GROUP BY A HAVING COUNT(*) > 1 AND MAX(B) = 2 OR MIN(B) = 0",
-                "SELECT A FROM T JOIN U ON T.A = U.A AND U.B = 1 OR U.C = 2",
-                "SELECT CASE WHEN A = 1 OR B = 2 AND C = 3 THEN 1 END FROM T",
-                "SELECT A FROM T WHERE B IN (SELECT B FROM U WHERE C = 1 AND D = 2 OR E = 3)",
-                "UPDATE T SET A = 1 WHERE B = 2 AND C = 3 OR D = 4",
-                "DELETE FROM T WHERE B = 2 OR C = 3 AND D = 4",
-                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 AND C = 3 OR D = 4");
-        }
-
-        [Fact]
-        public void DoesNotDetectAndOrSeparatedByParentheses()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE (A = 1 AND B = 2) OR C = 3",
-                "SELECT A FROM T WHERE A = 1 AND (B = 2 OR C = 3)",
-                "SELECT A FROM T WHERE (A = 1 OR B = 2) AND (C = 3 OR D = 4)",
-                "SELECT A FROM T WHERE A = 1 AND B = 2 AND C = 3",
-                "SELECT A FROM T WHERE A = 1 OR B = 2 OR C = 3",
-                "SELECT A FROM T WHERE A = 1 AND B IN (SELECT B FROM U WHERE C = 1 OR D = 2)",
-                "SELECT A FROM T WHERE CASE WHEN A = 1 OR B = 2 THEN 1 END = 1 AND C = 3");
-        }
-
-        [Fact]
-        public void DoesNotDetectAndOfBetween()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 OR C = 3",
-                "SELECT A FROM T WHERE B NOT BETWEEN 1 AND 2 OR C BETWEEN 3 AND 4",
-                "SELECT A FROM T WHERE B BETWEEN SYMMETRIC 2 AND 1 OR C = 3");
-        }
-
-        [Fact]
-        public void DoesNotDetectAndOrInDifferentClauses()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE A = 1 AND B = 2 GROUP BY A HAVING COUNT(*) > 1 OR MAX(B) = 2",
-                "SELECT A FROM T JOIN U ON T.A = U.A AND T.B = U.B JOIN V ON V.A = T.A OR V.B = T.B",
-                "SELECT A FROM T JOIN U ON T.A = U.A AND T.B = U.B WHERE T.C = 1 OR T.D = 2",
-                "SELECT CASE WHEN A = 1 AND B = 2 THEN 1 WHEN C = 3 OR D = 4 THEN 2 END FROM T",
-                "SELECT A FROM T WHERE A = 1 AND B = 2; SELECT A FROM T WHERE C = 3 OR D = 4",
-                "SELECT A FROM T WHERE A = 1 AND B = 2 UNION SELECT A FROM U WHERE C = 3 OR D = 4",
-                "SELECT A FROM T WHERE A = 'x AND y' OR B = 2",
-                "SELECT A FROM T WHERE A = 1 OR B = 2 -- AND C = 3");
-        }
-
-        [Fact]
         public void DetectsAndInSetClause()
         {
             AssertAndInSetClause(
@@ -849,275 +1118,6 @@ namespace DataAccessTracing.Tests
                 "SELECT 'DELETE FROM T' FROM U WHERE A = @a",
                 "SELECT A FROM T WHERE B = @b -- DELETE FROM T",
                 "INSERT INTO T (A) VALUES (1)");
-        }
-
-        [Fact]
-        public void DetectsInUpdateAndDelete()
-        {
-            AssertAlwaysTrue(
-                "UPDATE T SET A = 1 WHERE 1 = 1",
-                "DELETE FROM T WHERE 1 = 1",
-                "SELECT 1; DELETE FROM T WHERE 1 = 1");
-        }
-
-        [Fact]
-        public void DoesNotDetectConditionsThatAreNotAlwaysTrue()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE 1 = 0",
-                "SELECT A FROM T WHERE 2 < 1",
-                "SELECT A FROM T WHERE 1 <> 1",
-                "SELECT A FROM T WHERE 'a' <> 'a'",
-                "SELECT A FROM T WHERE FALSE");
-        }
-
-        [Fact]
-        public void DoesNotDetectStringComparisonsThatDependOnCollation()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE 'a' = 'A'",
-                "SELECT A FROM T WHERE 'a' <> 'b'",
-                "SELECT A FROM T WHERE 'b' > 'a'",
-                "SELECT A FROM T WHERE 1 = '1'");
-        }
-
-        [Fact]
-        public void DoesNotDetectParametersAndColumnsComparedWithLiterals()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE @p = 1",
-                "SELECT A FROM T WHERE 1 = @p",
-                "SELECT A FROM T WHERE :p = 1",
-                "SELECT A FROM T WHERE ? = 1",
-                "SELECT A FROM T WHERE $1 = 1",
-                "SELECT A FROM T WHERE A = 1",
-                "SELECT A FROM T WHERE TRUE_FLAG = 1");
-        }
-
-        [Fact]
-        public void DetectsSameColumns()
-        {
-            AssertSelfComparison(
-                "SELECT A FROM T WHERE A = A",
-                "SELECT A FROM T WHERE A=A AND B = @b",
-                "SELECT A FROM T WHERE T.A = T.A",
-                "SELECT A FROM T WHERE dbo.T.A = dbo.T.A",
-                "SELECT A FROM T WHERE \"A\" = \"A\"",
-                "SELECT A FROM T WHERE [A] = [A]",
-                "SELECT A FROM T WHERE `A` = `A`",
-                "SELECT A FROM T WHERE (A = A)",
-                "SELECT A FROM T WHERE A >= A",
-                "SELECT A FROM T WHERE A <= A ORDER BY A");
-        }
-
-        [Fact]
-        public void DetectsSameParameters()
-        {
-            AssertSelfComparison(
-                "SELECT A FROM T WHERE @p = @p",
-                "SELECT A FROM T WHERE :p = :p",
-                "SELECT A FROM T WHERE $1 = $1");
-            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE @p = @p"]);
-        }
-
-        [Fact]
-        public void DoesNotDetectDifferentColumnsAndParameters()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE A = B",
-                "SELECT A FROM T WHERE A = a",
-                "SELECT A FROM T WHERE T.A = A",
-                "SELECT A FROM T WHERE T.A = U.A",
-                "SELECT A FROM T WHERE \"A\" = A",
-                "SELECT A FROM T WHERE @p = @q",
-                "SELECT A FROM T WHERE @p = :p");
-        }
-
-        [Fact]
-        public void DoesNotDetectPositionalPlaceholders()
-        {
-            // 位置指定のプレースホルダーは、同じ字面でも別々の値が割り当てられる。
-            AssertNotDetected("SELECT A FROM T WHERE ? = ?");
-            AssertReason(null, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE :p = :p", "SELECT A FROM T WHERE :1 = :1"]);
-            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE A = A"]);
-        }
-
-        [Fact]
-        public void DoesNotDetectSelfComparisonsThatAreNeverTrue()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE A <> A",
-                "SELECT A FROM T WHERE A != A",
-                "SELECT A FROM T WHERE A < A",
-                "SELECT A FROM T WHERE A > A");
-        }
-
-        [Fact]
-        public void DoesNotDetectSelfComparisonsInExpressions()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE A = A + 1",
-                "SELECT A FROM T WHERE A + 1 = A",
-                "SELECT A FROM T WHERE F(A) = F(A)",
-                "SELECT A FROM T WHERE A = A(1)",
-                "SELECT A FROM T WHERE T . A = T . A");
-        }
-
-        [Fact]
-        public void DoesNotDetectExpressions()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE 1 + 1 = 2",
-                "SELECT A FROM T WHERE 1 = 1 + A",
-                "SELECT A FROM T WHERE TRUE = A",
-                "SELECT A FROM T WHERE 1 = 1e3",
-                "SELECT A FROM T WHERE 1 < > 2");
-        }
-
-        [Fact]
-        public void DetectsLaterConditionsAndParenthesizedConditions()
-        {
-            AssertAlwaysTrue(
-                "SELECT A FROM T WHERE A = @a AND 1 = 1",
-                "SELECT A FROM T WHERE A = @a OR 1 = 1",
-                "SELECT A FROM T WHERE A = @a AND (1 = 1 OR B = @b)",
-                "SELECT A FROM T WHERE (A = @a) OR (TRUE)",
-                "SELECT A FROM T WHERE B BETWEEN 1 AND 2 AND 1 = 1");
-            AssertSelfComparison(
-                "SELECT A FROM T WHERE B = 1 AND A = A",
-                "SELECT A FROM T WHERE A = @a AND B = B",
-                "SELECT A FROM T WHERE A = @a AND ((B = B) OR C = @c)",
-                "SELECT A FROM T WHERE A = (SELECT B FROM U WHERE C = 1) AND D = D",
-                "SELECT A FROM T WHERE A IS DISTINCT FROM B AND C = C");
-        }
-
-        [Fact]
-        public void DetectsConditionsInOnClause()
-        {
-            AssertAlwaysTrue(
-                "SELECT A FROM T JOIN U ON 1 = 1 AND T.Id = U.Id",
-                "SELECT A FROM T JOIN U ON (1 = 1) OR T.Id = U.Id",
-                "SELECT A FROM T JOIN U ON (1 = 1 AND T.Id = U.Id)",
-                "SELECT A FROM T JOIN U ON T.Id = U.Id AND 1 = 1 INNER JOIN V ON V.Id = U.Id",
-                "MERGE INTO T USING U ON 1 = 1 WHEN MATCHED THEN UPDATE SET T.A = U.A",
-                "MERGE INTO T USING U ON TRUE WHEN MATCHED THEN DELETE",
-                "MERGE INTO T USING (SELECT @a AS A FROM U JOIN V ON U.Id = V.Id) S ON (1 = 1) WHEN MATCHED THEN UPDATE SET T.A = S.A",
-                "MERGE INTO T USING U AS S ON 1 = 1 WHEN MATCHED THEN UPDATE SET T.A = S.A; SELECT A FROM T JOIN U ON 1 = 1",
-                "MERGE INTO T USING U JOIN V ON U.Id = V.Id ON 1 = 1 WHEN MATCHED THEN DELETE",
-                "MERGE INTO T USING U LEFT JOIN V ON U.Id = V.Id JOIN W ON W.Id = V.Id ON TRUE WHEN MATCHED THEN DELETE",
-                "MERGE INTO T USING U JOIN V USING (Id) ON 1 = 1 WHEN MATCHED THEN DELETE",
-                "MERGE INTO T USING U CROSS JOIN V ON 1 = 1 WHEN MATCHED THEN DELETE",
-                "MERGE INTO T USING U NATURAL LEFT JOIN V ON 1 = 1 WHEN MATCHED THEN DELETE");
-            AssertSelfComparison(
-                "SELECT A FROM T JOIN U ON T.Id = T.Id",
-                "SELECT A FROM T JOIN U ON T.Id = U.Id AND T.Key = T.Key LEFT JOIN V ON V.Id = U.Id",
-                "UPDATE T JOIN U ON T.Id = T.Id SET T.A = 1",
-                "MERGE INTO T USING U ON T.Id = T.Id WHEN MATCHED THEN DELETE");
-        }
-
-        [Fact]
-        public void DoesNotDetectConstantOnlyJoinCondition()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T JOIN U ON TRUE",
-                "SELECT A FROM T JOIN U ON 1 = 1",
-                "SELECT A FROM T JOIN U ON (1 = 1)",
-                "SELECT A FROM T JOIN U ON 1 = 1 WHERE T.A = 1",
-                "SELECT A FROM T LEFT JOIN LATERAL (SELECT B FROM U WHERE U.Id = T.Id) X ON TRUE WHERE T.A = 1",
-                "SELECT A FROM T LEFT JOIN U ON TRUE LEFT JOIN V ON V.Id = U.Id",
-                "SELECT A FROM T JOIN U USING (Id) JOIN V ON TRUE",
-                "SELECT A FROM T STRAIGHT_JOIN U ON TRUE",
-                "SELECT A FROM T CROSS JOIN U JOIN V ON TRUE",
-                "SELECT A FROM T LEFT HASH JOIN U ON 1 = 1",
-                "SELECT A FROM T JOIN U JOIN V ON U.Id = V.Id ON TRUE",
-                "MERGE INTO T USING U JOIN V ON TRUE ON T.Id = V.Id WHEN MATCHED THEN DELETE");
-        }
-
-        [Fact]
-        public void DetectsConditionsInHavingClause()
-        {
-            AssertAlwaysTrue(
-                "SELECT A FROM T GROUP BY A HAVING 1 = 1",
-                "SELECT A FROM T GROUP BY A HAVING COUNT(*) > 0 OR 1 = 1");
-            AssertSelfComparison(
-                "SELECT A FROM T GROUP BY A HAVING A = A");
-        }
-
-        [Fact]
-        public void DetectsConditionsInWhenClause()
-        {
-            AssertAlwaysTrue(
-                "SELECT CASE WHEN 1 = 1 THEN A END FROM T",
-                "SELECT CASE WHEN 1 = 1 THEN 1 END FROM T",
-                "SELECT CASE WHEN TRUE THEN 1 END FROM T",
-                "SELECT CASE A WHEN 1 THEN CASE WHEN TRUE THEN 2 END END FROM T");
-            AssertSelfComparison(
-                "SELECT CASE WHEN A = 1 OR B = B THEN 1 END FROM T",
-                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND T.A = T.A THEN DELETE");
-        }
-
-        [Fact]
-        public void DoesNotDetectConditionAfterNot()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE NOT 1 = 0",
-                "SELECT A FROM T WHERE NOT TRUE",
-                "SELECT A FROM T WHERE NOT (1 = 1)",
-                "SELECT A FROM T WHERE NOT A = A");
-        }
-
-        [Fact]
-        public void DoesNotDetectSimpleCaseAndCaseResults()
-        {
-            AssertNotDetected(
-                "SELECT CASE IsActive WHEN TRUE THEN 'Yes' ELSE 'No' END FROM T",
-                "SELECT CASE IsActive WHEN (TRUE) THEN 1 END FROM T",
-                "SELECT CASE A WHEN B = B THEN 1 END FROM T",
-                "SELECT CASE (A) WHEN TRUE THEN 1 END FROM T",
-                "SELECT CASE A WHEN 1 THEN 'a' WHEN TRUE THEN 'b' END FROM T",
-                "SELECT CASE WHEN A = 1 THEN TRUE ELSE TRUE END FROM T",
-                "SELECT CASE WHEN A = 1 THEN B = B END FROM T");
-        }
-
-        [Fact]
-        public void DoesNotDetectOutsideConditionClause()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T",
-                "SELECT 1 = 1",
-                "SELECT TRUE FROM T",
-                "SELECT A = A FROM T",
-                "UPDATE T SET A = 1 WHERE B = @b",
-                "UPDATE T SET A = (1 = 1) WHERE B = @b",
-                "INSERT INTO T (A) VALUES (TRUE)",
-                "SELECT A FROM T WHERE B BETWEEN 1 AND 2",
-                "SELECT A FROM T WHERE B BETWEEN 1 AND TRUE",
-                "SELECT A FROM T WHERE F(TRUE) = 1",
-                "SELECT A FROM T WHERE F((TRUE)) = 1",
-                "SELECT A FROM T WHERE A IN (TRUE)",
-                "SELECT A FROM T WHERE A = (TRUE)",
-                "SELECT A FROM T WHERE A = (1 = 1)");
-        }
-
-        [Fact]
-        public void DoesNotDetectOperatorContinuationsInLaterConditions()
-        {
-            AssertNotDetected(
-                "SELECT A FROM T WHERE B = 1 AND (TRUE) IS FALSE",
-                "SELECT A FROM T WHERE B = 1 AND (1 = 1) = FALSE",
-                "SELECT A FROM T WHERE B = 1 AND A = A + 1",
-                "SELECT A FROM T WHERE B = 1 AND A = A COLLATE Latin1_General_CS_AS");
-        }
-
-        [Fact]
-        public void DoesNotDetectInLiteralsAndComments()
-        {
-            AssertNotDetected(
-                "SELECT 'WHERE 1 = 1' FROM T",
-                "SELECT A FROM T -- WHERE 1 = 1",
-                "SELECT A FROM T /* WHERE 1 = 1 */",
-                "SELECT [WHERE] FROM T",
-                "SELECT A AS \"WHERE\" FROM T");
         }
 
         [Fact]

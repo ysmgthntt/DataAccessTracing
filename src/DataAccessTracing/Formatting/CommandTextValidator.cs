@@ -55,14 +55,15 @@ namespace DataAccessTracing.Formatting
         }
 
         // コマンドテキストの書き方の誤りの理由を、次の一覧の順に返す (同じ理由を複数回返すこともある)。
-        // ただし、条件の問題 (AlwaysTrueCondition から ContradictoryCondition まで) は、 1 回の走査でコマンドテキスト上の位置の順に返す。
+        // ただし、条件の問題 (AlwaysTrueCondition から MixedAndOr まで) は 1 回の走査で見つけた順に返す。 DuplicateCondition と ContradictoryCondition は、括弧などの段が終わったときにこの順で返す。
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
         // ValidationSuppressedCommandTextHashes などで抑止された理由の後も、続けて別の理由を検査できるようにするため。
+        // 検査を追加するときは、 ProblematicCommandTextReason の並びも合わせる。
         // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
         // - SelfComparison: 条件を書く句の中の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
-        // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
         // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2 など)
+        // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
