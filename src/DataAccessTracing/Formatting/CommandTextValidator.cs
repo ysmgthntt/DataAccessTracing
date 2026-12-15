@@ -59,7 +59,7 @@ namespace DataAccessTracing.Formatting
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
         // ValidationSuppressedCommandTextHashes などで抑止された理由の後も、続けて別の理由を検査できるようにするため。
         // 検査を追加するときは、 ProblematicCommandTextReason の並びも合わせる。
-        // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
+        // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士・真偽値同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a'、 TRUE = TRUE など)
         // - SelfComparison: 条件を書く句の中の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
         // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2 など)
@@ -138,6 +138,9 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
+        // T.A のような修飾名を区切る . か。
+        private bool IsQualifierSeparator(int index) => IsSymbol(index, '.') && FollowsWithoutSpace(index);
+
         // 列 (T.A のように . で区切ったものを含む) やパラメーターを、コマンドテキスト上の文字列として読む。
         // 同じものかどうかは文字列が一致するかで判定するため、大文字と小文字の違いや別名による違い (A と a、 T.A と A など) は同じとみなさない。
         private bool TryReadReference(ref int index, out string reference)
@@ -145,8 +148,12 @@ namespace DataAccessTracing.Formatting
             // 識別子 (A、 "A"、 [A] など。数値のリテラルを除く) か。 @p や $1 のパラメーターも語として含む。
             // 位置指定の ? は、同じ字面でも別々の値が割り当てられるため含まない (Other の字句のため識別子にならない)。
             // NULL は識別子ではないため含まない (NULL = NULL は NullComparison とする)。
-            bool IsIdentifier(int index)
-                => (Is(index, SqlTokenKind.Word) && !IsDigits(index) && !IsWord(index, "NULL"))
+            // TRUE / FALSE も真偽値のリテラルのため含まない (TRUE = TRUE は NULL にならず常に真のため、 SelfComparison ではなく AlwaysTrueCondition とする)。
+            // ただし、 . で区切った名前の一部 (T.FALSE、 TRUE.A など) は列名などと分かるため含める。
+            // 修飾しない TRUE / FALSE は列名にもできる (SQL Server の SET TRUE = 1 など) が、リテラルと区別できないためリテラルとする。
+            bool IsIdentifier(int index, bool isQualified)
+                => (Is(index, SqlTokenKind.Word) && !IsDigits(index) && !IsWord(index, "NULL")
+                        && (isQualified || !(IsWord(index, "TRUE") || IsWord(index, "FALSE"))))
                     || (Is(index, SqlTokenKind.Quoted) && _commandText[_tokens[index].Start] is not ('\'' or '$'));
 
             reference = "";
@@ -160,9 +167,10 @@ namespace DataAccessTracing.Formatting
             }
             else
             {
-                if (!IsIdentifier(index++))
+                if (!IsIdentifier(index, IsQualifierSeparator(index + 1)))
                     return false;
-                while (IsSymbol(index, '.') && FollowsWithoutSpace(index) && IsIdentifier(index + 1) && FollowsWithoutSpace(index + 1))
+                index++;
+                while (IsQualifierSeparator(index) && IsIdentifier(index + 1, isQualified: true) && FollowsWithoutSpace(index + 1))
                     index += 2;
             }
             var last = _tokens[index - 1];
@@ -212,13 +220,19 @@ namespace DataAccessTracing.Formatting
         // 段の中で AND と OR がそろえば混在を返し、段が終わってから条件の重複と矛盾を判定する。
         private IEnumerable<ProblematicCommandTextReason> FindConditionProblems()
         {
-            // 数値 (符号と小数を含む) は decimal、文字列は引用符を含むテキストとして読む。
+            // 数値 (符号と小数を含む) は decimal、文字列は引用符を含むテキスト、 TRUE / FALSE は bool として読む。
+            // 修飾名の先頭の TRUE / FALSE (TRUE.A など) は、 TryReadReference と同じく識別子のためリテラルとしない。
             bool TryReadLiteral(ref int index, out object? value)
             {
                 value = null;
                 if (Is(index, SqlTokenKind.Quoted) && _commandText[_tokens[index].Start] == '\'')
                 {
                     value = TextOf(index++);
+                    return true;
+                }
+                if ((IsWord(index, "TRUE") || IsWord(index, "FALSE")) && !IsQualifierSeparator(index + 1))
+                {
+                    value = IsWord(index++, "TRUE");
                     return true;
                 }
 
@@ -259,10 +273,13 @@ namespace DataAccessTracing.Formatting
 
             // 文字列は照合順序によって比較の結果が変わるため ('a' = 'A' など)、同じ文字列同士の場合だけ比較できるものとする。
             // Oracle では '' が NULL になり '' = '' は真にならないが、そう書くこと自体が誤りのため検出する。
+            // 真偽値は、真偽値の型を持つデータベース (PostgreSQL、 MySQL、 SQLite など) で FALSE < TRUE となるため、そのとおりに比較する。
             static int? Compare(object? left, object? right)
             {
                 if (left is decimal leftNumber && right is decimal rightNumber)
                     return leftNumber.CompareTo(rightNumber);
+                if (left is bool leftBoolean && right is bool rightBoolean)
+                    return leftBoolean.CompareTo(rightBoolean);
                 return left is string && left.Equals(right) ? 0 : null;
             }
 
@@ -288,17 +305,17 @@ namespace DataAccessTracing.Formatting
             // 常に真になる条件を読み、 index を条件の後 (条件を囲む括弧を閉じた後) に進める。
             bool TryReadAlwaysTrueCondition(ref int index, int parenthesisDepth)
             {
-                if (IsWord(index, "TRUE"))
-                {
-                    index++;
-                }
-                else if (!(TryReadLiteral(ref index, out var left)
+                int start = index;
+                if (!(TryReadLiteral(ref index, out var left)
                     && TryReadOperator(ref index, out var op)
                     && TryReadLiteral(ref index, out var right)
                     && Compare(left, right) is int comparison
                     && Evaluate(comparison, op)))
                 {
-                    return false;
+                    // TRUE もリテラルとして読むため、比較でなければ単独の TRUE として読み直す。
+                    index = start;
+                    if (!(TryReadLiteral(ref index, out var value) && value is true))
+                        return false;
                 }
                 index = SkipCloseRoundParentheses(index, parenthesisDepth);
                 return IsConditionEnd(index);
@@ -482,6 +499,7 @@ namespace DataAccessTracing.Formatting
                             {
                                 decimal x when second.Literal is decimal y => x != y,
                                 string x when second.Literal is string y => AreDifferentStrings(x, y),
+                                bool x when second.Literal is bool y => x != y,
                                 _ => false,
                             };
                         }
