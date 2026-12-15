@@ -652,6 +652,28 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ProblematicCommandTextExceptionMessageForDuplicateCondition()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE A = @a AND A = @a", CommandType.Text, [],
+                nameof(ProblematicCommandTextExceptionMessageForDuplicateCondition), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.DuplicateCondition, ex.Reason);
+            Assert.Equal($"A condition is repeated at the same level. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
+        public void ProblematicCommandTextExceptionMessageForContradictoryCondition()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE Status = 1 AND Status = 2", CommandType.Text, [],
+                nameof(ProblematicCommandTextExceptionMessageForContradictoryCondition), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+            Assert.Equal(ProblematicCommandTextReason.ContradictoryCondition, ex.Reason);
+            Assert.Equal($"Conditions contradict each other at the same AND level and are never true. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextHashIsFirst16HexDigitsOfSha256WithLineBreaksNormalized()
         {
             // 期待値は PowerShell で計算した値: [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("SELECT A`nFROM T")))

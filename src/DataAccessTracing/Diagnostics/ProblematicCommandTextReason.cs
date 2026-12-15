@@ -75,5 +75,23 @@
         /// The named column then has no effect on sorting or grouping.
         /// </remarks>
         StringLiteralInOrderOrGroupBy,
+
+        /// <summary>
+        /// A simple condition occurs more than once at the same level.
+        /// </summary>
+        /// <remarks>
+        /// Conditions may be joined by AND or by OR.
+        /// Levels that mix the two operators are excluded.
+        /// </remarks>
+        DuplicateCondition,
+
+        /// <summary>
+        /// Two conditions joined by AND cannot both be true.
+        /// </summary>
+        /// <remarks>
+        /// This includes conflicting comparisons and opposite null checks.
+        /// Only conditions at the same level are compared.
+        /// </remarks>
+        ContradictoryCondition,
     }
 }
