@@ -16,6 +16,7 @@ namespace DataAccessTracing
         bool isParameterValidationEnabled = false,
         bool isCommandTextValidationEnabled = false,
         ValidationSuppression? validationSuppression = null,
+        LiteralVariationTracker? literalVariationTracker = null,
         bool isCallerMethodCaptureEnabled = true,
         string[]? stackTraceExcludedNamespacePrefixes = null,
         bool isAsyncCallerMethodResolutionEnabled = false,
@@ -43,6 +44,7 @@ namespace DataAccessTracing
         internal bool IsParameterValidationEnabled { get; private set; } = isParameterValidationEnabled;
         internal bool IsCommandTextValidationEnabled { get; } = isCommandTextValidationEnabled;
         internal ValidationSuppression ValidationSuppression { get; } = validationSuppression ?? ValidationSuppression.Empty;
+        internal LiteralVariationTracker? LiteralVariationTracker { get; } = literalVariationTracker;
 
         // 呼び出し元メソッドの取得
         internal bool IsCallerMethodCaptureEnabled { get; } = isCallerMethodCaptureEnabled;
@@ -95,8 +97,10 @@ namespace DataAccessTracing
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             var prefixes = options.GetNamespacePrefixes(nameof(options));
             var suppression = options.GetValidationSuppression(nameof(options));
+            // コマンドテキスト検証が無効な場合は、リテラルの値を覚えない。
+            var literalVariationTracker = options.IsCommandTextValidationEnabled ? new LiteralVariationTracker() : null;
             _current = new TracingContext(traceHandler, options.ParameterBindingMode, masking,
-                options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression,
+                options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression, literalVariationTracker,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
                 options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold),
                 options.RepeatedCommandThreshold);
