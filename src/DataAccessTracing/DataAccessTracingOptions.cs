@@ -20,23 +20,12 @@ namespace DataAccessTracing
 
         private readonly bool _isDefault;
 
-        // 検証・コピー済みの値と、その元になった公開プロパティの値の組。
-        // DefaultOptions は設定時に組を作り、それ以外は DefaultOptions の組を引き継ぐ。
-        // 公開プロパティが変更されていなければ (参照が同じなら)、TracingContext 作成時のコピーを避けてコピー済みの値を使う。
-        // コピー済みの値は変更せず (変更時はオブジェクトや配列ごと置き換える)、TracingContext には参照を渡すだけで作成時点の値を保持できる。
-
-        private SensitiveParameterMasking _sensitiveParameterMasking;
-        private IEnumerable<string> _sensitiveParameterMaskingSource;
-        private string[] _namespacePrefixArray;
-        private IEnumerable<string> _namespacePrefixArraySource;
-        private HashSet<string> _suppressedCommandTextHashes;
-        private IEnumerable<string> _suppressedCommandTextHashesSource;
-        private HashSet<string> _suppressedCallerMethods;
-        private IEnumerable<string> _suppressedCallerMethodsSource;
-        private HashSet<InvalidParameterReason> _suppressedInvalidParameterReasons;
-        private IEnumerable<InvalidParameterReason> _suppressedInvalidParameterReasonsSource;
-        private HashSet<ProblematicCommandTextReason> _suppressedProblematicCommandTextReasons;
-        private IEnumerable<ProblematicCommandTextReason> _suppressedProblematicCommandTextReasonsSource;
+        private CollectionSetting<string, SensitiveParameterMasking> _sensitiveParameterMasking;
+        private CollectionSetting<string, string[]> _namespacePrefixes;
+        private CollectionSetting<string, HashSet<string>> _suppressedCommandTextHashes;
+        private CollectionSetting<string, HashSet<string>> _suppressedCallerMethods;
+        private CollectionSetting<InvalidParameterReason, HashSet<InvalidParameterReason>> _suppressedInvalidParameterReasons;
+        private CollectionSetting<ProblematicCommandTextReason, HashSet<ProblematicCommandTextReason>> _suppressedProblematicCommandTextReasons;
 
         /// <summary>
         /// Initializes a new instance with the current values of <see cref="DataAccessTrace.DefaultOptions"/>.
@@ -47,39 +36,26 @@ namespace DataAccessTracing
 
         internal DataAccessTracingOptions(DataAccessTracingOptions source)
         {
-            // IsParameterInfoValueMaskingEnabled の setter がマスキングを作り直すため、プロパティより先に設定する。
-            _sensitiveParameterMasking = source._sensitiveParameterMasking;
-            _sensitiveParameterMaskingSource = source._sensitiveParameterMaskingSource;
-            _namespacePrefixArray = source._namespacePrefixArray;
-            _namespacePrefixArraySource = source._namespacePrefixArraySource;
-            _suppressedCommandTextHashes = source._suppressedCommandTextHashes;
-            _suppressedCommandTextHashesSource = source._suppressedCommandTextHashesSource;
-            _suppressedCallerMethods = source._suppressedCallerMethods;
-            _suppressedCallerMethodsSource = source._suppressedCallerMethodsSource;
-            _suppressedInvalidParameterReasons = source._suppressedInvalidParameterReasons;
-            _suppressedInvalidParameterReasonsSource = source._suppressedInvalidParameterReasonsSource;
-            _suppressedProblematicCommandTextReasons = source._suppressedProblematicCommandTextReasons;
-            _suppressedProblematicCommandTextReasonsSource = source._suppressedProblematicCommandTextReasonsSource;
-
             // ハンドラー
             TraceHandler = source.TraceHandler;
 
             // パラメーター
             ParameterBindingMode = source.ParameterBindingMode;
-            SensitiveParameterNameKeywords = source.SensitiveParameterNameKeywords;
+            // IsParameterInfoValueMaskingEnabled の setter がマスキングを参照するため、先に設定する。
+            _sensitiveParameterMasking = source._sensitiveParameterMasking;
             IsParameterInfoValueMaskingEnabled = source.IsParameterInfoValueMaskingEnabled;
 
             // 検証
             IsParameterValidationEnabled = source.IsParameterValidationEnabled;
             IsCommandTextValidationEnabled = source.IsCommandTextValidationEnabled;
-            ValidationSuppressedCommandTextHashes = source.ValidationSuppressedCommandTextHashes;
-            ValidationSuppressedCallerMethods = source.ValidationSuppressedCallerMethods;
-            ValidationSuppressedInvalidParameterReasons = source.ValidationSuppressedInvalidParameterReasons;
-            ValidationSuppressedProblematicCommandTextReasons = source.ValidationSuppressedProblematicCommandTextReasons;
+            _suppressedCommandTextHashes = source._suppressedCommandTextHashes;
+            _suppressedCallerMethods = source._suppressedCallerMethods;
+            _suppressedInvalidParameterReasons = source._suppressedInvalidParameterReasons;
+            _suppressedProblematicCommandTextReasons = source._suppressedProblematicCommandTextReasons;
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
-            StackTraceExcludedNamespacePrefixes = source.StackTraceExcludedNamespacePrefixes;
+            _namespacePrefixes = source._namespacePrefixes;
             IsAsyncCallerMethodResolutionEnabled = source.IsAsyncCallerMethodResolutionEnabled;
 
             // 検出のしきい値
@@ -90,14 +66,6 @@ namespace DataAccessTracing
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
         {
-            // IsParameterInfoValueMaskingEnabled の setter がマスキングを作り直すため、プロパティより先に設定する。
-            _sensitiveParameterMasking = new(SensitiveParameterMasking.DefaultKeywords, false);
-            _namespacePrefixArray = DefaultNamespacePrefixes;
-            _suppressedCommandTextHashes = [];
-            _suppressedCallerMethods = [];
-            _suppressedInvalidParameterReasons = [];
-            _suppressedProblematicCommandTextReasons = [];
-
             // プロパティは _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
 
             // ハンドラー
@@ -105,20 +73,22 @@ namespace DataAccessTracing
 
             // パラメーター
             ParameterBindingMode = ParameterBindingMode.Named;
-            SensitiveParameterNameKeywords = Array.AsReadOnly(SensitiveParameterMasking.DefaultKeywords);
+            // IsParameterInfoValueMaskingEnabled の setter がマスキングを参照するため、先に設定する。
+            var keywords = SensitiveParameterMasking.DefaultKeywords;
+            _sensitiveParameterMasking = new(keywords, new(keywords, false));
             IsParameterInfoValueMaskingEnabled = false;
 
             // 検証
             IsParameterValidationEnabled = false;
             IsCommandTextValidationEnabled = false;
-            ValidationSuppressedCommandTextHashes = Array.AsReadOnly<string>([]);
-            ValidationSuppressedCallerMethods = Array.AsReadOnly<string>([]);
-            ValidationSuppressedInvalidParameterReasons = Array.AsReadOnly<InvalidParameterReason>([]);
-            ValidationSuppressedProblematicCommandTextReasons = Array.AsReadOnly<ProblematicCommandTextReason>([]);
+            _suppressedCommandTextHashes = new([], []);
+            _suppressedCallerMethods = new([], []);
+            _suppressedInvalidParameterReasons = new([], []);
+            _suppressedProblematicCommandTextReasons = new([], []);
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = true;
-            StackTraceExcludedNamespacePrefixes = Array.AsReadOnly(DefaultNamespacePrefixes);
+            _namespacePrefixes = new(DefaultNamespacePrefixes, DefaultNamespacePrefixes);
             IsAsyncCallerMethodResolutionEnabled = false;
 
             // 検出のしきい値
@@ -126,12 +96,6 @@ namespace DataAccessTracing
             LongRunningTransactionThreshold = TimeSpan.Zero;
             OpenConnectionCountThreshold = 0;
 
-            _sensitiveParameterMaskingSource = SensitiveParameterNameKeywords;
-            _namespacePrefixArraySource = StackTraceExcludedNamespacePrefixes;
-            _suppressedCommandTextHashesSource = ValidationSuppressedCommandTextHashes;
-            _suppressedCallerMethodsSource = ValidationSuppressedCallerMethods;
-            _suppressedInvalidParameterReasonsSource = ValidationSuppressedInvalidParameterReasons;
-            _suppressedProblematicCommandTextReasonsSource = ValidationSuppressedProblematicCommandTextReasons;
             _isDefault = true;
         }
 
@@ -190,19 +154,19 @@ namespace DataAccessTracing
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public IEnumerable<string> SensitiveParameterNameKeywords
         {
-            get;
+            get => _sensitiveParameterMasking.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
-                    ThrowIfDefaultFrozen();
-                    value = Array.AsReadOnly(keywords);
-                    _sensitiveParameterMasking = new(keywords, IsParameterInfoValueMaskingEnabled);
-                    _sensitiveParameterMaskingSource = value;
+                    SetForDefault(ref _sensitiveParameterMasking, keywords, new SensitiveParameterMasking(keywords, IsParameterInfoValueMaskingEnabled));
                 }
-                field = value;
+                else
+                {
+                    _sensitiveParameterMasking.Items = value;
+                }
             }
         }
 
@@ -222,8 +186,9 @@ namespace DataAccessTracing
                 ThrowIfDefaultFrozen();
                 field = value;
                 // コピー済みのマスキングを常に現在の値に合わせ、TracingContext 作成時に作り直さずに使えるようにする。
-                if (_sensitiveParameterMasking.IsParameterInfoValueMaskingEnabled != value)
-                    _sensitiveParameterMasking = new(_sensitiveParameterMasking.Keywords, value);
+                var masking = _sensitiveParameterMasking.Validated;
+                if (masking.IsParameterInfoValueMaskingEnabled != value)
+                    _sensitiveParameterMasking.Validated = new(masking.Keywords, value);
             }
         }
 
@@ -278,20 +243,19 @@ namespace DataAccessTracing
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public IEnumerable<string> ValidationSuppressedCommandTextHashes
         {
-            get;
+            get => _suppressedCommandTextHashes.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var hashes = value.ToArray();
-                    var entries = ValidationSuppression.CreateCommandTextHashes(hashes, nameof(value));
-                    ThrowIfDefaultFrozen();
-                    value = Array.AsReadOnly(hashes);
-                    _suppressedCommandTextHashes = entries;
-                    _suppressedCommandTextHashesSource = value;
+                    SetForDefault(ref _suppressedCommandTextHashes, hashes, ValidationSuppression.CreateCommandTextHashes(hashes, nameof(value)));
                 }
-                field = value;
+                else
+                {
+                    _suppressedCommandTextHashes.Items = value;
+                }
             }
         }
 
@@ -309,20 +273,19 @@ namespace DataAccessTracing
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public IEnumerable<string> ValidationSuppressedCallerMethods
         {
-            get;
+            get => _suppressedCallerMethods.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var methods = value.ToArray();
-                    var entries = ValidationSuppression.CreateCallerMethods(methods, nameof(value));
-                    ThrowIfDefaultFrozen();
-                    value = Array.AsReadOnly(methods);
-                    _suppressedCallerMethods = entries;
-                    _suppressedCallerMethodsSource = value;
+                    SetForDefault(ref _suppressedCallerMethods, methods, ValidationSuppression.CreateCallerMethods(methods, nameof(value)));
                 }
-                field = value;
+                else
+                {
+                    _suppressedCallerMethods.Items = value;
+                }
             }
         }
 
@@ -339,20 +302,19 @@ namespace DataAccessTracing
         // ValidationSuppressedProblematicCommandTextReasons に合わせて一旦隠す。
         internal IEnumerable<InvalidParameterReason> ValidationSuppressedInvalidParameterReasons
         {
-            get;
+            get => _suppressedInvalidParameterReasons.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var reasons = value.ToArray();
-                    var entries = ValidationSuppression.CreateInvalidParameterReasons(reasons, nameof(value));
-                    ThrowIfDefaultFrozen();
-                    value = Array.AsReadOnly(reasons);
-                    _suppressedInvalidParameterReasons = entries;
-                    _suppressedInvalidParameterReasonsSource = value;
+                    SetForDefault(ref _suppressedInvalidParameterReasons, reasons, ValidationSuppression.CreateInvalidParameterReasons(reasons, nameof(value)));
                 }
-                field = value;
+                else
+                {
+                    _suppressedInvalidParameterReasons.Items = value;
+                }
             }
         }
 
@@ -369,20 +331,19 @@ namespace DataAccessTracing
         // 実験中
         internal IEnumerable<ProblematicCommandTextReason> ValidationSuppressedProblematicCommandTextReasons
         {
-            get;
+            get => _suppressedProblematicCommandTextReasons.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var reasons = value.ToArray();
-                    var entries = ValidationSuppression.CreateProblematicCommandTextReasons(reasons, nameof(value));
-                    ThrowIfDefaultFrozen();
-                    value = Array.AsReadOnly(reasons);
-                    _suppressedProblematicCommandTextReasons = entries;
-                    _suppressedProblematicCommandTextReasonsSource = value;
+                    SetForDefault(ref _suppressedProblematicCommandTextReasons, reasons, ValidationSuppression.CreateProblematicCommandTextReasons(reasons, nameof(value)));
                 }
-                field = value;
+                else
+                {
+                    _suppressedProblematicCommandTextReasons.Items = value;
+                }
             }
         }
 
@@ -421,19 +382,19 @@ namespace DataAccessTracing
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public IEnumerable<string> StackTraceExcludedNamespacePrefixes
         {
-            get;
+            get => _namespacePrefixes.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var prefixes = CopyNamespacePrefixes(value, nameof(value));
-                    ThrowIfDefaultFrozen();
-                    value = Array.AsReadOnly(prefixes);
-                    _namespacePrefixArray = prefixes;
-                    _namespacePrefixArraySource = value;
+                    SetForDefault(ref _namespacePrefixes, prefixes, prefixes);
                 }
-                field = value;
+                else
+                {
+                    _namespacePrefixes.Items = value;
+                }
             }
         }
 
@@ -526,30 +487,30 @@ namespace DataAccessTracing
 
         // キーワードが変更されていなければ、コピー済みのマスキングをそのまま使う。
         internal SensitiveParameterMasking GetSensitiveParameterMasking(string paramName)
-            => ReferenceEquals(SensitiveParameterNameKeywords, _sensitiveParameterMaskingSource)
-                ? _sensitiveParameterMasking
+            => _sensitiveParameterMasking.IsUnchanged
+                ? _sensitiveParameterMasking.Validated
                 : new(SensitiveParameterMasking.CopyKeywords(SensitiveParameterNameKeywords, paramName), IsParameterInfoValueMaskingEnabled);
 
         // プレフィックスが変更されていなければ、コピー済みの配列をそのまま使う。
         internal string[] GetNamespacePrefixes(string paramName)
-            => ReferenceEquals(StackTraceExcludedNamespacePrefixes, _namespacePrefixArraySource)
-                ? _namespacePrefixArray
+            => _namespacePrefixes.IsUnchanged
+                ? _namespacePrefixes.Validated
                 : CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
 
         // ハッシュ、メソッド名、理由が変更されていなければ、検証済みの指定をそのまま使う。
         internal ValidationSuppression GetValidationSuppression(string paramName)
         {
-            var hashes = ReferenceEquals(ValidationSuppressedCommandTextHashes, _suppressedCommandTextHashesSource)
-                ? _suppressedCommandTextHashes
+            var hashes = _suppressedCommandTextHashes.IsUnchanged
+                ? _suppressedCommandTextHashes.Validated
                 : ValidationSuppression.CreateCommandTextHashes(ValidationSuppressedCommandTextHashes, paramName);
-            var methods = ReferenceEquals(ValidationSuppressedCallerMethods, _suppressedCallerMethodsSource)
-                ? _suppressedCallerMethods
+            var methods = _suppressedCallerMethods.IsUnchanged
+                ? _suppressedCallerMethods.Validated
                 : ValidationSuppression.CreateCallerMethods(ValidationSuppressedCallerMethods, paramName);
-            var invalidParameterReasons = ReferenceEquals(ValidationSuppressedInvalidParameterReasons, _suppressedInvalidParameterReasonsSource)
-                ? _suppressedInvalidParameterReasons
+            var invalidParameterReasons = _suppressedInvalidParameterReasons.IsUnchanged
+                ? _suppressedInvalidParameterReasons.Validated
                 : ValidationSuppression.CreateInvalidParameterReasons(ValidationSuppressedInvalidParameterReasons, paramName);
-            var problematicCommandTextReasons = ReferenceEquals(ValidationSuppressedProblematicCommandTextReasons, _suppressedProblematicCommandTextReasonsSource)
-                ? _suppressedProblematicCommandTextReasons
+            var problematicCommandTextReasons = _suppressedProblematicCommandTextReasons.IsUnchanged
+                ? _suppressedProblematicCommandTextReasons.Validated
                 : ValidationSuppression.CreateProblematicCommandTextReasons(ValidationSuppressedProblematicCommandTextReasons, paramName);
             return hashes.Count == 0 && methods.Count == 0 && invalidParameterReasons.Count == 0 && problematicCommandTextReasons.Count == 0
                 ? ValidationSuppression.Empty
@@ -557,6 +518,35 @@ namespace DataAccessTracing
         }
 
         // ---- ヘルパー ----
+
+        // コレクションの設定値 (Items) と、それを検証した値 (Validated) のキャッシュの組。
+        // DefaultOptions は設定時に組を作り、それ以外は Options のコピー時に構造体ごと引き継ぐ。
+        // Items が作成時の参照のままなら (元の参照に戻した場合も含む)、TracingContext 作成時に検証やコピーをせず Validated を使う。
+        // Validated は変更せず (変更時はオブジェクトや配列ごと置き換える)、TracingContext には参照を渡すだけで作成時点の値を保持できる。
+        private struct CollectionSetting<T, TValidated>
+        {
+            private readonly IEnumerable<T> _source;
+
+            internal CollectionSetting(T[] items, TValidated validated)
+            {
+                _source = Array.AsReadOnly(items);
+                Items = _source;
+                Validated = validated;
+            }
+
+            internal IEnumerable<T> Items { get; set; }
+            internal TValidated Validated { get; set; }
+            internal readonly bool IsUnchanged => ReferenceEquals(Items, _source);
+        }
+
+        // DefaultOptions の設定時に、コピー・検証済みの値で組を作り直す。
+        // 検証は呼び出し側で済ませ、検証エラーを凍結チェックより先に通知する。
+        private void SetForDefault<T, TValidated>(ref CollectionSetting<T, TValidated> setting, T[] items, TValidated validated,
+            [CallerMemberName] string propertyName = "")
+        {
+            ThrowIfDefaultFrozen(propertyName);
+            setting = new(items, validated);
+        }
 
         private static string[] CopyNamespacePrefixes(IEnumerable<string> prefixes, string paramName)
         {
