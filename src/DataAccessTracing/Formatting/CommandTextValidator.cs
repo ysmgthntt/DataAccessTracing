@@ -54,19 +54,20 @@ namespace DataAccessTracing.Formatting
             _bindingMode = bindingMode;
         }
 
-        // コマンドテキストの書き方の誤りの理由を、見つけた順に返す (同じ理由を複数回返すこともある)。
+        // コマンドテキストの書き方の誤りの理由を、次の一覧の順に返す (同じ理由を複数回返すこともある)。
+        // ただし、条件の問題 (AlwaysTrueCondition から ContradictoryCondition まで) は、 1 回の走査でコマンドテキスト上の位置の順に返す。
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
         // ValidationSuppressedCommandTextHashes などで抑止された理由の後も、続けて別の理由を検査できるようにするため。
         // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a' など)
         // - SelfComparison: 条件を書く句の中の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
+        // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
+        // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
+        // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2 など)
         // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
-        // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
         // - DuplicateColumnInSetClause: UPDATE 文の SET 句の中の、同じ列への複数回の代入 (UPDATE T SET A = 1, A = 2 など)
         // - StringLiteralInOrderOrGroupBy: ORDER BY / GROUP BY 句の単独の文字列リテラル (ORDER BY 'CreatedAt' DESC など)
-        // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
-        // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2 など)
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
         internal static IEnumerable<ProblematicCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
@@ -97,20 +98,16 @@ namespace DataAccessTracing.Formatting
                 .ToList();
 
             var validator = new CommandTextValidator(commandText, tokens, bindingMode);
-            foreach (var reason in validator.FindConstantConditions())
+            foreach (var reason in validator.FindConditionProblems())
                 yield return reason;
             if (validator.HasNullComparison())
                 yield return ProblematicCommandTextReason.NullComparison;
             if (validator.HasUpdateOrDeleteWithoutWhere())
                 yield return ProblematicCommandTextReason.MissingWhereClause;
-            if (validator.HasMixedAndOr())
-                yield return ProblematicCommandTextReason.MixedAndOr;
             foreach (var reason in validator.FindSetClauseProblems())
                 yield return reason;
             if (validator.HasStringLiteralInOrderOrGroupBy())
                 yield return ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy;
-            foreach (var reason in validator.FindDuplicateOrContradictoryConditions())
-                yield return reason;
         }
 
         private string TextOf(int index) => _commandText.Substring(_tokens[index].Start, _tokens[index].Length);
@@ -137,33 +134,6 @@ namespace DataAccessTracing.Formatting
                 if (_commandText[position] is not (>= '0' and <= '9'))
                     return false;
             }
-            return true;
-        }
-
-        // 数値 (符号と小数を含む) は decimal、文字列は引用符を含むテキストとして読む。
-        private bool TryReadLiteral(ref int index, out object? value)
-        {
-            value = null;
-            if (Is(index, SqlTokenKind.Quoted) && _commandText[_tokens[index].Start] == '\'')
-            {
-                value = TextOf(index++);
-                return true;
-            }
-
-            bool isNegative = IsSymbol(index, '-');
-            if (isNegative || IsSymbol(index, '+'))
-                index++;
-            if (!IsDigits(index))
-                return false;
-            var digits = TextOf(index++);
-            if (IsSymbol(index, '.') && FollowsWithoutSpace(index) && IsDigits(index + 1) && FollowsWithoutSpace(index + 1))
-            {
-                digits += "." + TextOf(index + 1);
-                index += 2;
-            }
-            if (!decimal.TryParse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
-                return false;
-            value = isNegative ? -number : number;
             return true;
         }
 
@@ -197,17 +167,6 @@ namespace DataAccessTracing.Formatting
             var last = _tokens[index - 1];
             reference = _commandText.Substring(_tokens[first].Start, last.Start + last.Length - _tokens[first].Start);
             return true;
-        }
-
-        private bool TryReadOperator(ref int index, out string op)
-        {
-            op = "";
-            if (!Is(index, SqlTokenKind.Other))
-                return false;
-            op = TextOf(index++);
-            if (Is(index, SqlTokenKind.Other) && FollowsWithoutSpace(index) && (op + TextOf(index)) is "<>" or "<=" or ">=" or "!=")
-                op += TextOf(index++);
-            return IsComparisonOperator(op);
         }
 
         private static bool IsComparisonOperator(string op) => op is "=" or "<>" or "!=" or "<" or ">" or "<=" or ">=";
@@ -247,16 +206,56 @@ namespace DataAccessTracing.Formatting
         // SQL Server の結合ヒント (LEFT MERGE JOIN など) の MERGE は、 MERGE 文の始まりではない。
         private bool IsMergeJoinHint(int index) => IsWord(index, "MERGE") && IsWord(index + 1, "JOIN");
 
-        // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
-        private bool IsConditionEnd(int index)
-            => index >= _tokens.Count || _tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
-                || IsWord(index, "AND") || IsWord(index, "OR")
-                || IsConditionClauseWord(index) || IsOtherClauseWord(index)
-                || Array.Exists(s_joinModifierWords, word => IsWord(index, word));
-
-        // 括弧と CASE の外側で、条件を書く句の中だったかなどを保存しながら、条件の始まり (WHERE / HAVING / ON / WHEN、 AND / OR) を検査する。
-        private IEnumerable<ProblematicCommandTextReason> FindConstantConditions()
+        // 括弧と CASE の段ごとに、条件を書く句の中かと AND / OR を追いながら、条件の問題を位置の順に検出する。
+        // 条件の始まり (WHERE / HAVING / ON / WHEN、 AND / OR) では常に真になる条件と同じもの同士の比較を判定し、
+        // 段の中で AND と OR がそろえば混在を返し、段が終わってから条件の重複と矛盾を判定する。
+        private IEnumerable<ProblematicCommandTextReason> FindConditionProblems()
         {
+            // 数値 (符号と小数を含む) は decimal、文字列は引用符を含むテキストとして読む。
+            bool TryReadLiteral(ref int index, out object? value)
+            {
+                value = null;
+                if (Is(index, SqlTokenKind.Quoted) && _commandText[_tokens[index].Start] == '\'')
+                {
+                    value = TextOf(index++);
+                    return true;
+                }
+
+                bool isNegative = IsSymbol(index, '-');
+                if (isNegative || IsSymbol(index, '+'))
+                    index++;
+                if (!IsDigits(index))
+                    return false;
+                var digits = TextOf(index++);
+                if (IsSymbol(index, '.') && FollowsWithoutSpace(index) && IsDigits(index + 1) && FollowsWithoutSpace(index + 1))
+                {
+                    digits += "." + TextOf(index + 1);
+                    index += 2;
+                }
+                if (!decimal.TryParse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+                    return false;
+                value = isNegative ? -number : number;
+                return true;
+            }
+
+            bool TryReadOperator(ref int index, out string op)
+            {
+                op = "";
+                if (!Is(index, SqlTokenKind.Other))
+                    return false;
+                op = TextOf(index++);
+                if (Is(index, SqlTokenKind.Other) && FollowsWithoutSpace(index) && (op + TextOf(index)) is "<>" or "<=" or ">=" or "!=")
+                    op += TextOf(index++);
+                return IsComparisonOperator(op);
+            }
+
+            // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
+            bool IsConditionEnd(int index)
+                => index >= _tokens.Count || _tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
+                    || IsWord(index, "AND") || IsWord(index, "OR")
+                    || IsConditionClauseWord(index) || IsOtherClauseWord(index)
+                    || Array.Exists(s_joinModifierWords, word => IsWord(index, word));
+
             // 文字列は照合順序によって比較の結果が変わるため ('a' = 'A' など)、同じ文字列同士の場合だけ比較できるものとする。
             // Oracle では '' が NULL になり '' = '' は真にならないが、そう書くこと自体が誤りのため検出する。
             static int? Compare(object? left, object? right)
@@ -383,79 +382,231 @@ namespace DataAccessTracing.Formatting
                 return false;
             }
 
+            // 条件の始まりの字句 (WHERE / HAVING / ON / WHEN、 AND / OR) の直後の条件が、常に真になる条件か同じもの同士の比較かを判定する。
+            ProblematicCommandTextReason? FindConstantCondition(int startIndex)
+            {
+                int condition = startIndex + 1;
+                int parenthesisDepth = SkipOpenRoundParentheses(ref condition);
+                int conditionEnd = condition;
+                if (TryReadAlwaysTrueCondition(ref conditionEnd, parenthesisDepth))
+                    return IsWholeJoinCondition(startIndex, conditionEnd) ? null : ProblematicCommandTextReason.AlwaysTrueCondition;
+                return IsSelfComparison(condition, parenthesisDepth) ? ProblematicCommandTextReason.SelfComparison : null;
+            }
+
+            bool TryReadSimpleCondition(int startIndex, out NormalizedCondition condition)
+            {
+                bool TryReadOperand(ref int position, out string? reference, out object? literal)
+                {
+                    int next = position;
+                    if (TryReadLiteral(ref next, out literal))
+                    {
+                        position = next;
+                        reference = null;
+                        return true;
+                    }
+                    return TryReadReference(ref position, out reference);
+                }
+
+                condition = default;
+                int index = startIndex;
+                int depth = SkipOpenRoundParentheses(ref index);
+                if (IsWord(index, "NOT") || !TryReadOperand(ref index, out var left, out var leftLiteral))
+                    return false;
+
+                if (left is not null && IsWord(index, "IS"))
+                {
+                    index++;
+                    bool isNotNull = IsWord(index, "NOT");
+                    if (isNotNull)
+                        index++;
+                    if (!IsWord(index++, "NULL"))
+                        return false;
+                    condition = new(left, isNotNull ? "IS NOT NULL" : "IS NULL");
+                }
+                else
+                {
+                    if (!TryReadOperator(ref index, out var op) || !TryReadOperand(ref index, out var right, out var rightLiteral))
+                        return false;
+                    if (op == "!=")
+                        op = "<>";
+
+                    // 参照を左にそろえ、参照同士なら名前順に並べる。
+                    if (right is not null && (left is null || string.CompareOrdinal(left, right) > 0))
+                    {
+                        op = op switch
+                        {
+                            "<" => ">",
+                            ">" => "<",
+                            "<=" => ">=",
+                            ">=" => "<=",
+                            _ => op,
+                        };
+                        condition = new(right, op, left, leftLiteral);
+                    }
+                    else if (left is not null)
+                        condition = new(left, op, right, rightLiteral);
+                    else
+                        return false;
+                }
+
+                // 括弧の中の一部だけを外側の条件として扱わない。
+                return TrySkipCloseRoundParentheses(ref index, depth) && IsConditionEnd(index);
+            }
+
+            static IEnumerable<ProblematicCommandTextReason> EvaluateLevel(ConditionLevel target)
+            {
+                // AND と OR が混在する段 (MixedAndOr で検出する) と、どちらもない段は対象外とする。
+                if (!target.IsInCondition || target.Conditions is not { Count: >= 2 } conditions || target.HasAnd == target.HasOr)
+                    yield break;
+
+                bool duplicate = false;
+                bool contradiction = false;
+                for (int i = 0; i < conditions.Count; i++)
+                {
+                    var first = conditions[i];
+                    for (int j = i + 1; j < conditions.Count; j++)
+                    {
+                        var second = conditions[j];
+                        if (first.Left != second.Left)
+                            continue;
+
+                        if (first.Right == second.Right && Equals(first.Literal, second.Literal))
+                        {
+                            duplicate |= first.Operator == second.Operator;
+                            contradiction |= target.HasAnd && Conflicts(first.Operator, second.Operator);
+                        }
+                        else if (target.HasAnd && first.Operator == "=" && second.Operator == "=")
+                        {
+                            contradiction |= first.Literal switch
+                            {
+                                decimal x when second.Literal is decimal y => x != y,
+                                string x when second.Literal is string y => AreDifferentStrings(x, y),
+                                _ => false,
+                            };
+                        }
+                    }
+                }
+                if (duplicate)
+                    yield return ProblematicCommandTextReason.DuplicateCondition;
+                if (contradiction)
+                    yield return ProblematicCommandTextReason.ContradictoryCondition;
+
+                static bool Conflicts(string first, string second) => first switch
+                {
+                    "=" => second is "<>" or "<" or ">",
+                    "<>" => second == "=",
+                    "<" => second is "=" or ">" or ">=",
+                    ">" => second is "=" or "<" or "<=",
+                    "<=" => second == ">",
+                    ">=" => second == "<",
+                    "IS NULL" => second == "IS NOT NULL",
+                    "IS NOT NULL" => second == "IS NULL",
+                    _ => false,
+                };
+
+                // 照合順序によっては、末尾の空白 (SQL Server など)、かなや全角と半角 (Japanese_CI_AS など)、アクセントの違いを無視して等しくなる。
+                // 確実に違うと言えるよう、 ASCII だけの文字列を、末尾の空白を除き、大文字と小文字を区別せずに比べる。
+                // リテラルは引用符を含むため、閉じる引用符を除いてから末尾の空白を除く。
+                static bool AreDifferentStrings(string first, string second)
+                {
+                    static bool IsAscii(string text) => text.All(c => c <= '\x7F');
+
+                    return IsAscii(first) && IsAscii(second)
+                        && !string.Equals(first.Substring(0, first.Length - 1).TrimEnd(' '), second.Substring(0, second.Length - 1).TrimEnd(' '), StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
             var outer = new Stack<ConditionLevel>();
             var level = new ConditionLevel(isInCondition: false);
             for (int i = 0; i < _tokens.Count; i++)
             {
+                // 後から AND と OR が混在することがあるため、条件の重複と矛盾は段が終わってから判定する。
                 switch (_tokens[i].Kind)
                 {
                     case SqlTokenKind.OpenParenthesis:
                         outer.Push(level);
-                        level = new ConditionLevel(level.IsInCondition);
+                        level = new(level.IsInCondition);
+                        if (!IsOpenRoundParenthesis(i) || !level.IsInCondition)
+                            continue;
                         break;
-                    case SqlTokenKind.CloseParenthesis when outer.Count > 0:
-                        level = outer.Pop();
-                        break;
+                    case SqlTokenKind.Word when IsWord(i, "CASE"):
+                        outer.Push(level);
+                        level = new(isInCondition: false, isSimpleCase: !IsWord(i + 1, "WHEN"));
+                        continue;
+                    case SqlTokenKind.CloseParenthesis:
+                    case SqlTokenKind.Word when IsWord(i, "END"):
+                        foreach (var reason in EvaluateLevel(level))
+                            yield return reason;
+                        level = outer.Count > 0 ? outer.Pop() : new(isInCondition: false);
+                        continue;
                     case SqlTokenKind.Semicolon:
+                        foreach (var reason in EvaluateLevel(level))
+                            yield return reason;
+                        foreach (var parent in outer)
+                        {
+                            foreach (var reason in EvaluateLevel(parent))
+                                yield return reason;
+                        }
                         outer.Clear();
-                        level = new ConditionLevel(isInCondition: false);
-                        break;
+                        level = new(isInCondition: false);
+                        continue;
                     case SqlTokenKind.Word:
-                        bool checkCondition = false;
-                        if (IsWord(i, "CASE"))
+                        bool startsClause = IsConditionClauseWord(i);
+                        if (startsClause || IsOtherClauseWord(i))
                         {
-                            outer.Push(level);
-                            level = new ConditionLevel(isInCondition: false, isSimpleCase: !IsWord(i + 1, "WHEN"));
+                            foreach (var reason in EvaluateLevel(level))
+                                yield return reason;
+                            level = new(startsClause && !(level.IsSimpleCase && IsWord(i, "WHEN")), level.IsSimpleCase);
+                            if (!level.IsInCondition)
+                                continue;
                         }
-                        else if (IsWord(i, "END"))
-                        {
-                            if (outer.Count > 0)
-                                level = outer.Pop();
-                        }
-                        else if (IsConditionClauseWord(i))
-                        {
-                            if (!(IsWord(i, "WHEN") && level.IsSimpleCase))
-                            {
-                                level = new ConditionLevel(isInCondition: true, level.IsSimpleCase);
-                                checkCondition = true;
-                            }
-                        }
-                        else if (IsOtherClauseWord(i))
-                        {
-                            level = new ConditionLevel(isInCondition: false, level.IsSimpleCase);
-                        }
+                        else if (!level.IsInCondition)
+                            continue;
                         else if (IsWord(i, "BETWEEN"))
                         {
                             level.IsInBetween = true;
+                            continue;
                         }
+                        // BETWEEN x AND y の AND は、論理演算子ではない。
+                        // 括弧なしで AND と OR を混ぜた条件は、 AND が先に評価されるため、意図と違う条件になりやすい。
+                        // AND と OR の混在は、段ごとに 1 回だけ返すよう、両方が初めてそろったときに返す。
                         else if (IsWord(i, "AND"))
                         {
                             if (level.IsInBetween)
+                            {
                                 level.IsInBetween = false;
-                            else if (level.IsInCondition)
-                                checkCondition = true;
+                                continue;
+                            }
+                            if (!level.HasAnd && level.HasOr)
+                                yield return ProblematicCommandTextReason.MixedAndOr;
+                            level.HasAnd = true;
                         }
                         else if (IsWord(i, "OR"))
                         {
-                            if (level.IsInCondition)
-                                checkCondition = true;
+                            if (!level.HasOr && level.HasAnd)
+                                yield return ProblematicCommandTextReason.MixedAndOr;
+                            level.HasOr = true;
                         }
-
-                        if (checkCondition)
-                        {
-                            int condition = i + 1;
-                            int parenthesisDepth = SkipOpenRoundParentheses(ref condition);
-                            int conditionEnd = condition;
-                            if (TryReadAlwaysTrueCondition(ref conditionEnd, parenthesisDepth))
-                            {
-                                if (!IsWholeJoinCondition(i, conditionEnd))
-                                    yield return ProblematicCommandTextReason.AlwaysTrueCondition;
-                            }
-                            else if (IsSelfComparison(condition, parenthesisDepth))
-                                yield return ProblematicCommandTextReason.SelfComparison;
-                        }
+                        else
+                            continue;
                         break;
+                    default:
+                        continue;
                 }
+
+                // break した字句 (条件を書く句の始まり、 AND / OR、条件の中の丸括弧) の直後を、条件の始まりとして読む。
+                // 丸括弧の中の条件は、外側の条件の始まりから括弧を外して判定済みのため、常に真になる条件などを二重に返さない。
+                if (!Is(i, SqlTokenKind.OpenParenthesis) && FindConstantCondition(i) is { } constantCondition)
+                    yield return constantCondition;
+                if (TryReadSimpleCondition(i + 1, out var condition))
+                    (level.Conditions ??= []).Add(condition);
+            }
+
+            outer.Push(level);
+            foreach (var remaining in outer)
+            {
+                foreach (var reason in EvaluateLevel(remaining))
+                    yield return reason;
             }
         }
 
@@ -650,72 +801,6 @@ namespace DataAccessTracing.Formatting
                 else if (IsStatementVerb(i, statementStart, parenthesisDepth) && !IsWord(i + 1, "STATISTICS") && !HasFilter(i + 1))
                 {
                     return true;
-                }
-            }
-            return false;
-        }
-
-        // 括弧なしで AND と OR を混ぜた条件は、 AND が先に評価されるため、意図と違う条件になりやすい。
-        private bool HasMixedAndOr()
-        {
-            // 括弧と CASE の段ごとに、 AND と OR を数える。外側の段の状態は、閉じるまで outer に保存する。
-            // 条件を書く句の範囲は HasNullComparison と同じとし、句が変わると数え直す。
-            var outer = new Stack<LogicalOperatorLevel>();
-            var level = new LogicalOperatorLevel(isInCondition: false);
-            for (int i = 0; i < _tokens.Count; i++)
-            {
-                switch (_tokens[i].Kind)
-                {
-                    case SqlTokenKind.OpenParenthesis:
-                        outer.Push(level);
-                        level = new LogicalOperatorLevel(level.IsInCondition);
-                        break;
-                    case SqlTokenKind.CloseParenthesis when outer.Count > 0:
-                        level = outer.Pop();
-                        break;
-                    case SqlTokenKind.Semicolon:
-                        outer.Clear();
-                        level = new LogicalOperatorLevel(isInCondition: false);
-                        break;
-                    case SqlTokenKind.Word:
-                        if (IsWord(i, "CASE"))
-                        {
-                            outer.Push(level);
-                            level = new LogicalOperatorLevel(isInCondition: false);
-                        }
-                        else if (IsWord(i, "END"))
-                        {
-                            if (outer.Count > 0)
-                                level = outer.Pop();
-                        }
-                        else if (IsConditionClauseWord(i))
-                        {
-                            level = new LogicalOperatorLevel(isInCondition: true);
-                        }
-                        else if (IsOtherClauseWord(i))
-                        {
-                            level = new LogicalOperatorLevel(isInCondition: false);
-                        }
-                        else if (IsWord(i, "BETWEEN"))
-                        {
-                            level.IsInBetween = true;
-                        }
-                        // BETWEEN x AND y の AND は、論理演算子ではない。
-                        else if (IsWord(i, "AND"))
-                        {
-                            if (level.IsInBetween)
-                                level.IsInBetween = false;
-                            else
-                                level.HasAnd = true;
-                        }
-                        else if (IsWord(i, "OR"))
-                        {
-                            level.HasOr = true;
-                        }
-
-                        if (level.IsInCondition && level.HasAnd && level.HasOr)
-                            return true;
-                        break;
                 }
             }
             return false;
@@ -969,215 +1054,7 @@ namespace DataAccessTracing.Formatting
             return false;
         }
 
-        // 同じ段で AND だけ、または OR だけで結んだ条件の重複と、AND で結んだ条件の矛盾を検出する。
-        private IEnumerable<ProblematicCommandTextReason> FindDuplicateOrContradictoryConditions()
-        {
-            bool TryReadSimpleCondition(int startIndex, out NormalizedCondition condition)
-            {
-                bool TryReadOperand(ref int position, out string? reference, out object? literal)
-                {
-                    int next = position;
-                    if (TryReadLiteral(ref next, out literal))
-                    {
-                        position = next;
-                        reference = null;
-                        return true;
-                    }
-                    return TryReadReference(ref position, out reference);
-                }
-
-                condition = default;
-                int index = startIndex;
-                int depth = SkipOpenRoundParentheses(ref index);
-                if (IsWord(index, "NOT") || !TryReadOperand(ref index, out var left, out var leftLiteral))
-                    return false;
-
-                if (left is not null && IsWord(index, "IS"))
-                {
-                    index++;
-                    bool isNotNull = IsWord(index, "NOT");
-                    if (isNotNull)
-                        index++;
-                    if (!IsWord(index++, "NULL"))
-                        return false;
-                    condition = new(left, isNotNull ? "IS NOT NULL" : "IS NULL");
-                }
-                else
-                {
-                    if (!TryReadOperator(ref index, out var op) || !TryReadOperand(ref index, out var right, out var rightLiteral))
-                        return false;
-                    if (op == "!=")
-                        op = "<>";
-
-                    // 参照を左にそろえ、参照同士なら名前順に並べる。
-                    if (right is not null && (left is null || string.CompareOrdinal(left, right) > 0))
-                    {
-                        op = op switch
-                        {
-                            "<" => ">",
-                            ">" => "<",
-                            "<=" => ">=",
-                            ">=" => "<=",
-                            _ => op,
-                        };
-                        condition = new(right, op, left, leftLiteral);
-                    }
-                    else if (left is not null)
-                        condition = new(left, op, right, rightLiteral);
-                    else
-                        return false;
-                }
-
-                // 括弧の中の一部だけを外側の条件として扱わない。
-                return TrySkipCloseRoundParentheses(ref index, depth) && IsConditionEnd(index);
-            }
-
-            static IEnumerable<ProblematicCommandTextReason> EvaluateLevel(ConditionComparisonLevel target)
-            {
-                // AND と OR が混在する段 (MixedAndOr で検出する) と、どちらもない段は対象外とする。
-                if (!target.IsInCondition || target.Conditions is not { Count: >= 2 } conditions || target.HasAnd == target.HasOr)
-                    yield break;
-
-                bool duplicate = false;
-                bool contradiction = false;
-                for (int i = 0; i < conditions.Count; i++)
-                {
-                    var first = conditions[i];
-                    for (int j = i + 1; j < conditions.Count; j++)
-                    {
-                        var second = conditions[j];
-                        if (first.Left != second.Left)
-                            continue;
-
-                        if (first.Right == second.Right && Equals(first.Literal, second.Literal))
-                        {
-                            duplicate |= first.Operator == second.Operator;
-                            contradiction |= target.HasAnd && Conflicts(first.Operator, second.Operator);
-                        }
-                        else if (target.HasAnd && first.Operator == "=" && second.Operator == "=")
-                        {
-                            contradiction |= first.Literal switch
-                            {
-                                decimal x when second.Literal is decimal y => x != y,
-                                string x when second.Literal is string y => AreDifferentStrings(x, y),
-                                _ => false,
-                            };
-                        }
-                    }
-                }
-                if (duplicate)
-                    yield return ProblematicCommandTextReason.DuplicateCondition;
-                if (contradiction)
-                    yield return ProblematicCommandTextReason.ContradictoryCondition;
-
-                static bool Conflicts(string first, string second) => first switch
-                {
-                    "=" => second is "<>" or "<" or ">",
-                    "<>" => second == "=",
-                    "<" => second is "=" or ">" or ">=",
-                    ">" => second is "=" or "<" or "<=",
-                    "<=" => second == ">",
-                    ">=" => second == "<",
-                    "IS NULL" => second == "IS NOT NULL",
-                    "IS NOT NULL" => second == "IS NULL",
-                    _ => false,
-                };
-
-                // 照合順序によっては、末尾の空白 (SQL Server など)、かなや全角と半角 (Japanese_CI_AS など)、アクセントの違いを無視して等しくなる。
-                // 確実に違うと言えるよう、 ASCII だけの文字列を、末尾の空白を除き、大文字と小文字を区別せずに比べる。
-                // リテラルは引用符を含むため、閉じる引用符を除いてから末尾の空白を除く。
-                static bool AreDifferentStrings(string first, string second)
-                {
-                    static bool IsAscii(string text) => text.All(c => c <= '\x7F');
-
-                    return IsAscii(first) && IsAscii(second)
-                        && !string.Equals(first.Substring(0, first.Length - 1).TrimEnd(' '), second.Substring(0, second.Length - 1).TrimEnd(' '), StringComparison.OrdinalIgnoreCase);
-                }
-            }
-
-            var outer = new Stack<ConditionComparisonLevel>();
-            var level = new ConditionComparisonLevel(isInCondition: false);
-            for (int i = 0; i < _tokens.Count; i++)
-            {
-                // 後から AND と OR が混在することがあるため、段が終わってから判定する。
-                switch (_tokens[i].Kind)
-                {
-                    case SqlTokenKind.OpenParenthesis:
-                        outer.Push(level);
-                        level = new(level.IsInCondition);
-                        if (!IsOpenRoundParenthesis(i) || !level.IsInCondition)
-                            continue;
-                        break;
-                    case SqlTokenKind.Word when IsWord(i, "CASE"):
-                        outer.Push(level);
-                        level = new(isInCondition: false, isSimpleCase: !IsWord(i + 1, "WHEN"));
-                        continue;
-                    case SqlTokenKind.CloseParenthesis:
-                    case SqlTokenKind.Word when IsWord(i, "END"):
-                        foreach (var reason in EvaluateLevel(level))
-                            yield return reason;
-                        level = outer.Count > 0 ? outer.Pop() : new(isInCondition: false);
-                        continue;
-                    case SqlTokenKind.Semicolon:
-                        foreach (var reason in EvaluateLevel(level))
-                            yield return reason;
-                        foreach (var parent in outer)
-                        {
-                            foreach (var reason in EvaluateLevel(parent))
-                                yield return reason;
-                        }
-                        outer.Clear();
-                        level = new(isInCondition: false);
-                        continue;
-                    case SqlTokenKind.Word:
-                        bool startsClause = IsConditionClauseWord(i);
-                        if (startsClause || IsOtherClauseWord(i))
-                        {
-                            foreach (var reason in EvaluateLevel(level))
-                                yield return reason;
-                            level = new(startsClause && !(level.IsSimpleCase && IsWord(i, "WHEN")), level.IsSimpleCase);
-                            if (!level.IsInCondition)
-                                continue;
-                        }
-                        else if (!level.IsInCondition)
-                            continue;
-                        else if (IsWord(i, "BETWEEN"))
-                        {
-                            level.IsInBetween = true;
-                            continue;
-                        }
-                        else if (IsWord(i, "AND"))
-                        {
-                            if (level.IsInBetween)
-                            {
-                                level.IsInBetween = false;
-                                continue;
-                            }
-                            level.HasAnd = true;
-                        }
-                        else if (IsWord(i, "OR"))
-                            level.HasOr = true;
-                        else
-                            continue;
-                        break;
-                    default:
-                        continue;
-                }
-
-                // break した字句 (条件を書く句の始まり、 AND / OR、条件の中の丸括弧) の直後を、条件の始まりとして読む。
-                if (TryReadSimpleCondition(i + 1, out var condition))
-                    (level.Conditions ??= []).Add(condition);
-            }
-
-            outer.Push(level);
-            foreach (var remaining in outer)
-            {
-                foreach (var reason in EvaluateLevel(remaining))
-                    yield return reason;
-            }
-        }
-
-        // 常に真になる条件や同じもの同士の比較の検出で、括弧や CASE の段ごとに持つ状態。
+        // 条件の問題の検出で、括弧や CASE の段ごとに持つ状態。
         private sealed class ConditionLevel(bool isInCondition, bool isSimpleCase = false)
         {
             public bool IsInCondition { get; } = isInCondition;
@@ -1187,6 +1064,13 @@ namespace DataAccessTracing.Formatting
 
             // BETWEEN の後で、対になる AND をまだ読んでいないか。
             public bool IsInBetween { get; set; }
+
+            public bool HasAnd { get; set; }
+
+            public bool HasOr { get; set; }
+
+            // 重複と矛盾の比較のために読んだ単純な条件。
+            public List<NormalizedCondition>? Conditions { get; set; }
         }
 
         // NULL との比較の検出で、括弧や CASE の段ごとに持つ状態。
@@ -1213,37 +1097,6 @@ namespace DataAccessTracing.Formatting
             public string? Right { get; } = right;
 
             public object? Literal { get; } = literal;
-        }
-
-        // 条件の重複と矛盾の検出で、括弧や CASE の段ごとに持つ状態。
-        private sealed class ConditionComparisonLevel(bool isInCondition, bool isSimpleCase = false)
-        {
-            public bool IsInCondition { get; } = isInCondition;
-
-            // 単純 CASE (CASE expr WHEN ...) の中か。単純 CASE の WHEN は値であり条件ではない。
-            public bool IsSimpleCase { get; } = isSimpleCase;
-
-            // BETWEEN の後で、対になる AND をまだ読んでいないか。
-            public bool IsInBetween { get; set; }
-
-            public bool HasAnd { get; set; }
-
-            public bool HasOr { get; set; }
-
-            public List<NormalizedCondition>? Conditions { get; set; }
-        }
-
-        // AND と OR の混在の検出で、括弧や CASE の段ごとに持つ状態。
-        private sealed class LogicalOperatorLevel(bool isInCondition)
-        {
-            public bool IsInCondition { get; } = isInCondition;
-
-            public bool HasAnd { get; set; }
-
-            public bool HasOr { get; set; }
-
-            // BETWEEN の後で、対になる AND をまだ読んでいないか。
-            public bool IsInBetween { get; set; }
         }
 
         // UPDATE の SET 句の検証 (AND と同じ列への重複代入) で、括弧や CASE の段ごとに持つ状態。
