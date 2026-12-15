@@ -9,6 +9,10 @@
         /// <summary>
         /// A condition in a WHERE, HAVING, ON or WHEN clause is always true, such as <c>1 = 1</c>, <c>2 &gt; 1</c> or <c>TRUE</c>.
         /// </summary>
+        /// <remarks>
+        /// The ON clause of a join whose whole condition is always true, such as <c>LEFT JOIN LATERAL (...) X ON TRUE</c>, is not reported.
+        /// The ON clause of a MERGE statement is reported, because such a condition matches every target row.
+        /// </remarks>
         AlwaysTrueCondition,
 
         /// <summary>
@@ -77,20 +81,19 @@
         StringLiteralInOrderOrGroupBy,
 
         /// <summary>
-        /// A simple condition occurs more than once at the same level.
+        /// A condition in a WHERE, HAVING, ON or WHEN clause is repeated, such as <c>A = 1 AND A = 1</c> or <c>A = @a OR A = @a</c>.
         /// </summary>
         /// <remarks>
-        /// Conditions may be joined by AND or by OR.
-        /// Levels that mix the two operators are excluded.
+        /// Only conditions joined by the same operator (all AND or all OR) within the same parentheses are compared.
+        /// Conditions that mix AND and OR without parentheses are reported as <see cref="MixedAndOr"/> instead.
         /// </remarks>
         DuplicateCondition,
 
         /// <summary>
-        /// Two conditions joined by AND cannot both be true.
+        /// Conditions joined by AND in a WHERE, HAVING, ON or WHEN clause contradict each other, such as <c>A = 1 AND A = 2</c> or <c>A IS NULL AND A IS NOT NULL</c>.
         /// </summary>
         /// <remarks>
-        /// This includes conflicting comparisons and opposite null checks.
-        /// Only conditions at the same level are compared.
+        /// Such conditions are never true. Only conditions within the same parentheses are compared.
         /// </remarks>
         ContradictoryCondition,
     }

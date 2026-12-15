@@ -659,7 +659,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
             Assert.Equal(ProblematicCommandTextReason.DuplicateCondition, ex.Reason);
-            Assert.Equal($"A condition is repeated at the same level. (CommandText hash: {info.CommandTextHash})", ex.Message);
+            Assert.Equal($"A condition is repeated, such as A = 1 AND A = 1. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
@@ -670,7 +670,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
             Assert.Equal(ProblematicCommandTextReason.ContradictoryCondition, ex.Reason);
-            Assert.Equal($"Conditions contradict each other at the same AND level and are never true. (CommandText hash: {info.CommandTextHash})", ex.Message);
+            Assert.Equal($"Conditions joined by AND contradict each other, such as A = 1 AND A = 2, and are never true. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]
