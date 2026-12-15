@@ -62,6 +62,7 @@ namespace DataAccessTracing
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
             OpenConnectionCountThreshold = source.OpenConnectionCountThreshold;
+            RepeatedCommandThreshold = source.RepeatedCommandThreshold;
         }
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
@@ -95,6 +96,7 @@ namespace DataAccessTracing
             LongOpenConnectionThreshold = TimeSpan.Zero;
             LongRunningTransactionThreshold = TimeSpan.Zero;
             OpenConnectionCountThreshold = 0;
+            RepeatedCommandThreshold = 0;
 
             _isDefault = true;
         }
@@ -472,6 +474,29 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public int OpenConnectionCountThreshold
+        {
+            get;
+            set
+            {
+                if (value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative.");
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the number of executions of the same query at which a notification is made.
+        /// </summary>
+        /// <remarks>
+        /// The default is 0, which disables detection. Queries are counted by command text with literals normalized, in the current <see cref="DataAccessTraceScope"/>,
+        /// or per open connection outside a scope. Commands without a connection, such as those created by a data source, and fills on a closed connection are counted only in a scope.
+        /// <see cref="DataAccessTraceHandler.OnRepeatedCommandDetected"/> is called once per command shape and counting range, on the first execution whose count reaches or exceeds the executing command's threshold.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        // 実験中
+        internal int RepeatedCommandThreshold
         {
             get;
             set

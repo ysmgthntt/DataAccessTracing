@@ -56,5 +56,8 @@ namespace DataAccessTracing.Tests.Mocks
 
         public Action<ProblematicCommandTextDetails>? ProblematicCommandTextDetected;
         internal override void OnProblematicCommandTextDetected(ProblematicCommandTextDetails details) => ProblematicCommandTextDetected!(details);
+
+        public Action<RepeatedCommandDetails>? RepeatedCommandDetected;
+        internal override void OnRepeatedCommandDetected(RepeatedCommandDetails details) => RepeatedCommandDetected!(details);
     }
 }

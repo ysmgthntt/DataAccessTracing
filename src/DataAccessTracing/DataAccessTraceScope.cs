@@ -1,4 +1,5 @@
 ﻿using DataAccessTracing.Internal;
+using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing
 {
@@ -34,6 +35,11 @@ namespace DataAccessTracing
         // スコープ内で始めた処理 (Fire-and-forget など) は、破棄後も別のスレッドからこのスコープを参照するため volatile にする。
         private volatile bool _isDisposed;
         internal bool IsDisposed => _isDisposed;
+
+        // N+1 問題の検出が無効の場合は作成しないよう、最初に数えるときに作成する。
+        // 並行して最初に数えた場合も同じカウンターを使うよう、先に設定されたものを使う。
+        internal RepeatedCommandCounter RepeatedCommandCounter
+            => field ?? Interlocked.CompareExchange(ref field, new(), null) ?? field;
 
         /// <summary>
         /// Gets the current scope.

@@ -152,7 +152,7 @@ namespace DataAccessTracing
                         _ => null,
                     };
                     if (statementCommand is TracingCommand tracingCommand && tracingCommand.Wraps(command))
-                        return tracingCommand.CreateExecutionInfo(nameof(Update), _caller);
+                        return tracingCommand.CreateExecutionInfo(nameof(Update), _caller, isQuery: false);
 
                     // アダプターに設定されたコマンドは上で処理済みのため、ここに来るのはラッパーのないコマンド（内部の CommandBuilder が作ったものなど）だけである。
                     // それらのコマンドは SelectCommand の接続とトランザクションを引き継いでいるため、 SelectCommand から情報を取得する。
@@ -260,7 +260,7 @@ namespace DataAccessTracing
             if (command is TracingCommand tracingCommand)
             {
                 _innerAdapter.SelectCommand = tracingCommand.GetInnerCommand();
-                using var _ = tracingCommand.BeginExecution(out var info, methodName);
+                using var _ = tracingCommand.BeginExecution(out var info, isQuery: true, methodName);
                 T result;
                 try
                 {
@@ -352,7 +352,18 @@ namespace DataAccessTracing
 #endif
             }
 
-            return base.Update(dataRows, tableMapping);
+            // UpdatedRowSource が FirstReturnedRecord / Both の場合 (型付き DataSet の INSERT ...; SELECT ... など)、基底の Update は ExecuteReader を呼ぶ。
+            // N+1 問題の検出でクエリとして数えないよう、 Update 中であることを示す。イベントハンドラーから入れ子で Update した場合のため、元の値に戻す。
+            bool wasExecutingUpdate = TracingCommand.IsExecutingUpdate;
+            TracingCommand.IsExecutingUpdate = true;
+            try
+            {
+                return base.Update(dataRows, tableMapping);
+            }
+            finally
+            {
+                TracingCommand.IsExecutingUpdate = wasExecutingUpdate;
+            }
         }
 
         // https://github.com/dotnet/runtime/blob/main/src/libraries/System.Data.Common/src/System/Data/Common/DbDataAdapter.cs#L421

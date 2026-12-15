@@ -340,6 +340,48 @@ namespace DataAccessTracing.Tests
             }, messages);
         }
 
+        [Fact]
+        public void OnRepeatedCommandDetectedWritesScopeAndCaller()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var callerMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnRepeatedCommandDetectedWritesScopeAndCaller))!;
+            var info = CreateExecutionInfo(new TracingContext(handler), "SELECT A FROM T WHERE A = @a", callerMethod: callerMethod);
+            using var scope = DataAccessTraceScope.Create("Request");
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedCommandDetected(new RepeatedCommandDetails(info, 5, scope))));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"Repeated command detected Count: 5, Scope: Request ({scope.Id}), Execution Id: {info.ExecutionId}, "
+                + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnRepeatedCommandDetectedWritesScopeAndCaller)}{nl}"
+                + "SELECT A FROM T WHERE A = @a", message);
+        }
+
+        [Fact]
+        public void OnRepeatedCommandDetectedWritesConnectionIdWithoutScope()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var context = new TracingContext(handler);
+            var connection = new ConnectionInfo(context, new TestStopwatch());
+            var connectionId = connection.Open(null);
+            var info = new CommandExecutionInfo(new CommandInfo(context), connection, null, "SELECT 1", CommandType.Text, new TestParameterCollection(),
+                "ExecuteScalar", null, context, new TestStopwatch());
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedCommandDetected(new RepeatedCommandDetails(info, 3, null))));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"Repeated command detected Count: 3, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
+        }
+
+        [Fact]
+        public void OnRepeatedCommandDetectedWritesIdOfUnnamedScope()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var info = CreateExecutionInfo(new TracingContext(handler), "SELECT 1");
+            using var scope = DataAccessTraceScope.Create();
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedCommandDetected(new RepeatedCommandDetails(info, 2, scope))));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"Repeated command detected Count: 2, Scope: {scope.Id}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
+        }
+
 #if LIBRARY_NET
         private sealed class CommandExceptionRecordingHandler : DefaultDataAccessTraceHandler
         {

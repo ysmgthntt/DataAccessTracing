@@ -22,6 +22,7 @@ namespace DataAccessTracing
         TimeSpan longOpenConnectionThreshold = default,
         TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null,
+        int repeatedCommandThreshold = 0,
         Func<IStopwatch>? stopwatchFactory = null,
         ITimerScheduler? timerScheduler = null)
     {
@@ -52,6 +53,7 @@ namespace DataAccessTracing
         internal TimeSpan LongOpenConnectionThreshold { get; } = longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
+        internal int RepeatedCommandThreshold { get; } = repeatedCommandThreshold;
 
         // テスト用の差し替え
         internal Func<IStopwatch> StopwatchFactory { get; } = stopwatchFactory ?? SystemStopwatch.Factory;
@@ -96,7 +98,8 @@ namespace DataAccessTracing
             _current = new TracingContext(traceHandler, options.ParameterBindingMode, masking,
                 options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
-                options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold));
+                options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold),
+                options.RepeatedCommandThreshold);
         }
 
         internal TracingContextStore(TracingContext context)

@@ -41,6 +41,13 @@ namespace DataAccessTracing.Diagnostics
         private volatile bool _isOpen;
         internal bool IsOpen => _isOpen;
 
+        // N+1 問題の検出で、スコープの外のクエリを数える。 Open から Close までの間だけ数える。
+        private RepeatedCommandCounter? _repeatedCommandCounter;
+
+        // 閉じている場合は null を返す。検出が無効の場合は作成しないよう、最初に数えるときに作成する。
+        internal RepeatedCommandCounter? RepeatedCommandCounter
+            => _isOpen ? _repeatedCommandCounter ??= new() : null;
+
         // 新しく割り当てた ConnectionId を返す。
         internal Guid Open(MethodBase? openMethod)
         {
@@ -48,6 +55,8 @@ namespace DataAccessTracing.Diagnostics
             ConnectionId = connectionId;
             OpenMethod = openMethod;
             _sw.Reset();
+            // Close が通知されずに再度 Open が通知された場合も、前回の回数を引き継がない。
+            _repeatedCommandCounter = null;
             _isOpen = true;
             return connectionId;
         }
@@ -57,6 +66,7 @@ namespace DataAccessTracing.Diagnostics
         internal void Close()
         {
             _isOpen = false;
+            _repeatedCommandCounter = null;
             _sw.Stop();
         }
     }
