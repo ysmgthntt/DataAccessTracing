@@ -38,6 +38,7 @@
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTraceHandler.cs" Link="Mocks\TestTraceHandler.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTransaction.cs" Link="Mocks\TestTransaction.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Polyfill.cs" Link="Polyfill.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\RuntimeEnvironmentTest.cs" Link="RuntimeEnvironmentTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SensitiveParameterMaskingTest.cs" Link="SensitiveParameterMaskingTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.cs" Link="SqlServerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\StackTraceExcludedNamespacePrefixesTest.cs" Link="StackTraceExcludedNamespacePrefixesTest.cs" />
@@ -54,15 +55,10 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="MtpClr2Bridge.XunitV1" Version="0.1.0-preview.1" />
     <PackageReference Include="Net4x.ValueTuple" Version="1.4.0.26282" />
-    <!--
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    -->
     <PackageReference Include="xunit" Version="1.9.2" />
     <PackageReference Include="xunit.extensions" Version="1.9.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.4.3" />
-    <!-- CLR 2.0 上でテストを実行するためのコンソールランナー（xunit.console.exe） -->
-    <PackageDownload Include="xunit.runners" Version="[1.9.2]" />
   </ItemGroup>
 
   <ItemGroup>
