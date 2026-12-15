@@ -238,6 +238,20 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
+        /// Called when the same query has been executed <see cref="DataAccessTracingOptions.RepeatedCommandThreshold"/> times.
+        /// </summary>
+        /// <param name="details">Details about the repeated query.</param>
+        /// <remarks>
+        /// Called once per command shape and counting range, on the first execution whose count reaches or exceeds the executing command's threshold,
+        /// after <see cref="OnCommandExecuting"/> and before the command is executed.
+        /// Repeated executions of the same query often indicate an N+1 query problem.
+        /// </remarks>
+        // 実験中
+        internal virtual void OnRepeatedCommandDetected(RepeatedCommandDetails details)
+        {
+        }
+
+        /// <summary>
         /// Called when the library reports a diagnostic message.
         /// </summary>
         /// <param name="message">The diagnostic message.</param>

@@ -147,9 +147,12 @@ namespace DataAccessTracing.Diagnostics
 
         private readonly IStopwatch _sw;
 
+        // N+1 問題の検出で数える実行 (ExecuteReader、 ExecuteScalar、 DataAdapter の Fill など) か。
+        private readonly bool _isQuery;
+
         internal CommandExecutionInfo(CommandInfo info, ConnectionInfo? connectionInfo, TransactionInfo? transactionInfo,
             string commandText, CommandType commandType, IDataParameterCollection parameterCollection, string executionMethodName, MethodBase? callerMethod,
-            TracingContext context, IStopwatch stopwatch, Guid? batchExecutionId = null)
+            TracingContext context, IStopwatch stopwatch, Guid? batchExecutionId = null, bool isQuery = false)
         {
             ExecutionId = Guid.NewGuid();
             BatchExecutionId = batchExecutionId;
@@ -165,6 +168,7 @@ namespace DataAccessTracing.Diagnostics
 
             _context = context;
             _sw = stopwatch;
+            _isQuery = isQuery;
         }
 
         // 展開と検証で同じパラメーターの一覧を使うために保存する。展開時点の値のため、 GetParameters では実行終了後にだけ使う。
@@ -233,10 +237,33 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
+        // バッチでは Validate だけを呼ぶため、 N+1 問題の検出では数えない。
         internal void Begin()
         {
             Validate();
+            int threshold = _context.RepeatedCommandThreshold;
+            // 0 の場合は N+1 問題の検出を行わない。
+            if (_isQuery && threshold > 0)
+                CountRepeatedExecution();
+            // ハンドラーの処理時間を実行時間に含めないよう、通知の後に計測を開始する。
             _sw.Start();
+
+            void CountRepeatedExecution()
+            {
+                // スコープがあればスコープ、なければ開いている接続ごとに数える。
+                // 破棄済みのスコープ (破棄後も続く Fire-and-forget など) では、接続ごとにも戻さず数えない。
+                var scope = DataAccessTraceScope.Current;
+                var counter = scope is null ? ConnectionInfo?.RepeatedCommandCounter
+                    : scope.IsDisposed ? null
+                    : scope.RepeatedCommandCounter;
+                if (counter is null)
+                    return;
+
+                // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
+                string key = CommandType == CommandType.Text ? CommandShape.Create(CommandText).Text : CommandText;
+                if (counter.Increment(key, threshold, out int count))
+                    _context.TraceHandler.OnRepeatedCommandDetected(new RepeatedCommandDetails(this, count, scope));
+            }
         }
 
         // バッチでは、バッチの実行前にコマンドごとに呼び出す。

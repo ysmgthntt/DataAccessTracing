@@ -117,7 +117,7 @@ namespace DataAccessTracing
 
         public override int ExecuteNonQuery()
         {
-            using var _ = BeginExecution(out var info);
+            using var _ = BeginExecution(out var info, isQuery: false);
             int recordsAffected;
             try
             {
@@ -135,7 +135,7 @@ namespace DataAccessTracing
 
         public override object? ExecuteScalar()
         {
-            using var _ = BeginExecution(out var info);
+            using var _ = BeginExecution(out var info, isQuery: true);
             object? result;
             try
             {
@@ -150,9 +150,14 @@ namespace DataAccessTracing
             return result;
         }
 
+        // 現在のスレッドで DataAdapter の Update を実行中か。 Update で呼ばれる ExecuteReader は、 N+1 問題の検出でクエリとして数えない。
+        // 実行するコマンドは RowUpdating で差し替えられることがあるため、コマンドごとではなく、同期で実行される Update のスレッドに持つ。
+        [field: ThreadStatic]
+        internal static bool IsExecutingUpdate { get; set; }
+
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
         {
-            using var _ = BeginExecution(out var info);
+            using var _ = BeginExecution(out var info, isQuery: !IsExecutingUpdate);
             var connection = _connection;
             DbDataReader innerReader;
             try
@@ -171,7 +176,7 @@ namespace DataAccessTracing
 #if !NET35
         public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken)
         {
-            using var _ = BeginExecution(out var info);
+            using var _ = BeginExecution(out var info, isQuery: false);
             int recordsAffected;
             try
             {
@@ -189,7 +194,7 @@ namespace DataAccessTracing
 
         public override async Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken)
         {
-            using var _ = BeginExecution(out var info);
+            using var _ = BeginExecution(out var info, isQuery: true);
             object? result;
             try
             {
@@ -206,7 +211,7 @@ namespace DataAccessTracing
 
         protected override async Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
         {
-            using var _ = BeginExecution(out var info);
+            using var _ = BeginExecution(out var info, isQuery: true);
             var connection = _connection;
             DbDataReader innerReader;
             try
@@ -297,15 +302,16 @@ namespace DataAccessTracing
 
         internal bool Wraps(IDbCommand command) => _innerCommand == command;
 
-        internal CommandExecutionInfo CreateExecutionInfo(string methodName, MethodBase? callerMethod)
+        // isQuery: N+1 問題の検出で数えるクエリ (ExecuteReader、 ExecuteScalar、 DataAdapter の Fill など) か。
+        internal CommandExecutionInfo CreateExecutionInfo(string methodName, MethodBase? callerMethod, bool isQuery)
             => new(_info, _connection?.Info, ActiveTransaction?.Info, _innerCommand.CommandText, _innerCommand.CommandType, _innerCommand.Parameters,
-                methodName, callerMethod, _context, _context.StopwatchFactory());
+                methodName, callerMethod, _context, _context.StopwatchFactory(), isQuery: isQuery);
 
-        internal CommandExecutionInfo.Disposer BeginExecution(out CommandExecutionInfo info, [CallerMemberName] string methodName = "")
+        internal CommandExecutionInfo.Disposer BeginExecution(out CommandExecutionInfo info, bool isQuery, [CallerMemberName] string methodName = "")
         {
             Used();
             var callerMethod = CallerMethodResolver.GetCallerMethod(2 /* 3 */, _context);
-            info = CreateExecutionInfo(methodName, callerMethod);
+            info = CreateExecutionInfo(methodName, callerMethod, isQuery);
             var disposer = info.GetDisposer();
             try
             {

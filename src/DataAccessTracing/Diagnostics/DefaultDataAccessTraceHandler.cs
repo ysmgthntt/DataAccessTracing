@@ -184,6 +184,18 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <inheritdoc />
+        // 実験中
+        internal override void OnRepeatedCommandDetected(RepeatedCommandDetails details)
+        {
+            var info = details.ExecutionInfo;
+            var scope = details.Scope;
+            string scopeText = scope is null ? "" : scope.Name is null ? $", Scope: {scope.Id}" : $", Scope: {scope.Name} ({scope.Id})";
+            string connection = info.ConnectionInfo is null ? "" : $", Connection Id: {info.ConnectionInfo.ConnectionId}";
+            string caller = info.CallerMethod is null ? "" : $", Caller: {GetFullMethodName(info.CallerMethod)}";
+            Trace.WriteLine($"Repeated command detected Count: {details.ExecutionCount}{scopeText}{connection}, Execution Id: {info.ExecutionId}{caller}{Environment.NewLine}{info.CommandText}");
+        }
+
+        /// <inheritdoc />
         protected internal override void OnDiagnosticMessage(string message)
         {
             Trace.WriteLine(message);
