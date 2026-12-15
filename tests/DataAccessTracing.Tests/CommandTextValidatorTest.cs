@@ -995,14 +995,42 @@ namespace DataAccessTracing.Tests
         public void DetectsConditionsInOnClause()
         {
             AssertAlwaysTrue(
-                "SELECT A FROM T JOIN U ON 1 = 1",
-                "SELECT A FROM T JOIN U ON 1 = 1 WHERE T.A = 1",
-                "SELECT A FROM T JOIN U ON T.Id = U.Id AND 1 = 1 INNER JOIN V ON V.Id = U.Id");
+                "SELECT A FROM T JOIN U ON 1 = 1 AND T.Id = U.Id",
+                "SELECT A FROM T JOIN U ON (1 = 1) OR T.Id = U.Id",
+                "SELECT A FROM T JOIN U ON (1 = 1 AND T.Id = U.Id)",
+                "SELECT A FROM T JOIN U ON T.Id = U.Id AND 1 = 1 INNER JOIN V ON V.Id = U.Id",
+                "MERGE INTO T USING U ON 1 = 1 WHEN MATCHED THEN UPDATE SET T.A = U.A",
+                "MERGE INTO T USING U ON TRUE WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING (SELECT @a AS A FROM U JOIN V ON U.Id = V.Id) S ON (1 = 1) WHEN MATCHED THEN UPDATE SET T.A = S.A",
+                "MERGE INTO T USING U AS S ON 1 = 1 WHEN MATCHED THEN UPDATE SET T.A = S.A; SELECT A FROM T JOIN U ON 1 = 1",
+                "MERGE INTO T USING U JOIN V ON U.Id = V.Id ON 1 = 1 WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U LEFT JOIN V ON U.Id = V.Id JOIN W ON W.Id = V.Id ON TRUE WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U JOIN V USING (Id) ON 1 = 1 WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U CROSS JOIN V ON 1 = 1 WHEN MATCHED THEN DELETE",
+                "MERGE INTO T USING U NATURAL LEFT JOIN V ON 1 = 1 WHEN MATCHED THEN DELETE");
             AssertSelfComparison(
                 "SELECT A FROM T JOIN U ON T.Id = T.Id",
                 "SELECT A FROM T JOIN U ON T.Id = U.Id AND T.Key = T.Key LEFT JOIN V ON V.Id = U.Id",
                 "UPDATE T JOIN U ON T.Id = T.Id SET T.A = 1",
                 "MERGE INTO T USING U ON T.Id = T.Id WHEN MATCHED THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectConstantOnlyJoinCondition()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T JOIN U ON TRUE",
+                "SELECT A FROM T JOIN U ON 1 = 1",
+                "SELECT A FROM T JOIN U ON (1 = 1)",
+                "SELECT A FROM T JOIN U ON 1 = 1 WHERE T.A = 1",
+                "SELECT A FROM T LEFT JOIN LATERAL (SELECT B FROM U WHERE U.Id = T.Id) X ON TRUE WHERE T.A = 1",
+                "SELECT A FROM T LEFT JOIN U ON TRUE LEFT JOIN V ON V.Id = U.Id",
+                "SELECT A FROM T JOIN U USING (Id) JOIN V ON TRUE",
+                "SELECT A FROM T STRAIGHT_JOIN U ON TRUE",
+                "SELECT A FROM T CROSS JOIN U JOIN V ON TRUE",
+                "SELECT A FROM T LEFT HASH JOIN U ON 1 = 1",
+                "SELECT A FROM T JOIN U JOIN V ON U.Id = V.Id ON TRUE",
+                "MERGE INTO T USING U JOIN V ON TRUE ON T.Id = V.Id WHEN MATCHED THEN DELETE");
         }
 
         [Fact]

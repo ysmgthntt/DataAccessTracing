@@ -37,7 +37,8 @@ namespace DataAccessTracing.Formatting
         ];
 
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
-        private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "NULL", "UPDATE", "DELETE", "AND", "ORDER", "GROUP"];
+        // NULL と AND は、条件を書く句か UPDATE の中でしか検出につながらないため含めない。
+        private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "UPDATE", "DELETE", "ORDER", "GROUP"];
 
         // コマンドテキストの書き方の誤りの理由を、見つけた順に返す (同じ理由を複数回返すこともある)。
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
@@ -53,6 +54,7 @@ namespace DataAccessTracing.Formatting
         // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
         // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2 など)
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
+        // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
         internal static IEnumerable<ProblematicCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
         {
             if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
@@ -208,28 +210,38 @@ namespace DataAccessTracing.Formatting
             bool IsOtherClauseWord(int index)
                 => Array.Exists(s_otherClauseWords, word => IsWord(index, word)) && !(IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT"));
 
-            // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
-            // 条件を囲む括弧は、閉じた後に続くもので判定する ((TRUE) IS FALSE も式の一部のため)。
-            bool IsConditionEnd(int index, int parenthesisDepth)
+            // 条件を囲む括弧は、閉じた後に続くもので判定する ((TRUE) IS FALSE は式の一部のため)。
+            int SkipCloseRoundParentheses(int index, int parenthesisDepth)
             {
                 for (; parenthesisDepth > 0 && IsCloseRoundParenthesis(index); parenthesisDepth--)
                     index++;
-                return index >= tokens.Count || tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
+                return index;
+            }
+
+            // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
+            bool IsConditionEnd(int index)
+                => index >= tokens.Count || tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
                     || IsWord(index, "AND") || IsWord(index, "OR")
                     || IsConditionClauseWord(index) || IsOtherClauseWord(index)
                     || Array.Exists(s_joinModifierWords, word => IsWord(index, word));
-            }
 
-            bool IsAlwaysTrueCondition(int index, int parenthesisDepth)
+            // 常に真になる条件を読み、 index を条件の後 (条件を囲む括弧を閉じた後) に進める。
+            bool TryReadAlwaysTrueCondition(ref int index, int parenthesisDepth)
             {
                 if (IsWord(index, "TRUE"))
-                    return IsConditionEnd(index + 1, parenthesisDepth);
-                return TryReadLiteral(ref index, out var left)
+                {
+                    index++;
+                }
+                else if (!(TryReadLiteral(ref index, out var left)
                     && TryReadOperator(ref index, out var op)
                     && TryReadLiteral(ref index, out var right)
                     && Compare(left, right) is int comparison
-                    && Evaluate(comparison, op)
-                    && IsConditionEnd(index, parenthesisDepth);
+                    && Evaluate(comparison, op)))
+                {
+                    return false;
+                }
+                index = SkipCloseRoundParentheses(index, parenthesisDepth);
+                return IsConditionEnd(index);
             }
 
             // 常に偽になる比較 (A <> A など) は、リテラルの 1 = 0 と同じく対象外とする。
@@ -240,11 +252,80 @@ namespace DataAccessTracing.Formatting
                     && TryReadReference(ref index, out var right)
                     && left == right
                     && Evaluate(0, op)
-                    && IsConditionEnd(index, parenthesisDepth);
+                    && IsConditionEnd(SkipCloseRoundParentheses(index, parenthesisDepth));
 
             // 括弧と CASE の外側で、条件を書く句の中だったかなどを保存しながら、条件の始まり (WHERE / HAVING / ON / WHEN、 AND / OR) を検査する。
             IEnumerable<ProblematicCommandTextReason> FindConstantConditions()
             {
+                // ON TRUE や ON 1 = 1 のように結合の ON 句の条件全体が常に真の場合は、結合条件のない結合を書く慣用句のため対象外とする
+                // (PostgreSQL の LEFT JOIN LATERAL (...) X ON TRUE は ON が必須の構文)。
+                // MERGE の ON は、条件を書き忘れるとターゲットのすべての行が一致するため対象とする。
+                bool IsWholeJoinCondition(int clauseIndex, int conditionEnd)
+                {
+                    if (!IsWord(clauseIndex, "ON") || IsWord(conditionEnd, "AND") || IsWord(conditionEnd, "OR"))
+                        return false;
+
+                    // ON を持たない結合 (CROSS JOIN、 NATURAL JOIN)。結合の種類 (NATURAL LEFT JOIN など) と結合ヒントは飛ばす。
+                    bool IsJoinWithoutOn(int joinIndex)
+                    {
+                        for (int index = joinIndex - 1;
+                            Array.Exists(s_joinModifierWords, word => IsWord(index, word)) || Array.Exists(s_joinHintWords, word => IsWord(index, word));
+                            index--)
+                        {
+                            if (IsWord(index, "CROSS") || IsWord(index, "NATURAL"))
+                                return true;
+                        }
+                        return false;
+                    }
+
+                    // ON の前を同じ括弧の深さでさかのぼり、この ON に対応する JOIN があれば結合の ON とする。
+                    // 途中の ON は手前の JOIN に 1 つずつ対応させる (MERGE INTO T USING U JOIN V ON ... ON 1 = 1 の 2 つ目の ON は MERGE の ON)。
+                    // ON を持たない結合 (JOIN ... USING (...)、 CROSS JOIN、 NATURAL JOIN) は、 ON と対応させない。
+                    int pendingOnCount = 0;
+                    bool isAfterUsing = false;
+                    for (int index = clauseIndex - 1, depth = 0; index >= 0; index--)
+                    {
+                        if (Is(index, SqlTokenKind.CloseParenthesis))
+                        {
+                            depth++;
+                        }
+                        else if (Is(index, SqlTokenKind.OpenParenthesis))
+                        {
+                            if (--depth < 0)
+                                return false;
+                        }
+                        else if (Is(index, SqlTokenKind.Semicolon) || (depth == 0 && IsWord(index, "MERGE") && !IsWord(index + 1, "JOIN")))
+                        {
+                            return false;
+                        }
+                        else if (depth > 0)
+                        {
+                            continue;
+                        }
+                        else if (IsWord(index, "ON"))
+                        {
+                            pendingOnCount++;
+                        }
+                        else if (IsWord(index, "USING"))
+                        {
+                            isAfterUsing = true;
+                        }
+                        // MySQL の STRAIGHT_JOIN も、 JOIN と同じく ON を書く結合。
+                        else if (IsWord(index, "JOIN") || IsWord(index, "STRAIGHT_JOIN"))
+                        {
+                            if (isAfterUsing)
+                                isAfterUsing = false;
+                            else if (IsJoinWithoutOn(index))
+                                continue;
+                            else if (pendingOnCount == 0)
+                                return true;
+                            else
+                                pendingOnCount--;
+                        }
+                    }
+                    return false;
+                }
+
                 var outer = new Stack<ConditionLevel>();
                 var level = new ConditionLevel(isInCondition: false);
                 for (int i = 0; i < tokens.Count; i++)
@@ -312,8 +393,12 @@ namespace DataAccessTracing.Formatting
                                     condition++;
                                     parenthesisDepth++;
                                 }
-                                if (IsAlwaysTrueCondition(condition, parenthesisDepth))
-                                    yield return ProblematicCommandTextReason.AlwaysTrueCondition;
+                                int conditionEnd = condition;
+                                if (TryReadAlwaysTrueCondition(ref conditionEnd, parenthesisDepth))
+                                {
+                                    if (!IsWholeJoinCondition(i, conditionEnd))
+                                        yield return ProblematicCommandTextReason.AlwaysTrueCondition;
+                                }
                                 else if (IsSelfComparison(condition, parenthesisDepth))
                                     yield return ProblematicCommandTextReason.SelfComparison;
                             }
@@ -938,7 +1023,7 @@ namespace DataAccessTracing.Formatting
                             return false;
                         index++;
                     }
-                    return IsConditionEnd(index, 0);
+                    return IsConditionEnd(index);
                 }
 
                 static IEnumerable<ProblematicCommandTextReason> EvaluateLevel(ConditionComparisonLevel target)
