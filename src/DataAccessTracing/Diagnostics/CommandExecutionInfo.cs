@@ -264,8 +264,43 @@ namespace DataAccessTracing.Diagnostics
 
                 // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
                 string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
-                if (counter.Increment(key, threshold, out int count))
-                    _context.TraceHandler.OnRepeatedCommandDetected(new RepeatedCommandDetails(this, count, scope));
+                if (counter.Increment(key, threshold, GetValueKey, out int count, out int distinctCount))
+                    _context.TraceHandler.OnRepeatedCommandDetected(new RepeatedCommandDetails(this, count, distinctCount, scope));
+            }
+
+            // 値の組み合わせを区別するキー。リテラルの数に続けて、リテラルと入力パラメーターの値を「長さ:値」の形で並べる。
+            // 値にどんな文字が含まれても組み合わせが混ざらないよう、区切り文字ではなく長さで区切る。
+            // IN リストはリテラルとパラメーターのどちらも同じ形に畳むため、先頭のリテラルの数で両者の境目を区別する。
+            // マスキングは表示のためのもので、キーは公開しないため元の値で数える。
+            // バイナリは展開と同じく先頭 32 バイトと長さで書式化するため、それより後ろだけが違う値は同じとして数える。
+            string GetValueKey()
+            {
+                try
+                {
+                    // ストアドプロシージャ名などにはリテラルがないため、形を作らない。
+                    string[] literals = CommandType == CommandType.Text ? Shape.Literals : [];
+                    var sb = new StringBuilder();
+                    sb.Append(literals.Length).Append(':');
+                    foreach (var literal in literals)
+                        AppendPart(literal);
+                    if (_parameterCollection is not null)
+                    {
+                        foreach (DbParameter parameter in _parameterCollection)
+                        {
+                            if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
+                                AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
+                        }
+                    }
+                    return sb.ToString();
+
+                    void AppendPart(string part) => sb.Append(part.Length).Append(':').Append(part);
+                }
+                catch
+                {
+                    // 診断のためにクエリを失敗させないよう、 DataAccessTraceHandler の通知と同じく例外を無視する。
+                    // 値を取得できなかった実行は、通常のキー (リテラルの数で始まる) と重ならない空文字列として、まとめて 1 つの組み合わせに数える。
+                    return "";
+                }
             }
         }
 

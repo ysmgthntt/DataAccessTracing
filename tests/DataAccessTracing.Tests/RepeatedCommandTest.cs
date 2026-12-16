@@ -1,6 +1,10 @@
-﻿using System.Data;
+﻿using System.Collections;
+using System.Data;
 using System.Data.Common;
+using System.Globalization;
+using System.Reflection;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Formatting;
 using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
@@ -35,6 +39,34 @@ namespace DataAccessTracing.Tests
             command.CommandText = commandText;
             command.CommandType = commandType;
             command.ExecuteScalar();
+        }
+
+        private static void ExecuteScalar(DbConnection connection, string commandText, Action<DbCommand> addParameters, CommandType commandType = CommandType.Text)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = commandText;
+            command.CommandType = commandType;
+            addParameters(command);
+            command.ExecuteScalar();
+        }
+
+        // 値ごとに @p0, @p1, ... の Int32 の入力パラメーターを追加して実行する。
+        // 数値は引用符で囲まずに書式化されるため、値の区切りを確かめられる。
+        private static void ExecuteScalarWithValues(DbConnection connection, string commandText, params int[] values)
+            => ExecuteScalar(connection, commandText, command =>
+            {
+                for (int i = 0; i < values.Length; i++)
+                    AddParameter(command, $"@p{i}", values[i], DbType.Int32);
+            });
+
+        private static void AddParameter(DbCommand command, string name, object? value, DbType dbType = DbType.String, ParameterDirection direction = ParameterDirection.Input)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            parameter.DbType = dbType;
+            parameter.Direction = direction;
+            command.Parameters.Add(parameter);
         }
 
         private static void Fill(TracingConnection connection, TracingContext context, string commandText, bool schemaOnly = false)
@@ -714,19 +746,389 @@ namespace DataAccessTracing.Tests
             for (int i = 0; i < RepeatedCommandCounter.Capacity; i++)
             {
                 // 上限ちょうどまで数えることを確かめるため、最後の形まで回数を確認する。
-                Assert.False(counter.Increment($"SELECT {i} FROM T", 2, out count));
+                Assert.False(counter.Increment($"SELECT {i} FROM T", 2, () => "", out count, out _));
                 Assert.Equal(1, count);
             }
 
             // 上限に達した後の新しい形は数えない。
-            Assert.False(counter.Increment("SELECT A FROM T", 2, out count));
+            Assert.False(counter.Increment("SELECT A FROM T", 2, () => "", out count, out _));
             Assert.Equal(0, count);
-            Assert.False(counter.Increment("SELECT A FROM T", 2, out count));
+            Assert.False(counter.Increment("SELECT A FROM T", 2, () => "", out count, out _));
             Assert.Equal(0, count);
 
             // 数えている形は引き続き数えて通知する。
-            Assert.True(counter.Increment("SELECT 0 FROM T", 2, out count));
+            Assert.True(counter.Increment("SELECT 0 FROM T", 2, () => "", out count, out _));
             Assert.Equal(2, count);
+        }
+
+        // ---- 値の組み合わせの数 ----
+
+        [Fact]
+        public void DistinctParameterCountEqualsExecutionCountWhenAllValuesDiffer()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 1);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 2);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 3);
+            var details = Assert.Single(detected);
+            Assert.Equal(3, details.ExecutionCount);
+            Assert.Equal(3, details.DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountIsOneForSameValues()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 1);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 1);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 1);
+            var details = Assert.Single(detected);
+            Assert.Equal(3, details.ExecutionCount);
+            Assert.Equal(1, details.DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountIsOneWithoutValues()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalar(connection, "SELECT A FROM T");
+            ExecuteScalar(connection, "SELECT A FROM T");
+            Assert.Equal(1, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountCountsMixedValues()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 4);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 1);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 1);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 2);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 2);
+            var details = Assert.Single(detected);
+            Assert.Equal(4, details.ExecutionCount);
+            Assert.Equal(2, details.DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountCountsLiterals()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Id = 1");
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Id = 2");
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Id = 1");
+            Assert.Equal(2, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountDistinguishesInListLengths()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            // 要素数の違う IN リストは同じ形に畳まれるが、値の組み合わせは別に数える。
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Id IN (1, 2)");
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Id IN (1, 2, 3)");
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Id IN (1, 2)");
+            var details = Assert.Single(detected);
+            Assert.Equal(3, details.ExecutionCount);
+            Assert.Equal(2, details.DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountSeparatesValues()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            // 値をつなげると同じ文字列になる組み合わせも区別する。
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0 AND Y = @p1", 1, 23);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0 AND Y = @p1", 12, 3);
+            Assert.Equal(2, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountSeparatesLiteralsAndParameters()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 1 AND Y = @p0", 23);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 12 AND Y = @p0", 3);
+            Assert.Equal(2, Assert.Single(detected).DistinctParameterCount);
+
+            // IN リストはリテラルとパラメーターのどちらも同じ形に畳むため、リテラルとパラメーターの境目が違っても区別する。
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 1 AND Y IN (2, @p0)", 3);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 1 AND Y IN (@p0, @p1)", 2, 3);
+            Assert.Equal(2, detected.Count);
+            Assert.Equal(2, detected[1].DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountIgnoresOutputParameters()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            for (int i = 0; i < 2; i++)
+            {
+                ExecuteScalar(connection, "SELECT @o = A FROM T WHERE Id = @p0", command =>
+                {
+                    AddParameter(command, "@p0", 1);
+                    AddParameter(command, "@o", i, direction: ParameterDirection.Output);
+                    AddParameter(command, "@r", i, direction: ParameterDirection.ReturnValue);
+                });
+            }
+            Assert.Equal(1, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountCountsInputOutputParameters()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            for (int i = 0; i < 2; i++)
+                ExecuteScalar(connection, "SELECT @p0 = A FROM T WHERE Id = @p0", command => AddParameter(command, "@p0", i, direction: ParameterDirection.InputOutput));
+            Assert.Equal(2, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountUsesRawValueOfSensitiveParameter()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var masking = new SensitiveParameterMasking(SensitiveParameterMasking.DefaultKeywords, true);
+            var context = new TracingContext(CreateTraceHandler(detected.Add), sensitiveParameterMasking: masking, repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            // マスキングは表示のためのもので、数えるときは元の値を使う。
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Password = @Password", command => AddParameter(command, "@Password", "a"));
+            ExecuteScalar(connection, "SELECT A FROM T WHERE Password = @Password", command => AddParameter(command, "@Password", "b"));
+            Assert.Equal(2, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountCountsStoredProcedureParameters()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalar(connection, "GetItem", command => AddParameter(command, "@Id", 1), CommandType.StoredProcedure);
+            ExecuteScalar(connection, "GetItem", command => AddParameter(command, "@Id", 2), CommandType.StoredProcedure);
+            ExecuteScalar(connection, "GetItem", command => AddParameter(command, "@Id", 2), CommandType.StoredProcedure);
+            var details = Assert.Single(detected);
+            Assert.Equal(3, details.ExecutionCount);
+            Assert.Equal(2, details.DistinctParameterCount);
+        }
+
+        [Fact]
+        public void CounterReleasesValueKeysAfterNotification()
+        {
+            var counter = new RepeatedCommandCounter();
+            int valueKeyCount = 0;
+            string GetValueKey() => (++valueKeyCount).ToString(CultureInfo.InvariantCulture);
+
+            Assert.False(counter.Increment("SELECT A FROM T", 2, GetValueKey, out _, out int distinctCount));
+            Assert.Equal(0, distinctCount);
+            Assert.True(counter.Increment("SELECT A FROM T", 2, GetValueKey, out _, out distinctCount));
+            Assert.Equal(2, distinctCount);
+
+            var entries = counter.GetPrivateFieldValue<IDictionary>("_entries");
+            Assert.NotNull(entries);
+            var entry = entries["SELECT A FROM T"];
+            Assert.NotNull(entry);
+            Assert.Null(entry.GetType().GetProperty("ValueKeys", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null));
+
+            // 通知後は数えるだけで、値のキーを作らない。
+            Assert.False(counter.Increment("SELECT A FROM T", 2, GetValueKey, out int count, out distinctCount));
+            Assert.Equal(3, count);
+            Assert.Equal(0, distinctCount);
+            Assert.Equal(2, valueKeyCount);
+        }
+
+        [Fact]
+        public void CounterDoesNotCreateValueKeyBeyondCapacity()
+        {
+            var counter = new RepeatedCommandCounter();
+            for (int i = 0; i < RepeatedCommandCounter.Capacity; i++)
+                counter.Increment($"SELECT {i} FROM T", 2, () => "", out _, out _);
+
+            int valueKeyCount = 0;
+            Assert.False(counter.Increment("SELECT A FROM T", 2, () => (++valueKeyCount).ToString(CultureInfo.InvariantCulture), out int count, out int distinctCount));
+            Assert.Equal(0, count);
+            Assert.Equal(0, distinctCount);
+            Assert.Equal(0, valueKeyCount);
+        }
+
+        [Fact]
+        public void CounterNotifiesOnceWhenValueKeyReentersCounter()
+        {
+            var counter = new RepeatedCommandCounter();
+            int notificationCount = 0;
+
+            // 値のキーを作る間に、同じ形を数えた場合 (書式化で利用者のコードが同じスコープのクエリを実行した場合など)。
+            bool outerNotified = counter.Increment("SELECT A FROM T", 1, () =>
+            {
+                if (counter.Increment("SELECT A FROM T", 1, () => "inner", out int innerCount, out int innerDistinctCount))
+                {
+                    notificationCount++;
+                    Assert.True(innerDistinctCount <= innerCount);
+                }
+                return "outer";
+            }, out int count, out int distinctCount);
+            if (outerNotified)
+            {
+                notificationCount++;
+                Assert.True(distinctCount <= count);
+            }
+
+            Assert.Equal(1, notificationCount);
+        }
+
+        [Fact]
+        public void CounterDoesNotAddShapeWhenCapacityIsReachedWhileCreatingValueKey()
+        {
+            var counter = new RepeatedCommandCounter();
+            for (int i = 0; i < RepeatedCommandCounter.Capacity - 1; i++)
+                counter.Increment($"SELECT {i} FROM T", 2, () => "", out _, out _);
+
+            // 値のキーを作る間に、別の形が最後の空きを使った場合は、改めて確認して数えない。
+            Assert.False(counter.Increment("SELECT A FROM T", 1, () =>
+            {
+                counter.Increment("SELECT B FROM T", 2, () => "", out _, out _);
+                return "";
+            }, out int count, out int distinctCount));
+            Assert.Equal(0, count);
+            Assert.Equal(0, distinctCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountCountsValueThatFailsToFormatAsOneCombination()
+        {
+            // マスキングされるパラメーター (展開では書式化しない) と、されないパラメーターの両方を確かめる。
+            foreach (var name in new[] { "@Password", "@p0" })
+            {
+                var detected = new List<RepeatedCommandDetails>();
+                var masking = new SensitiveParameterMasking(SensitiveParameterMasking.DefaultKeywords, true);
+                var context = new TracingContext(CreateTraceHandler(detected.Add), sensitiveParameterMasking: masking, repeatedCommandThreshold: 4);
+                using var innerConnection = new TestConnection();
+                using var connection = CreateConnection(innerConnection, context);
+
+                // 値の書式化で例外が発生しても、クエリは実行され、数え続ける。
+                string commandText = $"SELECT A FROM T WHERE X = {name}";
+                ExecuteScalar(connection, commandText, command => AddParameter(command, name, new FormatFailingValue(), DbType.Object));
+                ExecuteScalar(connection, commandText, command => AddParameter(command, name, new FormatFailingValue(), DbType.Object));
+                ExecuteScalar(connection, commandText, command => AddParameter(command, name, 1, DbType.Int32));
+                Assert.Empty(detected);
+
+                ExecuteScalar(connection, commandText, command => AddParameter(command, name, new FormatFailingValue(), DbType.Object));
+                var details = Assert.Single(detected);
+                Assert.Equal(4, details.ExecutionCount);
+                Assert.Equal(2, details.DistinctParameterCount);
+            }
+        }
+
+        private sealed class FormatFailingValue
+        {
+            public override string ToString() => throw new InvalidOperationException();
+        }
+
+        [Fact]
+        public void DistinctParameterCountIsNotConfusedByEmbeddedSeparators()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            // Object の文字列は引用符で囲まずに書式化されるため、値に含まれる文字が値の区切りと紛れないことを確かめる。
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0 AND Y = @p1", command =>
+            {
+                AddParameter(command, "@p0", "a\0b", DbType.Object);
+                AddParameter(command, "@p1", "c", DbType.Object);
+            });
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0 AND Y = @p1", command =>
+            {
+                AddParameter(command, "@p0", "a", DbType.Object);
+                AddParameter(command, "@p1", "b\0c", DbType.Object);
+            });
+            Assert.Equal(2, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountTreatsNullAndDBNullAsSameValue()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", null, DbType.Int32));
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", DBNull.Value, DbType.Int32));
+            Assert.Equal(1, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountComparesArrayElements()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = ANY(@p0)", command => AddParameter(command, "@p0", new[] { 1, 2 }, DbType.Object));
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = ANY(@p0)", command => AddParameter(command, "@p0", new[] { 1, 2 }, DbType.Object));
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = ANY(@p0)", command => AddParameter(command, "@p0", new[] { 2, 1 }, DbType.Object));
+            Assert.Equal(2, Assert.Single(detected).DistinctParameterCount);
+        }
+
+        [Fact]
+        public void DistinctParameterCountComparesOnlyBinaryPrefix()
+        {
+            var detected = new List<RepeatedCommandDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+
+            // バイナリは先頭 32 バイトと長さで書式化するため、それより後ろだけが違う値は同じとして数える (許容している制限)。
+            var bytes1 = new byte[40];
+            var bytes2 = new byte[40];
+            bytes2[35] = 1;
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", bytes1, DbType.Binary));
+            ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", bytes2, DbType.Binary));
+            Assert.Equal(1, Assert.Single(detected).DistinctParameterCount);
         }
     }
 }
