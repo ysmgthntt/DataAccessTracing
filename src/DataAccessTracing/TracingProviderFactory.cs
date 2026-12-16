@@ -29,12 +29,14 @@ namespace DataAccessTracing
             set => ContextStore.IsParameterValidationEnabled = value;
         }
 
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         /// <summary>
         /// Gets a snapshot of the command shapes detected embedding values as literals instead of parameters, in detection order.
         /// </summary>
         /// <returns>The detected commands, or an empty array if the detection is disabled.</returns>
         // 実験中
         internal LiteralInsteadOfParameterCommand[] GetLiteralInsteadOfParameterCommands() => ContextStore.GetLiteralInsteadOfParameterCommands();
+#endif
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TracingProviderFactory"/> class.

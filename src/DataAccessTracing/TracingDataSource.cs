@@ -39,6 +39,7 @@ namespace DataAccessTracing
             }
         }
 
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         /// <summary>
         /// Gets a snapshot of the command shapes detected embedding values as literals instead of parameters, in detection order.
         /// </summary>
@@ -48,6 +49,7 @@ namespace DataAccessTracing
         /// </remarks>
         // 実験中
         internal LiteralInsteadOfParameterCommand[] GetLiteralInsteadOfParameterCommands() => _contextStore.GetLiteralInsteadOfParameterCommands();
+#endif
 
         /// <summary>
         /// Initializes a new instance with the default trace handler.
