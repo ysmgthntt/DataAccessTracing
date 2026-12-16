@@ -269,7 +269,7 @@ namespace DataAccessTracing.Diagnostics
             // 検証とは独立した検出のため、検証で通知したかどうかにかかわらず検査する。
             // ストアドプロシージャ名などは SQL ではないため Text の場合だけとし、リテラルのない形は覚えない。
             if (_context.LiteralVariationTracker is { } tracker && CommandType == CommandType.Text
-                && Shape.Literals.Length > 0 && tracker.TryReport(Shape.Text, Shape.Literals))
+                && Shape.Literals.Length > 0 && tracker.TryReport(Shape.Text, Shape.Literals, CallerMethod))
             {
                 _context.TraceHandler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(this));
             }

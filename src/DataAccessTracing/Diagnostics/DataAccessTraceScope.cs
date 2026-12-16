@@ -1,7 +1,7 @@
 ﻿using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;
 
-namespace DataAccessTracing
+namespace DataAccessTracing.Diagnostics
 {
 #if REPEATED_COMMAND_DETECTION
     /// <summary>
