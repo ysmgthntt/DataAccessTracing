@@ -1,4 +1,5 @@
-﻿namespace DataAccessTracing.Diagnostics
+﻿#if COMMAND_TEXT_VALIDATION
+namespace DataAccessTracing.Diagnostics
 {
     /// <summary>
     /// Represents an exception that occurs when a problematic command text is detected.
@@ -56,3 +57,4 @@
         }
     }
 }
+#endif

@@ -1,4 +1,5 @@
-﻿#if NET45
+﻿#if REPEATED_COMMAND_DETECTION
+#if NET45
 using System.Runtime.Remoting;
 using System.Runtime.Remoting.Messaging;
 #endif
@@ -33,3 +34,4 @@ namespace DataAccessTracing.Internal
 #endif
     }
 }
+#endif

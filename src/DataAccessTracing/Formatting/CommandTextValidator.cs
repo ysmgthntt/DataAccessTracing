@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿#if COMMAND_TEXT_VALIDATION
+using System.Globalization;
 using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing.Formatting
@@ -1147,3 +1148,4 @@ namespace DataAccessTracing.Formatting
         }
     }
 }
+#endif

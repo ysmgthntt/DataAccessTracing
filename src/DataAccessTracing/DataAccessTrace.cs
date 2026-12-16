@@ -283,6 +283,7 @@ namespace DataAccessTracing
             }
         }
 
+#if REPEATED_COMMAND_DETECTION
         /// <summary>
         /// Begins a scope and makes it current until it is disposed.
         /// </summary>
@@ -309,5 +310,6 @@ namespace DataAccessTracing
         /// </remarks>
         // 実験中
         internal static Func<DataAccessTraceScope?>? ScopeResolver { get; set; }
+#endif
     }
 }
