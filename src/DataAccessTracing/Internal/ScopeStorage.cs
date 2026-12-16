@@ -2,6 +2,7 @@
 using System.Runtime.Remoting;
 using System.Runtime.Remoting.Messaging;
 #endif
+using DataAccessTracing.Diagnostics;
 
 namespace DataAccessTracing.Internal
 {
@@ -15,7 +16,7 @@ namespace DataAccessTracing.Internal
 #elif NET45
         // AsyncLocal は .NET Framework 4.6 以降のため、非同期の流れに乗る論理呼び出しコンテキストに保持する。
         // AppDomain をまたぐ呼び出しでシリアル化されないよう、ObjectHandle で包む (net45 版の System.Diagnostics.Activity と同じ方法)。
-        private const string Key = "DataAccessTracing.DataAccessTraceScope.Current";
+        private const string Key = "DataAccessTracing.Diagnostics.DataAccessTraceScope.Current";
 
         internal static DataAccessTraceScope? Current
         {
