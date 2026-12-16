@@ -1,7 +1,7 @@
 ﻿using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;
 
-namespace DataAccessTracing
+namespace DataAccessTracing.Diagnostics
 {
     /// <summary>
     /// Represents a unit of data access, such as a web request or a batch job.

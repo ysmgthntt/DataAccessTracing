@@ -1,4 +1,6 @@
-﻿namespace DataAccessTracing.Tests
+﻿using DataAccessTracing.Diagnostics;
+
+namespace DataAccessTracing.Tests
 {
     public class DataAccessTraceScopeTest
     {
