@@ -3,6 +3,7 @@ using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing
 {
+#if REPEATED_COMMAND_DETECTION
     /// <summary>
     /// Represents a unit of data access, such as a web request or a batch job.
     /// </summary>
@@ -80,4 +81,10 @@ namespace DataAccessTracing
             ScopeStorage.Current = Parent;
         }
     }
+#else
+    // RepeatedCommandDetails.Scope と DataAccessTracingOptions の XML コメントから参照されるため、型だけ残す。
+    internal sealed class DataAccessTraceScope
+    {
+    }
+#endif
 }

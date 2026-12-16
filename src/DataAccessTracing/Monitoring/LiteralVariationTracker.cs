@@ -1,4 +1,5 @@
-﻿namespace DataAccessTracing.Monitoring
+﻿#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+namespace DataAccessTracing.Monitoring
 {
     // コマンドの形ごとに最初に実行したときのリテラルの値を覚え、同じ形が別の値で実行されたかを判定する (パラメーターを使わずに値を埋め込んだ SQL の検出)。
     // トレース用のファクトリーやデータソースごとに作成し、そのコマンド間で共有する。並列に実行されるコマンドから呼ばれるため、ロックで同期する。
@@ -31,3 +32,4 @@
         }
     }
 }
+#endif

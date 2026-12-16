@@ -1,4 +1,5 @@
-﻿namespace DataAccessTracing.Monitoring
+﻿#if REPEATED_COMMAND_DETECTION
+namespace DataAccessTracing.Monitoring
 {
     // N+1 問題の検出で、形ごとのクエリの実行回数を数える。スコープと、スコープの外では開いている接続ごとに作成する。
     // 同じスコープのクエリは並行して実行されることがある (Task.WhenAll など) ため、ロックで同期する。
@@ -74,3 +75,4 @@
         }
     }
 }
+#endif

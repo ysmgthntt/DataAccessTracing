@@ -150,14 +150,20 @@ namespace DataAccessTracing
             return result;
         }
 
+#if REPEATED_COMMAND_DETECTION
         // 現在のスレッドで DataAdapter の Update を実行中か。 Update で呼ばれる ExecuteReader は、 N+1 問題の検出でクエリとして数えない。
         // 実行するコマンドは RowUpdating で差し替えられることがあるため、コマンドごとではなく、同期で実行される Update のスレッドに持つ。
         [field: ThreadStatic]
         internal static bool IsExecutingUpdate { get; set; }
+#endif
 
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
         {
+#if REPEATED_COMMAND_DETECTION
             using var _ = BeginExecution(out var info, isQuery: !IsExecutingUpdate);
+#else
+            using var _ = BeginExecution(out var info, isQuery: true);
+#endif
             var connection = _connection;
             DbDataReader innerReader;
             try

@@ -23,7 +23,9 @@ namespace DataAccessTracing
         TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null,
         int repeatedCommandThreshold = 0,
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         LiteralVariationTracker? literalVariationTracker = null,
+#endif
         Func<IStopwatch>? stopwatchFactory = null,
         ITimerScheduler? timerScheduler = null)
     {
@@ -55,8 +57,10 @@ namespace DataAccessTracing
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
         internal int RepeatedCommandThreshold { get; } = repeatedCommandThreshold;
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         // null の場合はリテラル違いの検出を行わない。
         internal LiteralVariationTracker? LiteralVariationTracker { get; } = literalVariationTracker;
+#endif
 
         // テスト用の差し替え
         internal Func<IStopwatch> StopwatchFactory { get; } = stopwatchFactory ?? SystemStopwatch.Factory;
@@ -98,13 +102,20 @@ namespace DataAccessTracing
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             var prefixes = options.GetNamespacePrefixes(nameof(options));
             var suppression = options.GetValidationSuppression(nameof(options));
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
             // リテラル違いの検出が無効な場合は、リテラルの値を覚えない。
             var literalVariationTracker = options.IsLiteralInsteadOfParameterDetectionEnabled ? new LiteralVariationTracker() : null;
+#endif
             _current = new TracingContext(traceHandler, options.ParameterBindingMode, masking,
                 options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
                 options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold),
-                options.RepeatedCommandThreshold, literalVariationTracker);
+                options.RepeatedCommandThreshold
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+                , literalVariationTracker);
+#else
+                );
+#endif
         }
 
         internal TracingContextStore(TracingContext context)

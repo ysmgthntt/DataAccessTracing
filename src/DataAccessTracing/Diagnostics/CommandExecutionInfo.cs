@@ -237,71 +237,23 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
+#if REPEATED_COMMAND_DETECTION || LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         // N+1 問題の検出とリテラル違いの検出で共有し、 1 回の実行で 1 度だけ作る。
         private CommandShape Shape => field ??= CommandShape.Create(CommandText);
+#endif
 
         // バッチでは Validate だけを呼ぶため、 N+1 問題の検出では数えない。
         internal void Begin()
         {
             Validate();
+#if REPEATED_COMMAND_DETECTION
             int threshold = _context.RepeatedCommandThreshold;
             // 0 の場合は N+1 問題の検出を行わない。
             if (_isQuery && threshold > 0)
-                CountRepeatedExecution();
+                CountRepeatedExecution(threshold);
+#endif
             // ハンドラーの処理時間を実行時間に含めないよう、通知の後に計測を開始する。
             _sw.Start();
-
-            void CountRepeatedExecution()
-            {
-                // スコープがあればスコープ、なければ開いている接続ごとに数える。
-                // 破棄済みのスコープ (破棄後も続く Fire-and-forget など) では、接続ごとにも戻さず数えない。
-                var scope = DataAccessTraceScope.Current;
-                var counter = scope is null ? ConnectionInfo?.RepeatedCommandCounter
-                    : scope.IsDisposed ? null
-                    : scope.RepeatedCommandCounter;
-                if (counter is null)
-                    return;
-
-                // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
-                string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
-                if (counter.Increment(key, threshold, GetValueKey, out int count, out int distinctCount))
-                    _context.TraceHandler.OnRepeatedCommandDetected(new RepeatedCommandDetails(this, count, distinctCount, scope));
-            }
-
-            // 値の組み合わせを区別するキー。リテラルの数に続けて、リテラルと入力パラメーターの値を「長さ:値」の形で並べる。
-            // 値にどんな文字が含まれても組み合わせが混ざらないよう、区切り文字ではなく長さで区切る。
-            // IN リストはリテラルとパラメーターのどちらも同じ形に畳むため、先頭のリテラルの数で両者の境目を区別する。
-            // マスキングは表示のためのもので、キーは公開しないため元の値で数える。
-            // バイナリは展開と同じく先頭 32 バイトと長さで書式化するため、それより後ろだけが違う値は同じとして数える。
-            string GetValueKey()
-            {
-                try
-                {
-                    // ストアドプロシージャ名などにはリテラルがないため、形を作らない。
-                    string[] literals = CommandType == CommandType.Text ? Shape.Literals : [];
-                    var sb = new StringBuilder();
-                    sb.Append(literals.Length).Append(':');
-                    foreach (var literal in literals)
-                        AppendPart(literal);
-                    if (_parameterCollection is not null)
-                    {
-                        foreach (DbParameter parameter in _parameterCollection)
-                        {
-                            if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
-                                AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
-                        }
-                    }
-                    return sb.ToString();
-
-                    void AppendPart(string part) => sb.Append(part.Length).Append(':').Append(part);
-                }
-                catch
-                {
-                    // 診断のためにクエリを失敗させないよう、 DataAccessTraceHandler の通知と同じく例外を無視する。
-                    // 値を取得できなかった実行は、通常のキー (リテラルの数で始まる) と重ならない空文字列として、まとめて 1 つの組み合わせに数える。
-                    return "";
-                }
-            }
         }
 
         // バッチでは、バッチの実行前にコマンドごとに呼び出す。
@@ -309,8 +261,11 @@ namespace DataAccessTracing.Diagnostics
         {
             if (_context.IsParameterValidationEnabled)
                 ValidateParameters();
+#if COMMAND_TEXT_VALIDATION
             if (_context.IsCommandTextValidationEnabled)
                 ValidateCommandText();
+#endif
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
             // 検証とは独立した検出のため、検証で通知したかどうかにかかわらず検査する。
             // ストアドプロシージャ名などは SQL ではないため Text の場合だけとし、リテラルのない形は覚えない。
             if (_context.LiteralVariationTracker is { } tracker && CommandType == CommandType.Text
@@ -318,8 +273,10 @@ namespace DataAccessTracing.Diagnostics
             {
                 _context.TraceHandler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(this));
             }
+#endif
         }
 
+#if COMMAND_TEXT_VALIDATION
         // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけ検証する。
         private void ValidateCommandText()
         {
@@ -335,6 +292,7 @@ namespace DataAccessTracing.Diagnostics
                 }
             }
         }
+#endif
 
         // ValidationSuppressedCommandTextHashes、ValidationSuppressedCallerMethods、および検証種別ごとの抑止理由で指定されたものは、検出しても通知しない。
         private bool IsSuppressed(Enum reason) => _context.ValidationSuppression.IsSuppressed(this, reason);
@@ -373,6 +331,60 @@ namespace DataAccessTracing.Diagnostics
                 _context.TraceHandler.OnInvalidParameterDetected(details);
             }
         }
+
+#if REPEATED_COMMAND_DETECTION
+        private void CountRepeatedExecution(int threshold)
+        {
+            // スコープがあればスコープ、なければ開いている接続ごとに数える。
+            // 破棄済みのスコープ (破棄後も続く Fire-and-forget など) では、接続ごとにも戻さず数えない。
+            var scope = DataAccessTraceScope.Current;
+            var counter = scope is null ? ConnectionInfo?.RepeatedCommandCounter
+                : scope.IsDisposed ? null
+                : scope.RepeatedCommandCounter;
+            if (counter is null)
+                return;
+
+            // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
+            string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
+            if (counter.Increment(key, threshold, GetValueKey, out int count, out int distinctCount))
+                _context.TraceHandler.OnRepeatedCommandDetected(new RepeatedCommandDetails(this, count, distinctCount, scope));
+
+            // 値の組み合わせを区別するキー。リテラルの数に続けて、リテラルと入力パラメーターの値を「長さ:値」の形で並べる。
+            // 値にどんな文字が含まれても組み合わせが混ざらないよう、区切り文字ではなく長さで区切る。
+            // IN リストはリテラルとパラメーターのどちらも同じ形に畳むため、先頭のリテラルの数で両者の境目を区別する。
+            // マスキングは表示のためのもので、キーは公開しないため元の値で数える。
+            // バイナリは展開と同じく先頭 32 バイトと長さで書式化するため、それより後ろだけが違う値は同じとして数える。
+            string GetValueKey()
+            {
+                try
+                {
+                    // ストアドプロシージャ名などにはリテラルがないため、形を作らない。
+                    string[] literals = CommandType == CommandType.Text ? Shape.Literals : [];
+                    var sb = new StringBuilder();
+                    sb.Append(literals.Length).Append(':');
+                    foreach (var literal in literals)
+                        AppendPart(literal);
+                    if (_parameterCollection is not null)
+                    {
+                        foreach (DbParameter parameter in _parameterCollection)
+                        {
+                            if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
+                                AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
+                        }
+                    }
+                    return sb.ToString();
+
+                    void AppendPart(string part) => sb.Append(part.Length).Append(':').Append(part);
+                }
+                catch
+                {
+                    // 診断のためにクエリを失敗させないよう、 DataAccessTraceHandler の通知と同じく例外を無視する。
+                    // 値を取得できなかった実行は、通常のキー (リテラルの数で始まる) と重ならない空文字列として、まとめて 1 つの組み合わせに数える。
+                    return "";
+                }
+            }
+        }
+#endif
 
         internal void End() => _sw.Stop();
 

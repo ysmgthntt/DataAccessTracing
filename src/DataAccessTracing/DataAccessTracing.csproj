@@ -45,6 +45,20 @@
     <PackageValidationBaselineVersion>1.2.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
+  <!-- dotnet pack -p:IncludeExperimentalFeatures=false で一括除外。個別指定を優先する。 -->
+  <PropertyGroup>
+    <IncludeExperimentalFeatures Condition="'$(IncludeExperimentalFeatures)' == ''">true</IncludeExperimentalFeatures>
+    <IncludeCommandTextValidation Condition="'$(IncludeCommandTextValidation)' == ''">$(IncludeExperimentalFeatures)</IncludeCommandTextValidation>
+    <IncludeRepeatedCommandDetection Condition="'$(IncludeRepeatedCommandDetection)' == ''">$(IncludeExperimentalFeatures)</IncludeRepeatedCommandDetection>
+    <IncludeLiteralInsteadOfParameterDetection Condition="'$(IncludeLiteralInsteadOfParameterDetection)' == ''">$(IncludeExperimentalFeatures)</IncludeLiteralInsteadOfParameterDetection>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <DefineConstants Condition="'$(IncludeCommandTextValidation)' == 'true'">$(DefineConstants);COMMAND_TEXT_VALIDATION</DefineConstants>
+    <DefineConstants Condition="'$(IncludeRepeatedCommandDetection)' == 'true'">$(DefineConstants);REPEATED_COMMAND_DETECTION</DefineConstants>
+    <DefineConstants Condition="'$(IncludeLiteralInsteadOfParameterDetection)' == 'true'">$(DefineConstants);LITERAL_INSTEAD_OF_PARAMETER_DETECTION</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <Using Remove="System.Net.Http" />
     <Using Condition="'$(TargetFramework)' == 'net35'" Remove="System.Threading.Tasks" />

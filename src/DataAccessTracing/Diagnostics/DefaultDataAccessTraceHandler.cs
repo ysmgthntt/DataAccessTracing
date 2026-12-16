@@ -173,6 +173,7 @@ namespace DataAccessTracing.Diagnostics
                 throw new InvalidParameterException(details);
         }
 
+#if COMMAND_TEXT_VALIDATION
         /// <inheritdoc />
         // 実験中
         internal override void OnProblematicCommandTextDetected(ProblematicCommandTextDetails details)
@@ -182,7 +183,9 @@ namespace DataAccessTracing.Diagnostics
             if (IsValidationExceptionEnabled)
                 throw new ProblematicCommandTextException(details);
         }
+#endif
 
+#if REPEATED_COMMAND_DETECTION
         /// <inheritdoc />
         // 実験中
         internal override void OnRepeatedCommandDetected(RepeatedCommandDetails details)
@@ -192,7 +195,9 @@ namespace DataAccessTracing.Diagnostics
             string scopeText = scope is null ? "" : scope.Name is null ? $", Scope: {scope.Id}" : $", Scope: {scope.Name} ({scope.Id})";
             Trace.WriteLine($"Repeated command detected Count: {details.ExecutionCount}, Distinct Parameters: {details.DistinctParameterCount}{scopeText}{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
         }
+#endif
 
+#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         /// <inheritdoc />
         // 実験中
         internal override void OnLiteralInsteadOfParameterDetected(LiteralInsteadOfParameterDetails details)
@@ -201,6 +206,7 @@ namespace DataAccessTracing.Diagnostics
             var info = details.ExecutionInfo;
             Trace.WriteLine($"Literal instead of parameter detected{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
         }
+#endif
 
         /// <inheritdoc />
         protected internal override void OnDiagnosticMessage(string message)

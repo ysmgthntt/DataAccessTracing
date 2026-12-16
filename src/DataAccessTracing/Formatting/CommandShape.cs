@@ -1,4 +1,5 @@
-﻿#if NET
+﻿#if REPEATED_COMMAND_DETECTION || LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if NET
 using System.Buffers;
 #endif
 using System.Text;
@@ -200,3 +201,4 @@ namespace DataAccessTracing.Formatting
         }
     }
 }
+#endif
