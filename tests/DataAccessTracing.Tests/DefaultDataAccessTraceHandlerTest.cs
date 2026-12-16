@@ -382,6 +382,42 @@ namespace DataAccessTracing.Tests
             Assert.Equal($"Repeated command detected Count: 2, Distinct Parameters: 2, Scope: {scope.Id}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
         }
 
+        [Fact]
+        public void OnLiteralInsteadOfParameterDetectedWritesTraceWithoutThrowing()
+        {
+            // 検証の例外が有効でも、リテラル違いの検出では例外にしない。
+            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = true };
+            var context = new TracingContext(handler, literalVariationTracker: new());
+            var connection = new ConnectionInfo(context, new TestStopwatch());
+            var connectionId = connection.Open(null);
+            var callerMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnLiteralInsteadOfParameterDetectedWritesTraceWithoutThrowing))!;
+            CommandExecutionInfo CreateInfo(string commandText)
+                => new(new CommandInfo(context), connection, null, commandText, CommandType.Text, new TestParameterCollection(),
+                    "ExecuteScalar", callerMethod, context, new TestStopwatch());
+
+            var first = CreateInfo("SELECT A FROM T WHERE Id = 1");
+            Assert.Empty(CaptureMessages(first.ExecutionId, () => first.Begin()));
+            var info = CreateInfo("SELECT A FROM T WHERE Id = 2");
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"Literal instead of parameter detected, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}, "
+                + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnLiteralInsteadOfParameterDetectedWritesTraceWithoutThrowing)}{nl}"
+                + "SELECT A FROM T WHERE Id = 2", message);
+        }
+
+        [Fact]
+        public void OnLiteralInsteadOfParameterDetectedWritesBatchId()
+        {
+            var handler = new DefaultDataAccessTraceHandler();
+            var batchExecutionId = Guid.NewGuid();
+            var info = CreateExecutionInfo(new TracingContext(handler), "SELECT 1", batchExecutionId);
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(info))));
+
+            var nl = Environment.NewLine;
+            Assert.Equal($"Literal instead of parameter detected, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}SELECT 1", message);
+        }
+
 #if LIBRARY_NET
         private sealed class CommandExceptionRecordingHandler : DefaultDataAccessTraceHandler
         {

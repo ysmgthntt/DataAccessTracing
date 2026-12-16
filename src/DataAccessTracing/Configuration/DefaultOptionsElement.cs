@@ -28,12 +28,14 @@ namespace DataAccessTracing.Configuration
         private static readonly ConfigurationProperty s_stackTraceExcludedNamespacePrefixes = new("stackTraceExcludedNamespacePrefixes", typeof(StringListElement));
         private static readonly ConfigurationProperty s_isAsyncCallerMethodResolutionEnabled = CreateProperty("isAsyncCallerMethodResolutionEnabled", typeof(bool));
 
-        // 検出のしきい値
+        // 検出
         private static readonly ConfigurationProperty s_longOpenConnectionThreshold = CreateProperty("longOpenConnectionThreshold", typeof(TimeSpan));
         private static readonly ConfigurationProperty s_longRunningTransactionThreshold = CreateProperty("longRunningTransactionThreshold", typeof(TimeSpan));
         private static readonly ConfigurationProperty s_openConnectionCountThreshold = CreateProperty("openConnectionCountThreshold", typeof(int));
         // 実験中
         //private static readonly ConfigurationProperty s_repeatedCommandThreshold = CreateProperty("repeatedCommandThreshold", typeof(int));
+        // 実験中
+        //private static readonly ConfigurationProperty s_literalInsteadOfParameterDetectionEnabled = CreateProperty("literalInsteadOfParameterDetectionEnabled", typeof(bool));
 
         private static readonly ConfigurationPropertyCollection s_properties = new()
         {
@@ -53,6 +55,7 @@ namespace DataAccessTracing.Configuration
             s_longRunningTransactionThreshold,
             s_openConnectionCountThreshold,
             //s_repeatedCommandThreshold,
+            //s_literalInsteadOfParameterDetectionEnabled,
         };
 
         // 指定されていない属性は反映しないため、既定値は使わない (null を渡すと、値型では型の既定値になる)。
@@ -98,11 +101,12 @@ namespace DataAccessTracing.Configuration
             StackTraceExcludedNamespacePrefixes.ApplyTo(() => options.StackTraceExcludedNamespacePrefixes, value => options.StackTraceExcludedNamespacePrefixes = value);
             Apply<bool>(s_isAsyncCallerMethodResolutionEnabled, value => options.IsAsyncCallerMethodResolutionEnabled = value);
 
-            // 検出のしきい値
+            // 検出
             Apply<TimeSpan>(s_longOpenConnectionThreshold, value => options.LongOpenConnectionThreshold = value);
             Apply<TimeSpan>(s_longRunningTransactionThreshold, value => options.LongRunningTransactionThreshold = value);
             Apply<int>(s_openConnectionCountThreshold, value => options.OpenConnectionCountThreshold = value);
             //Apply<int>(s_repeatedCommandThreshold, value => options.RepeatedCommandThreshold = value);
+            //Apply<bool>(s_literalInsteadOfParameterDetectionEnabled, value => options.IsLiteralInsteadOfParameterDetectionEnabled = value);
 
             void Apply<T>(ConfigurationProperty property, Action<T> setValue)
             {

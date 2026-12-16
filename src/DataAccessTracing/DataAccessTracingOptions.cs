@@ -58,11 +58,12 @@ namespace DataAccessTracing
             _namespacePrefixes = source._namespacePrefixes;
             IsAsyncCallerMethodResolutionEnabled = source.IsAsyncCallerMethodResolutionEnabled;
 
-            // 検出のしきい値
+            // 検出
             LongOpenConnectionThreshold = source.LongOpenConnectionThreshold;
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
             OpenConnectionCountThreshold = source.OpenConnectionCountThreshold;
             RepeatedCommandThreshold = source.RepeatedCommandThreshold;
+            IsLiteralInsteadOfParameterDetectionEnabled = source.IsLiteralInsteadOfParameterDetectionEnabled;
         }
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
@@ -92,11 +93,12 @@ namespace DataAccessTracing
             _namespacePrefixes = new(DefaultNamespacePrefixes, DefaultNamespacePrefixes);
             IsAsyncCallerMethodResolutionEnabled = false;
 
-            // 検出のしきい値
+            // 検出
             LongOpenConnectionThreshold = TimeSpan.Zero;
             LongRunningTransactionThreshold = TimeSpan.Zero;
             OpenConnectionCountThreshold = 0;
             RepeatedCommandThreshold = 0;
+            IsLiteralInsteadOfParameterDetectionEnabled = false;
 
             _isDefault = true;
         }
@@ -420,7 +422,7 @@ namespace DataAccessTracing
             }
         }
 
-        // ---- 検出のしきい値 ----
+        // ---- 検出 ----
 
         /// <summary>
         /// Gets or sets the time after which a connection that is still open is reported.
@@ -503,6 +505,26 @@ namespace DataAccessTracing
             {
                 if (value < 0)
                     throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative.");
+                ThrowIfDefaultFrozen();
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether commands that embed values as literals instead of parameters are detected.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see langword="false"/>. When enabled, a command text whose shape, with literals replaced by placeholders, matches an earlier command
+        /// but whose literal values differ, such as <c>WHERE Id = 1</c> and then <c>WHERE Id = 2</c>, is reported by <see cref="DataAccessTraceHandler.OnLiteralInsteadOfParameterDetected"/>.
+        /// This works independently of <see cref="IsCommandTextValidationEnabled"/>. Stored procedure calls are not checked.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        // 実験中
+        internal bool IsLiteralInsteadOfParameterDetectionEnabled
+        {
+            get;
+            set
+            {
                 ThrowIfDefaultFrozen();
                 field = value;
             }

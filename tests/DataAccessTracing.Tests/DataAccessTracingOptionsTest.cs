@@ -614,6 +614,30 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void LiteralInsteadOfParameterDetectionIsDisabledByDefault()
+        {
+            Assert.False(DataAccessTrace.DefaultOptions.IsLiteralInsteadOfParameterDetectionEnabled);
+            Assert.False(new DataAccessTracingOptions().IsLiteralInsteadOfParameterDetectionEnabled);
+            Assert.Null(new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.LiteralVariationTracker);
+        }
+
+        [Fact]
+        public void LiteralInsteadOfParameterDetectionIsCopiedWhenFactoryIsCreated()
+        {
+            var options = new DataAccessTracingOptions { IsLiteralInsteadOfParameterDetectionEnabled = true };
+            Assert.True(new DataAccessTracingOptions(options).IsLiteralInsteadOfParameterDetectionEnabled);
+
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            options.IsLiteralInsteadOfParameterDetectionEnabled = false;
+            var tracker = Assert.IsType<LiteralVariationTracker>(factory.ContextStore.Current.LiteralVariationTracker);
+            // パラメーター検証の切り替えで TracingContext が作り直されても、同じトラッカーが引き継がれる。
+            factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
+            Assert.Same(tracker, factory.ContextStore.Current.LiteralVariationTracker);
+            // 既定値には影響しない。
+            Assert.False(DataAccessTrace.DefaultOptions.IsLiteralInsteadOfParameterDetectionEnabled);
+        }
+
+        [Fact]
         public void ParameterBindingModeIsValidatedWhenSet()
         {
             var options = new DataAccessTracingOptions { ParameterBindingMode = ParameterBindingMode.Positional };

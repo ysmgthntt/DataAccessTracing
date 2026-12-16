@@ -49,7 +49,6 @@
                 ProblematicCommandTextReason.AndInSetClause => "A SET clause of an UPDATE statement contains AND outside parentheses. Use a comma to separate assignments, or wrap a boolean expression in parentheses.",
                 ProblematicCommandTextReason.DuplicateColumnInSetClause => "A SET clause of an UPDATE statement assigns the same column more than once.",
                 ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy => "An ORDER BY or GROUP BY clause contains a standalone string literal. Use a column name instead of a single-quoted string.",
-                ProblematicCommandTextReason.LiteralInsteadOfParameter => "The command text has the same shape as an earlier command but different literal values. Use parameters instead of embedding values.",
                 _ => $"A problematic command text was detected ({details.Reason}).",
             };
             // ValidationSuppressedCommandTextHashes に指定するハッシュ。

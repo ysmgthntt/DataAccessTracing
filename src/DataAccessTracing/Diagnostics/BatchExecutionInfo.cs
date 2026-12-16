@@ -106,7 +106,7 @@ namespace DataAccessTracing.Diagnostics
 
         internal void Begin()
         {
-            if (_context.IsParameterValidationEnabled || _context.IsCommandTextValidationEnabled)
+            if (_context.IsParameterValidationEnabled || _context.IsCommandTextValidationEnabled || _context.LiteralVariationTracker is not null)
             {
                 foreach (var executionInfo in CommandExecutions)
                     executionInfo.Validate();

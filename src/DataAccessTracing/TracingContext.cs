@@ -16,7 +16,6 @@ namespace DataAccessTracing
         bool isParameterValidationEnabled = false,
         bool isCommandTextValidationEnabled = false,
         ValidationSuppression? validationSuppression = null,
-        LiteralVariationTracker? literalVariationTracker = null,
         bool isCallerMethodCaptureEnabled = true,
         string[]? stackTraceExcludedNamespacePrefixes = null,
         bool isAsyncCallerMethodResolutionEnabled = false,
@@ -24,6 +23,7 @@ namespace DataAccessTracing
         TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null,
         int repeatedCommandThreshold = 0,
+        LiteralVariationTracker? literalVariationTracker = null,
         Func<IStopwatch>? stopwatchFactory = null,
         ITimerScheduler? timerScheduler = null)
     {
@@ -44,18 +44,19 @@ namespace DataAccessTracing
         internal bool IsParameterValidationEnabled { get; private set; } = isParameterValidationEnabled;
         internal bool IsCommandTextValidationEnabled { get; } = isCommandTextValidationEnabled;
         internal ValidationSuppression ValidationSuppression { get; } = validationSuppression ?? ValidationSuppression.Empty;
-        internal LiteralVariationTracker? LiteralVariationTracker { get; } = literalVariationTracker;
 
         // 呼び出し元メソッドの取得
         internal bool IsCallerMethodCaptureEnabled { get; } = isCallerMethodCaptureEnabled;
         internal string[] StackTraceExcludedNamespacePrefixes { get; } = stackTraceExcludedNamespacePrefixes ?? DataAccessTracingOptions.DefaultNamespacePrefixes;
         internal bool IsAsyncCallerMethodResolutionEnabled { get; } = isAsyncCallerMethodResolutionEnabled;
 
-        // 検出のしきい値
+        // 検出
         internal TimeSpan LongOpenConnectionThreshold { get; } = longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
         internal int RepeatedCommandThreshold { get; } = repeatedCommandThreshold;
+        // null の場合はリテラル違いの検出を行わない。
+        internal LiteralVariationTracker? LiteralVariationTracker { get; } = literalVariationTracker;
 
         // テスト用の差し替え
         internal Func<IStopwatch> StopwatchFactory { get; } = stopwatchFactory ?? SystemStopwatch.Factory;
@@ -97,13 +98,13 @@ namespace DataAccessTracing
             var masking = options.GetSensitiveParameterMasking(nameof(options));
             var prefixes = options.GetNamespacePrefixes(nameof(options));
             var suppression = options.GetValidationSuppression(nameof(options));
-            // コマンドテキスト検証が無効な場合は、リテラルの値を覚えない。
-            var literalVariationTracker = options.IsCommandTextValidationEnabled ? new LiteralVariationTracker() : null;
+            // リテラル違いの検出が無効な場合は、リテラルの値を覚えない。
+            var literalVariationTracker = options.IsLiteralInsteadOfParameterDetectionEnabled ? new LiteralVariationTracker() : null;
             _current = new TracingContext(traceHandler, options.ParameterBindingMode, masking,
-                options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression, literalVariationTracker,
+                options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
                 options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold),
-                options.RepeatedCommandThreshold);
+                options.RepeatedCommandThreshold, literalVariationTracker);
         }
 
         internal TracingContextStore(TracingContext context)

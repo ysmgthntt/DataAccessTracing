@@ -150,6 +150,7 @@ namespace DataAccessTracing.Tests
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.TraceHandler = new EmptyTraceHandler());
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = true);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsCommandTextValidationEnabled = true);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsLiteralInsteadOfParameterDetectionEnabled = true);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextHashes = ["e004ebd5b5532a4b"]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedCallerMethods = ["MyApp.Repository.Get"]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedInvalidParameterReasons = [InvalidParameterReason.MissingInCommandText]);
