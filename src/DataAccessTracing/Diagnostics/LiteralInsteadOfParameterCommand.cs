@@ -1,4 +1,5 @@
-﻿namespace DataAccessTracing.Diagnostics
+﻿#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+namespace DataAccessTracing.Diagnostics
 {
     /// <summary>
     /// Provides information about a command shape that was detected embedding values as literals instead of parameters.
@@ -31,3 +32,4 @@
         }
     }
 }
+#endif
