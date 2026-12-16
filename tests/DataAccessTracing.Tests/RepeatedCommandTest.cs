@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Data.Common;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
@@ -703,5 +704,29 @@ namespace DataAccessTracing.Tests
 #else
         public void AsyncQueriesAreCounted() { }
 #endif
+
+        [Fact]
+        public void CounterDoesNotAddShapesBeyondCapacity()
+        {
+            // 上限は 10,000 件で、すぐに埋まるため定数のまま確認する。
+            var counter = new RepeatedCommandCounter();
+            int count;
+            for (int i = 0; i < RepeatedCommandCounter.Capacity; i++)
+            {
+                // 上限ちょうどまで数えることを確かめるため、最後の形まで回数を確認する。
+                Assert.False(counter.Increment($"SELECT {i} FROM T", 2, out count));
+                Assert.Equal(1, count);
+            }
+
+            // 上限に達した後の新しい形は数えない。
+            Assert.False(counter.Increment("SELECT A FROM T", 2, out count));
+            Assert.Equal(0, count);
+            Assert.False(counter.Increment("SELECT A FROM T", 2, out count));
+            Assert.Equal(0, count);
+
+            // 数えている形は引き続き数えて通知する。
+            Assert.True(counter.Increment("SELECT 0 FROM T", 2, out count));
+            Assert.Equal(2, count);
+        }
     }
 }
