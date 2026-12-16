@@ -287,7 +287,7 @@ namespace DataAccessTracing.Diagnostics
         /// cannot be determined. Returns an empty string if <paramref name="method"/>
         /// is <see langword="null"/>.
         /// </returns>
-        protected static string GetFullMethodName(MethodBase? method)
+        protected internal static string GetFullMethodName(MethodBase? method)
             => method switch
             {
                 null => "",
