@@ -59,5 +59,8 @@ namespace DataAccessTracing.Tests.Mocks
 
         public Action<RepeatedCommandDetails>? RepeatedCommandDetected;
         internal override void OnRepeatedCommandDetected(RepeatedCommandDetails details) => RepeatedCommandDetected!(details);
+
+        public Action<LiteralInsteadOfParameterDetails>? LiteralInsteadOfParameterDetected;
+        internal override void OnLiteralInsteadOfParameterDetected(LiteralInsteadOfParameterDetails details) => LiteralInsteadOfParameterDetected!(details);
     }
 }

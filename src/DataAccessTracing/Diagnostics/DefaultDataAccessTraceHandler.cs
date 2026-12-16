@@ -190,9 +190,16 @@ namespace DataAccessTracing.Diagnostics
             var info = details.ExecutionInfo;
             var scope = details.Scope;
             string scopeText = scope is null ? "" : scope.Name is null ? $", Scope: {scope.Id}" : $", Scope: {scope.Name} ({scope.Id})";
-            string connection = info.ConnectionInfo is null ? "" : $", Connection Id: {info.ConnectionInfo.ConnectionId}";
-            string caller = info.CallerMethod is null ? "" : $", Caller: {GetFullMethodName(info.CallerMethod)}";
-            Trace.WriteLine($"Repeated command detected Count: {details.ExecutionCount}, Distinct Parameters: {details.DistinctParameterCount}{scopeText}{connection}, Execution Id: {info.ExecutionId}{caller}{Environment.NewLine}{info.CommandText}");
+            Trace.WriteLine($"Repeated command detected Count: {details.ExecutionCount}, Distinct Parameters: {details.DistinctParameterCount}{scopeText}{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
+        }
+
+        /// <inheritdoc />
+        // 実験中
+        internal override void OnLiteralInsteadOfParameterDetected(LiteralInsteadOfParameterDetails details)
+        {
+            // 実行をまたぐ検出で、意図して値を埋め込んでいる場合もあるため、 IsValidationExceptionEnabled にかかわらず例外にしない。
+            var info = details.ExecutionInfo;
+            Trace.WriteLine($"Literal instead of parameter detected{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
         }
 
         /// <inheritdoc />
@@ -211,5 +218,11 @@ namespace DataAccessTracing.Diagnostics
 
         private static string FormatBatchId(Guid? batchExecutionId)
             => batchExecutionId.HasValue ? $", Batch Id: {batchExecutionId}" : "";
+
+        private static string FormatConnectionId(CommandExecutionInfo info)
+            => info.ConnectionInfo is null ? "" : $", Connection Id: {info.ConnectionInfo.ConnectionId}";
+
+        private static string FormatCaller(CommandExecutionInfo info)
+            => info.CallerMethod is null ? "" : $", Caller: {GetFullMethodName(info.CallerMethod)}";
     }
 }

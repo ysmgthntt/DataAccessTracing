@@ -252,6 +252,20 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
+        /// Called when a command has the same shape as an earlier command, with literals replaced by placeholders, but different literal values.
+        /// </summary>
+        /// <param name="details">Details about the command.</param>
+        /// <remarks>
+        /// Called once per command shape, after <see cref="OnCommandExecuting"/> and before the command is executed,
+        /// only when <see cref="DataAccessTracingOptions.IsLiteralInsteadOfParameterDetectionEnabled"/> is enabled.
+        /// Such commands, such as <c>WHERE Id = 1</c> and then <c>WHERE Id = 2</c>, suggest that values are embedded instead of passed as parameters.
+        /// </remarks>
+        // 実験中
+        internal virtual void OnLiteralInsteadOfParameterDetected(LiteralInsteadOfParameterDetails details)
+        {
+        }
+
+        /// <summary>
         /// Called when the library reports a diagnostic message.
         /// </summary>
         /// <param name="message">The diagnostic message.</param>

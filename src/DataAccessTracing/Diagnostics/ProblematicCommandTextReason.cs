@@ -102,18 +102,5 @@
         /// The named column then has no effect on sorting or grouping.
         /// </remarks>
         StringLiteralInOrderOrGroupBy,
-
-        // ---- 実行をまたぐ検査 ----
-        // CommandTextValidator.Validate の後に検査する。
-        /// <summary>
-        /// A command has the same shape as an earlier command, with literals replaced by placeholders, but different literal values,
-        /// such as <c>WHERE Id = 1</c> and then <c>WHERE Id = 2</c>. Values are likely embedded instead of passed as parameters.
-        /// </summary>
-        /// <remarks>
-        /// This is detected across executions, so a literal that always has the same value, such as <c>Status = 'A'</c>, is not reported.
-        /// Command text that embeds different constants from code is also reported. Suppress it by caller method;
-        /// a CommandText hash suppresses only executions with that exact text, so it cannot suppress the whole shape because the hash changes with each literal value.
-        /// </remarks>
-        LiteralInsteadOfParameter,
     }
 }

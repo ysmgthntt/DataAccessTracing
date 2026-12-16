@@ -311,6 +311,13 @@ namespace DataAccessTracing.Diagnostics
                 ValidateParameters();
             if (_context.IsCommandTextValidationEnabled)
                 ValidateCommandText();
+            // 検証とは独立した検出のため、検証で通知したかどうかにかかわらず検査する。
+            // ストアドプロシージャ名などは SQL ではないため Text の場合だけとし、リテラルのない形は覚えない。
+            if (_context.LiteralVariationTracker is { } tracker && CommandType == CommandType.Text
+                && Shape.Literals.Length > 0 && tracker.TryReport(Shape.Text, Shape.Literals))
+            {
+                _context.TraceHandler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(this));
+            }
         }
 
         // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけ検証する。
@@ -326,17 +333,6 @@ namespace DataAccessTracing.Diagnostics
                     _context.TraceHandler.OnProblematicCommandTextDetected(new ProblematicCommandTextDetails(this, reason));
                     return;
                 }
-            }
-
-            // 実行をまたぐ検査。リテラルのない形は覚えない。
-            // 抑止されている場合は値も覚えない (抑止した呼び出し元の値と比べて、別の呼び出し元を通知しないように)。
-            var tracker = _context.LiteralVariationTracker;
-            if (tracker is not null && Shape.Literals.Length > 0
-                && !IsSuppressed(ProblematicCommandTextReason.LiteralInsteadOfParameter)
-                && tracker.TryReport(Shape.Text, Shape.Literals))
-            {
-                _context.TraceHandler.OnProblematicCommandTextDetected(
-                    new ProblematicCommandTextDetails(this, ProblematicCommandTextReason.LiteralInsteadOfParameter));
             }
         }
 
