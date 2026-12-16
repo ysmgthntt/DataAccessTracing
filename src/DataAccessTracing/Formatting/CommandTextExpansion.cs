@@ -244,7 +244,7 @@ namespace DataAccessTracing.Formatting
         // 展開後の SQL はそのまま実行できることを優先し、カルチャに依存しない書式にする。
         // 日付は InvariantCulture だと米国式になるため ISO 8601 形式にする。小数部が 0 の場合は省略する。
         // quote が true の場合は、文字列や日付を SQL リテラルとして ' で囲み、 ' をエスケープする。
-        private static string FormatRawParameterValue(object? value, DbType dbType, bool quote)
+        internal static string FormatRawParameterValue(object? value, DbType dbType, bool quote)
         {
             if (value is null or DBNull)
                 return "NULL";
