@@ -488,7 +488,8 @@ namespace DataAccessTracing
         }
 
         /// <summary>
-        /// Gets or sets the number of executions of the same query at which a notification is made.
+        /// Gets or sets the number of executions of the same query at which a notification is made,
+        /// to detect the N+1 query problem, where a query is executed repeatedly, such as once per item in a loop.
         /// </summary>
         /// <remarks>
         /// The default is 0, which disables detection. Queries are counted by command text with literals normalized, in the current <see cref="DataAccessTraceScope"/>,
