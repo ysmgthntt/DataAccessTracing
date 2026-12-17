@@ -17,15 +17,28 @@
     <Compile Include="..\DataAccessTracing.Tests\BindingModePositionalTest.cs" Link="BindingModePositionalTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CallerMethodFixture.cs" Link="CallerMethodFixture.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.cs" Link="CommandExecutionInfoTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.ParameterValidation.cs" Link="CommandExecutionInfoTest.ParameterValidation.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.CommandTextValidation.cs" Link="CommandExecutionInfoTest.CommandTextValidation.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.ValidationSuppression.cs" Link="CommandExecutionInfoTest.ValidationSuppression.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.ParameterValues.cs" Link="CommandExecutionInfoTest.ParameterValues.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandShapeTest.cs" Link="CommandShapeTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.cs" Link="CommandTextValidatorTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.AlwaysTrue.cs" Link="CommandTextValidatorTest.AlwaysTrue.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.Conditions.cs" Link="CommandTextValidatorTest.Conditions.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.NullComparison.cs" Link="CommandTextValidatorTest.NullComparison.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.UpdateAndDelete.cs" Link="CommandTextValidatorTest.UpdateAndDelete.cs" />
     <Compile Include="..\DataAccessTracing.Tests\ConfiguredTracingProviderFactoryTest.cs" Link="ConfiguredTracingProviderFactoryTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceScopeTest.cs" Link="DataAccessTraceScopeTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.cs" Link="DataAccessTraceTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DefaultDataAccessTraceHandlerTest.cs" Link="DefaultDataAccessTraceHandlerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DisposeFromFinalizerTest.cs" Link="DisposeFromFinalizerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingOptionsTest.cs" Link="DataAccessTracingOptionsTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingOptionsTest.Validation.cs" Link="DataAccessTracingOptionsTest.Validation.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingOptionsTest.Monitoring.cs" Link="DataAccessTracingOptionsTest.Monitoring.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingSectionTest.cs" Link="DataAccessTracingSectionTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingSectionTest.ValidationSuppression.cs" Link="DataAccessTracingSectionTest.ValidationSuppression.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingSectionTest.TraceHandler.cs" Link="DataAccessTracingSectionTest.TraceHandler.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingSectionTest.DefaultOptions.cs" Link="DataAccessTracingSectionTest.DefaultOptions.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlFormatterTest.cs" Link="SqlFormatterTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\LiteralInsteadOfParameterTest.cs" Link="LiteralInsteadOfParameterTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestCommand.cs" Link="Mocks\TestCommand.cs" />
@@ -42,6 +55,8 @@
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestTransaction.cs" Link="Mocks\TestTransaction.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Polyfill.cs" Link="Polyfill.cs" />
     <Compile Include="..\DataAccessTracing.Tests\RepeatedCommandTest.cs" Link="RepeatedCommandTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\RepeatedCommandTest.Scope.cs" Link="RepeatedCommandTest.Scope.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\RepeatedCommandTest.DistinctParameterCount.cs" Link="RepeatedCommandTest.DistinctParameterCount.cs" />
     <Compile Include="..\DataAccessTracing.Tests\RuntimeEnvironmentTest.cs" Link="RuntimeEnvironmentTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SensitiveParameterMaskingTest.cs" Link="SensitiveParameterMaskingTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.cs" Link="SqlServerTest.cs" />
@@ -50,11 +65,20 @@
     <Compile Include="..\DataAccessTracing.Tests\ThresholdWatchTest.cs" Link="ThresholdWatchTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingCommandBuilderTest.cs" Link="TracingCommandBuilderTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingCommandTest.cs" Link="TracingCommandTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingCommandTest.Execution.cs" Link="TracingCommandTest.Execution.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingCommandTest.Exceptions.cs" Link="TracingCommandTest.Exceptions.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingCommandTest.Lifetime.cs" Link="TracingCommandTest.Lifetime.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.cs" Link="TracingConnectionTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.LongOpenConnection.cs" Link="TracingConnectionTest.LongOpenConnection.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.OpenConnectionCount.cs" Link="TracingConnectionTest.OpenConnectionCount.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.cs" Link="TracingDataAdapterTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.Fill.cs" Link="TracingDataAdapterTest.Fill.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.Update.cs" Link="TracingDataAdapterTest.Update.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.cs" Link="TracingDataReaderTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingProviderFactoryTest.cs" Link="TracingProviderFactoryTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingTransactionTest.cs" Link="TracingTransactionTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingTransactionTest.LongRunningTransaction.cs" Link="TracingTransactionTest.LongRunningTransaction.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingTransactionTest.UncompletedTransaction.cs" Link="TracingTransactionTest.UncompletedTransaction.cs" />
   </ItemGroup>
 
   <ItemGroup>

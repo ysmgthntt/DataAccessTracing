@@ -1,0 +1,226 @@
+﻿namespace DataAccessTracing.Tests
+{
+    public partial class CommandTextValidatorTest
+    {
+        [Fact]
+        public void DetectsUpdateAndDeleteWithoutWhere()
+        {
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1",
+                "update t set a = 1",
+                "UPDATE T SET A = NULL",
+                "DELETE FROM T",
+                "DELETE T",
+                "DELETE FROM T;",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1)",
+                "DELETE FROM T RETURNING A",
+                "UPDATE TOP (10) T SET A = 1",
+                "WITH X AS (SELECT A FROM U WHERE B = 1) DELETE FROM T",
+                "SELECT A FROM T WHERE B = 1; DELETE FROM T",
+                "DELETE FROM T WHERE A = 1; UPDATE T SET A = 1");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteWithoutJoinCondition()
+        {
+            // 結合条件のない結合は、すべての行が対象になる。
+            AssertMissingWhereClause(
+                "DELETE FROM T USING U",
+                "UPDATE T SET A = U.A FROM U",
+                "UPDATE T SET A = 1 FROM T CROSS JOIN U");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteWithOnlyOuterJoinCondition()
+        {
+            // 外部結合の ON は、結合されない側の行も残すため絞り込みにならない。
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1 FROM T LEFT JOIN U ON T.B = U.B",
+                "DELETE T FROM T LEFT OUTER JOIN U ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM U RIGHT JOIN T ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM T FULL OUTER JOIN U ON T.B = U.B",
+                "UPDATE T LEFT JOIN U ON T.B = U.B SET T.A = 1");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteWithOnlyOuterJoinConditionWithJoinHint()
+        {
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1 FROM T LEFT HASH JOIN U ON T.B = U.B",
+                "DELETE T FROM T LEFT OUTER MERGE JOIN U ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM U RIGHT LOOP JOIN T ON T.B = U.B",
+                "UPDATE T SET A = 1 FROM T FULL OUTER REMOTE JOIN U ON T.B = U.B");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteFollowedByStatementWithoutSemicolon()
+        {
+            // 次の文の WHERE は、 UPDATE / DELETE の対象を絞り込まない。
+            AssertMissingWhereClause(
+                "UPDATE T SET A = 1 SELECT A FROM T WHERE B = 1",
+                "DELETE FROM T INSERT INTO T (A) SELECT A FROM U WHERE B = 1",
+                "UPDATE T SET A = 1 UPDATE U SET A = 1 WHERE B = 1",
+                "DELETE FROM T MERGE INTO U USING V ON U.A = V.A WHEN MATCHED THEN DELETE");
+        }
+
+        [Fact]
+        public void DetectsUpdateAndDeleteInCommonTableExpression()
+        {
+            AssertMissingWhereClause(
+                "WITH X AS (DELETE FROM T RETURNING *) SELECT * FROM X WHERE A = 1",
+                "WITH X AS (SELECT A FROM U WHERE B = 1), Y AS (UPDATE T SET A = 1 RETURNING *) SELECT * FROM Y",
+                "WITH X AS MATERIALIZED (DELETE FROM T RETURNING *) SELECT * FROM X",
+                "WITH X AS NOT MATERIALIZED (DELETE FROM T RETURNING *) SELECT * FROM X");
+        }
+
+        [Fact]
+        public void DoesNotDetectUpdateAndDeleteWithFilter()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1 WHERE B = @b",
+                "DELETE FROM T WHERE A = @a",
+                "UPDATE T SET A = 1 WHERE CURRENT OF C",
+                "UPDATE T SET A = (SELECT B FROM U) WHERE C = @c",
+                "UPDATE T SET A = U.A FROM T JOIN U ON T.B = U.B",
+                "UPDATE T JOIN U ON T.B = U.B SET T.A = U.A",
+                "DELETE T FROM T INNER JOIN U ON T.B = U.B",
+                "WITH X AS (SELECT A FROM U) DELETE FROM T WHERE A IN (SELECT A FROM X)",
+                "WITH X AS (DELETE FROM T WHERE A = 1 RETURNING *) SELECT * FROM X",
+                "UPDATE T WITH (ROWLOCK) SET A = 1 WHERE B = 1",
+                "UPDATE T SET A = 1 WHERE B = 1 SELECT A FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectUpdateAndDeleteWithInnerJoinOrWhereWithOuterJoin()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1 FROM T INNER JOIN U ON T.B = U.B LEFT JOIN V ON U.C = V.C",
+                "UPDATE T SET A = 1 FROM T LEFT JOIN U ON T.B = U.B WHERE U.B IS NULL",
+                "DELETE T FROM T LEFT MERGE JOIN U ON T.B = U.B WHERE U.C = 1",
+                "UPDATE T SET A = 1 FROM T INNER HASH JOIN U ON T.B = U.B");
+        }
+
+        [Fact]
+        public void DetectsAndInSetClause()
+        {
+            AssertAndInSetClause(
+                "UPDATE T SET A = 1 AND B = 2 WHERE Id = @id",
+                "update t set a = 1 and b = 2 where id = @id",
+                "UPDATE T SET A = @a AND B = @b WHERE Id = @id",
+                "UPDATE T SET A = 1, B = 2 AND C = 3 WHERE Id = @id",
+                "UPDATE TOP (10) T WITH (ROWLOCK) SET A = 1 AND B = 2 WHERE Id = @id",
+                "UPDATE T JOIN U ON T.Id = U.Id SET T.A = 1 AND T.B = 2",
+                "UPDATE T SET A = CASE WHEN X = 1 AND Y = 2 THEN 1 END AND B = 2 WHERE Id = @id",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1 AND D = 2) AND E = 3 WHERE Id = @id",
+                "UPDATE T SET (A, B) = (1, 2), C = 3 AND D = 4 WHERE Id = @id",
+                "UPDATE T SET Output = 1 AND B = 2 WHERE Id = @id",
+                "UPDATE T SET A = Output AND B = 2 WHERE Id = @id",
+                "UPDATE T SET A = B IS DISTINCT FROM C AND D = 1 WHERE Id = @id",
+                "WITH X AS (SELECT Id FROM U) UPDATE T SET A = 1 AND B = 2 WHERE Id IN (SELECT Id FROM X)",
+                "WITH X AS (UPDATE T SET A = 1 AND B = 2 WHERE Id = @id RETURNING *) SELECT * FROM X",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED THEN UPDATE SET A = 1 AND B = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON CONFLICT (Id) DO UPDATE SET A = 1 AND B = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON DUPLICATE KEY UPDATE A = 1 AND B = 2");
+        }
+
+        [Fact]
+        public void DoesNotDetectValidAndInUpdateStatements()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1, B = 2 WHERE C = 3 AND D = 4",
+                "UPDATE T SET Flag = (A = 1 AND B = 2) WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN X = 1 AND Y = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1 AND D = 2) WHERE Id = @id",
+                "UPDATE T SET InRange = X BETWEEN 1 AND 10 WHERE Id = @id",
+                "UPDATE T SET A = U.A FROM U JOIN V ON U.Id = V.Id AND U.Key = V.Key WHERE T.Id = U.Id",
+                "UPDATE T JOIN U ON T.Id = U.Id AND T.Key = U.Key SET T.A = 1, T.B = 2",
+                "UPDATE T SET A = 1 OUTPUT INSERTED.A WHERE B = 1 AND C = 2",
+                "UPDATE T SET A = 1 WHERE B = 1 RETURNING C = 1 AND D = 2",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED THEN UPDATE SET A = 1 WHEN NOT MATCHED AND U.B = 1 THEN INSERT (A) VALUES (U.A)",
+                "SET @a = 1 AND 2",
+                "SET NOCOUNT ON; SELECT A FROM T WHERE B = 1 AND C = 2",
+                "ALTER TABLE T ADD FOREIGN KEY (A) REFERENCES U (A) ON UPDATE SET NULL",
+                "SELECT A FROM T WHERE B = 1 AND C = 2 FOR UPDATE",
+                "UPDATE T SET A = 'x AND y' WHERE Id = @id",
+                "UPDATE T SET A = 1 -- AND B = 2\r\nWHERE Id = @id",
+                "UPDATE T SET A = :and WHERE Id = @id",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON DUPLICATE KEY UPDATE A = 1, B = (C = 1 AND D = 2)",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON CONFLICT (Id) DO UPDATE SET A = 1 WHERE T.B = 2 AND T.C = 3",
+                "CREATE TRIGGER trg ON T AFTER INSERT, UPDATE AS SET NOCOUNT ON IF @a = 1 AND @b = 2 SELECT 1",
+                "CREATE TRIGGER trg ON T INSTEAD OF UPDATE AS SET NOCOUNT ON IF @a = 1 AND @b = 2 SELECT 1",
+                "CREATE TRIGGER trg AFTER UPDATE ON T FOR EACH ROW SET @x = 1 AND 2",
+                "CREATE TRIGGER trg BEFORE UPDATE ON T FOR EACH ROW SET NEW.A = NEW.B AND NEW.C",
+                "GRANT SELECT, UPDATE ON T TO u SET @x = 1 AND 2",
+                "SELECT A FROM T FOR NO KEY UPDATE SET @x = 1 AND 2");
+        }
+
+        [Fact]
+        public void DetectsDuplicateColumnInSetClause()
+        {
+            AssertDuplicateColumnInSetClause(
+                "UPDATE T SET A = 1, A = 2 WHERE Id = @id",
+                "UPDATE T SET A = @a, B = @b, A = @c WHERE Id = @id",
+                "UPDATE T SET T.A = 1, T.A = 2 WHERE Id = @id",
+                "UPDATE T SET \"A\" = 1, \"A\" = 2 WHERE Id = @id",
+                "UPDATE T SET [A] = 1, [A] = 2 WHERE Id = @id",
+                "UPDATE T SET `A` = 1, `A` = 2 WHERE Id = @id",
+                "UPDATE T SET T.[A] = 1, T.[A] = 2 WHERE Id = @id",
+                "UPDATE T SET T.TRUE = 1, T.TRUE = 2 WHERE Id = @id",
+                "UPDATE T SET A = 1, A += 2 WHERE Id = @id",
+                "UPDATE T SET A += 1, A += 2 WHERE Id = @id",
+                "UPDATE T SET Output = 1, Output = 2 WHERE Id = @id",
+                "UPDATE T SET A = Output, A = 2 WHERE Id = @id",
+                "UPDATE T SET (A, A) = (1, 2) WHERE Id = @id",
+                "UPDATE T SET (A, B) = (1, 2), A = 3 WHERE Id = @id",
+                "UPDATE T SET A = 1, (B, A) = (2, 3) WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN X = 1 THEN 1 ELSE 2 END, A = 3 WHERE Id = @id",
+                "UPDATE T SET A = COALESCE(B, C), A = 2 WHERE Id = @id",
+                "UPDATE T SET A = (SELECT B FROM U WHERE C = 1), A = 2 WHERE Id = @id",
+                "UPDATE TOP (10) T WITH (ROWLOCK) SET A = 1, A = 2 WHERE Id = @id",
+                "UPDATE T JOIN U ON T.Id = U.Id SET T.A = 1, T.A = 2",
+                "WITH X AS (UPDATE T SET A = 1, A = 2 WHERE Id = @id RETURNING *) SELECT * FROM X",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED THEN UPDATE SET A = 1, A = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON CONFLICT (Id) DO UPDATE SET A = 1, A = 2",
+                "INSERT INTO T (Id, A, B) VALUES (1, 2, 3) ON DUPLICATE KEY UPDATE A = 1, B = 2, A = 3");
+        }
+
+        [Fact]
+        public void DoesNotDetectNonDuplicateAssignmentsInSetClause()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = 1, B = 2 WHERE Id = @id",
+                "UPDATE T SET A = A + 1 WHERE Id = @id",
+                "UPDATE T SET A = COALESCE(B, A), B = 2 WHERE Id = @id",
+                "UPDATE T SET A = 1, a = 2 WHERE Id = @id",
+                "UPDATE T SET \"A\" = 1, A = 2 WHERE Id = @id",
+                "UPDATE T SET T.A = 1, A = 2 WHERE Id = @id",
+                "UPDATE T1 JOIN T2 ON T1.Id = T2.Id SET T1.A = 1, T2.A = 2",
+                "UPDATE T SET (A, B) = (1, 2), C = 3 WHERE Id = @id",
+                "UPDATE T SET Arr[1] = 10, Arr[2] = 20 WHERE Id = @id",
+                "UPDATE T SET XmlCol.modify('delete /a'), XmlCol.modify('delete /b') WHERE Id = @id",
+                "UPDATE T SET (Comp).X = 1, (Comp).Y = 2 WHERE Id = @id",
+                "UPDATE T SET @x = 1, @x = @x + 1, A = @x WHERE Id = @id",
+                "UPDATE T SET A = 1 WHERE A = 2",
+                "UPDATE T SET A = 1 OUTPUT B = INSERTED.B, A = DELETED.A WHERE Id = @id",
+                "UPDATE T SET A = 1 WHERE Id = 1; UPDATE T SET A = 2 WHERE Id = 2",
+                "WITH X AS (UPDATE T SET A = 1 WHERE Id = 1 RETURNING Id) UPDATE U SET A = 2 WHERE Id IN (SELECT Id FROM X)",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND U.Flag = 1 THEN UPDATE SET A = 1 WHEN MATCHED AND U.Flag = 2 THEN UPDATE SET A = 2");
+        }
+
+        [Fact]
+        public void DoesNotDetectUpdateAndDeleteKeywordsInOtherStatements()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE B = @b FOR UPDATE",
+                "INSERT INTO T (A) VALUES (1) ON DUPLICATE KEY UPDATE A = 2",
+                "INSERT INTO T (A) VALUES (1) ON CONFLICT (A) DO UPDATE SET B = 2",
+                "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED THEN UPDATE SET B = U.B WHEN NOT MATCHED BY SOURCE THEN DELETE",
+                "ALTER TABLE T ADD FOREIGN KEY (A) REFERENCES U (A) ON DELETE CASCADE ON UPDATE CASCADE",
+                "GRANT UPDATE, DELETE ON T TO U",
+                "UPDATE STATISTICS T",
+                "SELECT 'DELETE FROM T' FROM U WHERE A = @a",
+                "SELECT A FROM T WHERE B = @b -- DELETE FROM T",
+                "INSERT INTO T (A) VALUES (1)");
+        }
+    }
+}
