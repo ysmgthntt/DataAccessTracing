@@ -12,13 +12,13 @@ namespace DataAccessTracing.Configuration
         // 実験中
         // 復活させるときは、27bce78 の DataAccessTracingSectionTest にある isCommandExceptionTraceEnabled のテストも戻す。
         //private static readonly ConfigurationProperty s_isCommandExceptionTraceEnabled = new("isCommandExceptionTraceEnabled", typeof(bool), null, ConfigurationPropertyOptions.None);
-        private static readonly ConfigurationProperty s_isValidationExceptionEnabled = new("isValidationExceptionEnabled", typeof(bool), null, ConfigurationPropertyOptions.None);
+        private static readonly ConfigurationProperty s_throwOnValidationFailure = new("throwOnValidationFailure", typeof(bool), null, ConfigurationPropertyOptions.None);
 
         private static readonly ConfigurationPropertyCollection s_properties = new()
         {
             // 実験中
             //s_isCommandExceptionTraceEnabled,
-            s_isValidationExceptionEnabled,
+            s_throwOnValidationFailure,
         };
 
         protected override ConfigurationPropertyCollection Properties => s_properties;
@@ -28,8 +28,8 @@ namespace DataAccessTracing.Configuration
             // 実験中
             //if (ElementInformation.Properties[s_isCommandExceptionTraceEnabled.Name].ValueOrigin != PropertyValueOrigin.Default)
             //    handler.IsCommandExceptionTraceEnabled = (bool)this[s_isCommandExceptionTraceEnabled];
-            if (ElementInformation.Properties[s_isValidationExceptionEnabled.Name].ValueOrigin != PropertyValueOrigin.Default)
-                handler.IsValidationExceptionEnabled = (bool)this[s_isValidationExceptionEnabled];
+            if (ElementInformation.Properties[s_throwOnValidationFailure.Name].ValueOrigin != PropertyValueOrigin.Default)
+                handler.ThrowOnValidationFailure = (bool)this[s_throwOnValidationFailure];
         }
     }
 }

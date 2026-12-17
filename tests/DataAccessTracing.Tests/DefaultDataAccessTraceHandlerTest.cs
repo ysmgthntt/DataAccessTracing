@@ -262,7 +262,7 @@ namespace DataAccessTracing.Tests
         public void OnInvalidParameterDetectedWritesTraceAndThrowsByDefault()
         {
             var handler = new DefaultDataAccessTraceHandler();
-            Assert.True(handler.IsValidationExceptionEnabled);
+            Assert.True(handler.ThrowOnValidationFailure);
 
             var info = CreateExecutionInfo(new TracingContext(handler, isParameterValidationEnabled: true), "SELECT 1");
             InvalidParameterException? exception = null;
@@ -280,7 +280,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void OnInvalidParameterDetectedWritesTraceWithoutThrowingWhenDisabled()
         {
-            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = false };
+            var handler = new DefaultDataAccessTraceHandler { ThrowOnValidationFailure = false };
             var batchExecutionId = Guid.NewGuid();
             var info = CreateExecutionInfo(new TracingContext(handler, isParameterValidationEnabled: true), "SELECT 1", batchExecutionId);
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
@@ -294,7 +294,7 @@ namespace DataAccessTracing.Tests
         public void OnProblematicCommandTextDetectedWritesTraceAndThrowsByDefault()
         {
             var handler = new DefaultDataAccessTraceHandler();
-            Assert.True(handler.IsValidationExceptionEnabled);
+            Assert.True(handler.ThrowOnValidationFailure);
 
             var info = CreateExecutionInfo(new TracingContext(handler, isCommandTextValidationEnabled: true), "DELETE FROM T");
             ProblematicCommandTextException? exception = null;
@@ -312,7 +312,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void OnProblematicCommandTextDetectedWritesTraceWithoutThrowingWhenDisabled()
         {
-            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = false };
+            var handler = new DefaultDataAccessTraceHandler { ThrowOnValidationFailure = false };
             var batchExecutionId = Guid.NewGuid();
             var info = CreateExecutionInfo(new TracingContext(handler, isCommandTextValidationEnabled: true), "DELETE FROM T", batchExecutionId);
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
@@ -325,7 +325,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationWritesBothParameterAndCommandTextTracesWithoutThrowingWhenDisabled()
         {
-            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = false };
+            var handler = new DefaultDataAccessTraceHandler { ThrowOnValidationFailure = false };
             var context = new TracingContext(handler, isParameterValidationEnabled: true, isCommandTextValidationEnabled: true);
             var info = CreateExecutionInfo(context, "DELETE FROM T");
             var messages = CaptureMessages(info.ExecutionId, () => info.Begin());
@@ -386,7 +386,7 @@ namespace DataAccessTracing.Tests
         public void OnLiteralInsteadOfParameterDetectedWritesTraceWithoutThrowing()
         {
             // 検証の例外が有効でも、リテラル違いの検出では例外にしない。
-            var handler = new DefaultDataAccessTraceHandler { IsValidationExceptionEnabled = true };
+            var handler = new DefaultDataAccessTraceHandler { ThrowOnValidationFailure = true };
             var context = new TracingContext(handler, literalVariationTracker: new());
             var connection = new ConnectionInfo(context, new TestStopwatch());
             var connectionId = connection.Open(null);

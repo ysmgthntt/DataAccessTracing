@@ -970,7 +970,7 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig("""
                 <dataAccessTracing>
-                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="false" />
+                  <defaultDataAccessTraceHandler throwOnValidationFailure="false" />
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -980,9 +980,9 @@ namespace DataAccessTracing.Tests
                 var defaultHandler = (DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler;
                 AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
                 {
-                    direct.IsValidationExceptionEnabled.ToString(),
-                    derived.IsValidationExceptionEnabled.ToString(),
-                    defaultHandler.IsValidationExceptionEnabled.ToString(),
+                    direct.ThrowOnValidationFailure.ToString(),
+                    derived.ThrowOnValidationFailure.ToString(),
+                    defaultHandler.ThrowOnValidationFailure.ToString(),
                 }));
             });
 
@@ -995,9 +995,9 @@ namespace DataAccessTracing.Tests
             var result = TestHelper.RunInDomain(CreateConfig($"""
                 <dataAccessTracing>
                   <defaultOptions>
-                    <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isValidationExceptionEnabled="true" />
+                    <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" throwOnValidationFailure="true" />
                   </defaultOptions>
-                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="false" />
+                  <defaultDataAccessTraceHandler throwOnValidationFailure="false" />
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -1006,8 +1006,8 @@ namespace DataAccessTracing.Tests
                 var direct = new DefaultDataAccessTraceHandler();
                 AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
                 {
-                    defaultHandler.IsValidationExceptionEnabled.ToString(),
-                    direct.IsValidationExceptionEnabled.ToString(),
+                    defaultHandler.ThrowOnValidationFailure.ToString(),
+                    direct.ThrowOnValidationFailure.ToString(),
                 }));
             });
 
@@ -1019,7 +1019,7 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig("""
                 <dataAccessTracing>
-                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="yes" />
+                  <defaultDataAccessTraceHandler throwOnValidationFailure="yes" />
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -1047,27 +1047,27 @@ namespace DataAccessTracing.Tests
             {
                 var handler = new DefaultDataAccessTraceHandler
                 {
-                    IsValidationExceptionEnabled = false,
+                    ThrowOnValidationFailure = false,
                 };
                 section.ApplyTo(handler);
                 return handler;
             });
-            Assert.False(preserved.IsValidationExceptionEnabled);
+            Assert.False(preserved.ThrowOnValidationFailure);
 
-            var explicitValues = LoadSection("""<dataAccessTracing><defaultDataAccessTraceHandler isValidationExceptionEnabled="true" /></dataAccessTracing>""", section =>
+            var explicitValues = LoadSection("""<dataAccessTracing><defaultDataAccessTraceHandler throwOnValidationFailure="true" /></dataAccessTracing>""", section =>
             {
                 var handler = new DefaultDataAccessTraceHandler
                 {
-                    IsValidationExceptionEnabled = false,
+                    ThrowOnValidationFailure = false,
                 };
                 section.ApplyTo(handler);
                 return handler;
             });
-            Assert.True(explicitValues.IsValidationExceptionEnabled);
+            Assert.True(explicitValues.ThrowOnValidationFailure);
 
             var invalidValue = Assert.Throws<ConfigurationErrorsException>(() => LoadSection("""
                 <dataAccessTracing>
-                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="yes" />
+                  <defaultDataAccessTraceHandler throwOnValidationFailure="yes" />
                 </dataAccessTracing>
                 """, section =>
             {
