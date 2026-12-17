@@ -24,6 +24,9 @@
     <PackageReference Include="Testcontainers.Oracle" Version="4.17.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.3" />
+
+    <!-- TODO: NU1903 対策。親パッケージの更新で間接依存が 10.0.16 以上になったら、該当する直接参照を削除する。 -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
