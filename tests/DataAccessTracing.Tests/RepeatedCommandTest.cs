@@ -967,7 +967,7 @@ namespace DataAccessTracing.Tests
 
             var entries = counter.GetPrivateFieldValue<IDictionary>("_entries");
             Assert.NotNull(entries);
-            var entry = entries["SELECT A FROM T"];
+            object? entry = entries!["SELECT A FROM T"];
             Assert.NotNull(entry);
             Assert.Null(entry.GetType().GetProperty("ValueKeys", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null));
 
