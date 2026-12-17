@@ -45,7 +45,7 @@ namespace DataAccessTracing.Diagnostics
         /// instead, the problem is only written to <see cref="System.Diagnostics.Trace"/> and command execution continues.
         /// The default is <see langword="true"/>. On .NET Framework, the default can be changed in the configuration file.
         /// </remarks>
-        public bool IsValidationExceptionEnabled { get; set; } = true;
+        public bool ThrowOnValidationFailure { get; set; } = true;
 
         /// <inheritdoc />
         protected internal override void OnConnectionOpened(ConnectionInfo info)
@@ -170,7 +170,7 @@ namespace DataAccessTracing.Diagnostics
         {
             var info = details.ExecutionInfo;
             Trace.WriteLine($"Invalid parameter detected: {details.Reason}, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{Environment.NewLine}{InvalidParameterException.CreateMessage(details)}");
-            if (IsValidationExceptionEnabled)
+            if (ThrowOnValidationFailure)
                 throw new InvalidParameterException(details);
         }
 
@@ -181,7 +181,7 @@ namespace DataAccessTracing.Diagnostics
         {
             var info = details.ExecutionInfo;
             Trace.WriteLine($"Problematic command text detected: {details.Reason}, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{Environment.NewLine}{ProblematicCommandTextException.CreateMessage(details)}");
-            if (IsValidationExceptionEnabled)
+            if (ThrowOnValidationFailure)
                 throw new ProblematicCommandTextException(details);
         }
 #endif
@@ -203,7 +203,7 @@ namespace DataAccessTracing.Diagnostics
         // 実験中
         internal override void OnLiteralInsteadOfParameterDetected(LiteralInsteadOfParameterDetails details)
         {
-            // 実行をまたぐ検出で、意図して値を埋め込んでいる場合もあるため、 IsValidationExceptionEnabled にかかわらず例外にしない。
+            // 実行をまたぐ検出で、意図して値を埋め込んでいる場合もあるため、 ThrowOnValidationFailure にかかわらず例外にしない。
             var info = details.ExecutionInfo;
             Trace.WriteLine($"Literal instead of parameter detected{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
         }
