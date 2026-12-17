@@ -135,37 +135,46 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, readerCloseCount);
         }
 
+        private static DataTable CreateReaderTable(int rowCount, object value)
+        {
+            var table = new DataTable();
+            table.Columns.Add("colTest");
+            for (int i = 0; i < rowCount; i++)
+                table.Rows.Add(value);
+            return table;
+        }
+
+        private static TestTraceHandler CreateReaderHandler(Action<DataReaderInfo> onClosed) => new()
+        {
+            ConnectionOpened = _ => { },
+            ConnectionClosed = _ => { },
+            CommandExecuting = _ => { },
+            CommandExecuted = _ => { },
+            DataReaderClosed = onClosed,
+        };
+
+        private static TestTraceHandler CreateRowCountHandler(int expected, Action onClosed)
+        {
+            Guid executionId = default;
+            TestTraceHandler handler = CreateReaderHandler(info =>
+            {
+                Assert.Equal(DbObjectKind.DataReader, info.Kind);
+                Assert.Equal(executionId, info.ExecutionId);
+                Assert.Null(info.BatchExecutionId);
+                Assert.Equal(expected, info.RowCount);
+                onClosed();
+            });
+            handler.CommandExecuted = info => executionId = info.ExecutionId;
+            return handler;
+        }
+
         [Fact]
         public void RowCount()
         {
-            using var dt = new DataTable();
-            dt.Columns.Add("colTest");
-            for (int i = 0; i < 37; i++)
-            {
-                var row = dt.NewRow();
-                row["colTest"] = "test";
-                dt.Rows.Add(row);
-            }
-
-            Guid executionId = default;
+            const int rowCount = 37;
+            using DataTable dt = CreateReaderTable(rowCount, "test");
             int readerCloseCount = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (info) =>
-                {
-                    executionId = info.ExecutionId;
-                },
-                DataReaderClosed = (info) =>
-                {
-                    Assert.Equal(DbObjectKind.DataReader, info.Kind);
-                    Assert.Equal(executionId, info.ExecutionId);
-                    Assert.Equal(37, info.RowCount);
-                    readerCloseCount++;
-                }
-            };
+            TestTraceHandler traceHandler = CreateRowCountHandler(rowCount, () => readerCloseCount++);
 
             using var c = new TestConnection();
             using var tracingConnection = new TracingConnection(c, traceHandler);
@@ -352,35 +361,10 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task RowCountAsync()
         {
-            using var dt = new DataTable();
-            dt.Columns.Add("colTest");
-            for (int i = 0; i < 42; i++)
-            {
-                var row = dt.NewRow();
-                row["colTest"] = "test";
-                dt.Rows.Add(row);
-            }
-
-            Guid executionId = default;
+            const int rowCount = 42;
+            using DataTable dt = CreateReaderTable(rowCount, "test");
             int readerCloseCount = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (info) =>
-                {
-                    executionId = info.ExecutionId;
-                },
-                DataReaderClosed = (info) =>
-                {
-                    Assert.Equal(DbObjectKind.DataReader, info.Kind);
-                    Assert.Equal(executionId, info.ExecutionId);
-                    Assert.Null(info.BatchExecutionId);
-                    Assert.Equal(42, info.RowCount);
-                    readerCloseCount++;
-                }
-            };
+            TestTraceHandler traceHandler = CreateRowCountHandler(rowCount, () => readerCloseCount++);
 
             using var c = new TestConnection();
             using var tracingConnection = new TracingConnection(c, traceHandler);
@@ -405,23 +389,9 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void Close()
         {
-            using var dt = new DataTable();
-            dt.Columns.Add("colTest");
-            var row = dt.NewRow();
-            row["colTest"] = DBNull.Value;
-            dt.Rows.Add(row);
+            using DataTable dt = CreateReaderTable(1, DBNull.Value);
             int readerCloseCount = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (_) => { },
-                DataReaderClosed = (info) =>
-                {
-                    readerCloseCount++;
-                }
-            };
+            TestTraceHandler traceHandler = CreateReaderHandler(_ => readerCloseCount++);
 
             using var c = new TestConnection();
             using var tracingConnection = new TracingConnection(c, traceHandler);
@@ -446,23 +416,9 @@ namespace DataAccessTracing.Tests
 #if LIBRARY_NET
         public async Task CloseAsync()
         {
-            using var dt = new DataTable();
-            dt.Columns.Add("colTest");
-            var row = dt.NewRow();
-            row["colTest"] = DBNull.Value;
-            dt.Rows.Add(row);
+            using DataTable dt = CreateReaderTable(1, DBNull.Value);
             int readerCloseCount = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (_) => { },
-                DataReaderClosed = (info) =>
-                {
-                    readerCloseCount++;
-                }
-            };
+            TestTraceHandler traceHandler = CreateReaderHandler(_ => readerCloseCount++);
 
             await using var c = new TestConnection();
             await using var tracingConnection = new TracingConnection(c, traceHandler);
@@ -489,14 +445,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DisposeTest()
         {
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (_) => { },
-                DataReaderClosed = (_) => { },
-            };
+            TestTraceHandler traceHandler = CreateReaderHandler(_ => { });
             using var c = new TestConnection();
             using var tracingConnection = new TracingConnection(c, traceHandler);
             using var tracingCommand = tracingConnection.CreateCommand();
@@ -513,14 +462,7 @@ namespace DataAccessTracing.Tests
 #if LIBRARY_NET
         public async Task DisposeAsyncTest()
         {
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (_) => { },
-                DataReaderClosed = (_) => { },
-            };
+            TestTraceHandler traceHandler = CreateReaderHandler(_ => { });
             using var c = new TestConnection();
             using var tracingConnection = new TracingConnection(c, traceHandler);
             using var tracingCommand = tracingConnection.CreateCommand();

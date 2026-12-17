@@ -12,6 +12,42 @@ namespace DataAccessTracing.Tests
 #pragma warning restore CS9113
 #endif
     {
+        private static DataTable CreateFillSource()
+        {
+            var table = new DataTable();
+            table.Columns.Add("colTest");
+            table.Rows.Add("TestValue");
+            return table;
+        }
+
+        private static DataTable CheckFillResult(DataSet dataSet, bool schemaOnly)
+        {
+            DataTable table = Assert.Single(dataSet.Tables.Cast<DataTable>());
+            if (schemaOnly)
+            {
+                Assert.Empty(table.Rows);
+                DataColumn column = Assert.Single(table.Columns.Cast<DataColumn>());
+                Assert.Equal("colTest", column.ColumnName);
+            }
+            else
+            {
+                DataRow row = Assert.Single(table.Rows.Cast<DataRow>());
+                Assert.Equal("TestValue", row["colTest"]);
+            }
+            return table;
+        }
+
+        private static TestTraceHandler CreateFillHandler(Action<DbObjectInfo> onUnused) => new()
+        {
+            ConnectionOpened = _ => { },
+            ConnectionClosed = _ => { },
+            BeginTransaction = _ => { },
+            CommandExecuting = _ => { },
+            CommandExecuted = _ => { },
+            DataReaderClosed = _ => { },
+            UnusedObjectDetected = onUnused,
+        };
+
         [Fact]
         public void FillAndFillSchema()
         {
@@ -76,15 +112,9 @@ namespace DataAccessTracing.Tests
                     tracingCommand.Connection = tracingConnection;
                     tracingCommand.Transaction = trans;
 
-                    var dtTest = new DataTable();
-                    {
-                        dtTest.Columns.Add("colTest");
-                        var newrow = dtTest.NewRow();
-                        newrow["colTest"] = "TestValue";
-                        dtTest.Rows.Add(newrow);
-                    }
+                    using DataTable source = CreateFillSource();
                     cmd.ExecuteAction = () => stopwatch.Advance(duration);
-                    cmd.ExecuteReaderDataTable = dtTest;
+                    cmd.ExecuteReaderDataTable = source;
                     tracingDataAdapter.SelectCommand = tracingCommand;
 
                     using var ds = new DataSet();
@@ -103,23 +133,7 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(i + 1, executingCount);
                     Assert.Equal(i + 1, executedCount);
 
-#pragma warning disable xUnit2033 // Use the assertion return value instead of re-deriving it
-                    Assert.Single(ds.Tables);
-                    var dt = ds.Tables[0];
-                    if (i == 0)
-                    {
-                        // Fill
-                        Assert.Single(dt.Rows);
-                        Assert.Equal("TestValue", dt.Rows[0]["colTest"]);
-                    }
-                    else
-                    {
-                        // FillSchema
-                        Assert.Empty(dt.Rows);
-                        Assert.Single(dt.Columns);
-                        Assert.Equal("colTest", dt.Columns[0].ColumnName);
-                    }
-#pragma warning restore xUnit2033 // Use the assertion return value instead of re-deriving it
+                    CheckFillResult(ds, schemaOnly: i != 0);
                 }
             }
             Assert.Equal(0, unusedCount);
@@ -162,14 +176,8 @@ namespace DataAccessTracing.Tests
                     cmd.Connection = tracingConnection.InnerConnection;
                     cmd.Transaction = ((TracingTransaction)trans).InnerTransaction;
 
-                    var dtTest = new DataTable();
-                    {
-                        dtTest.Columns.Add("colTest");
-                        var newrow = dtTest.NewRow();
-                        newrow["colTest"] = "TestValue";
-                        dtTest.Rows.Add(newrow);
-                    }
-                    cmd.ExecuteReaderDataTable = dtTest;
+                    using DataTable source = CreateFillSource();
+                    cmd.ExecuteReaderDataTable = source;
                     tracingDataAdapter.SelectCommand = cmd;
 
                     using var ds = new DataSet();
@@ -182,23 +190,7 @@ namespace DataAccessTracing.Tests
                     Assert.Equal(0, executingCount);
                     Assert.Equal(0, executedCount);
 
-#pragma warning disable xUnit2033 // Use the assertion return value instead of re-deriving it
-                    Assert.Single(ds.Tables);
-                    var dt = ds.Tables[0];
-                    if (i == 0)
-                    {
-                        // Fill
-                        Assert.Single(dt.Rows);
-                        Assert.Equal("TestValue", dt.Rows[0]["colTest"]);
-                    }
-                    else
-                    {
-                        // FillSchema
-                        Assert.Empty(dt.Rows);
-                        Assert.Single(dt.Columns);
-                        Assert.Equal("colTest", dt.Columns[0].ColumnName);
-                    }
-#pragma warning restore xUnit2033 // Use the assertion return value instead of re-deriving it
+                    CheckFillResult(ds, schemaOnly: i != 0);
                 }
                 // TracingConnection, TracingTransaction
                 Assert.Equal((i + 1) * 2, unusedCount);
@@ -312,19 +304,7 @@ namespace DataAccessTracing.Tests
         public void FillAndFillSchemaCopyTableMappings()
         {
             int unusedCount = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                BeginTransaction = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (_) => { },
-                DataReaderClosed = (_) => { },
-                UnusedObjectDetected = (info) =>
-                {
-                    unusedCount++;
-                },
-            };
+            TestTraceHandler traceHandler = CreateFillHandler(_ => unusedCount++);
             for (int i = 0; i < 2; i++)
             {
                 using (var c = new TestConnection())
@@ -340,14 +320,8 @@ namespace DataAccessTracing.Tests
                     tracingCommand.Connection = tracingConnection;
                     tracingCommand.Transaction = trans;
 
-                    var dtTest = new DataTable();
-                    {
-                        dtTest.Columns.Add("colTest");
-                        var newrow = dtTest.NewRow();
-                        newrow["colTest"] = "TestValue";
-                        dtTest.Rows.Add(newrow);
-                    }
-                    cmd.ExecuteReaderDataTable = dtTest;
+                    using DataTable source = CreateFillSource();
+                    cmd.ExecuteReaderDataTable = source;
                     tracingDataAdapter.SelectCommand = tracingCommand;
                     tracingDataAdapter.TableMappings.Add("Table", "ResultTable");
 
@@ -359,24 +333,8 @@ namespace DataAccessTracing.Tests
                         tracingDataAdapter.FillSchema(ds, SchemaType.Mapped);
                     Assert.Single(da.TableMappings);
 
-#pragma warning disable xUnit2033 // Use the assertion return value instead of re-deriving it
-                    Assert.Single(ds.Tables);
-                    var dt = ds.Tables[0];
-                    if (i == 0)
-                    {
-                        // Fill
-                        Assert.Single(dt.Rows);
-                        Assert.Equal("TestValue", dt.Rows[0]["colTest"]);
-                    }
-                    else
-                    {
-                        // FillSchema
-                        Assert.Empty(dt.Rows);
-                        Assert.Single(dt.Columns);
-                        Assert.Equal("colTest", dt.Columns[0].ColumnName);
-                    }
-#pragma warning restore xUnit2033 // Use the assertion return value instead of re-deriving it
-                    Assert.Equal("ResultTable", dt.TableName);
+                    DataTable result = CheckFillResult(ds, schemaOnly: i != 0);
+                    Assert.Equal("ResultTable", result.TableName);
                 }
             }
             Assert.Equal(0, unusedCount);
@@ -643,19 +601,7 @@ namespace DataAccessTracing.Tests
         public void FillSchemaByBase()
         {
             int unusedCount = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                BeginTransaction = (_) => { },
-                CommandExecuting = (_) => { },
-                CommandExecuted = (_) => { },
-                DataReaderClosed = (_) => { },
-                UnusedObjectDetected = (info) =>
-                {
-                    unusedCount++;
-                },
-            };
+            TestTraceHandler traceHandler = CreateFillHandler(_ => unusedCount++);
             for (int i = 0; i < 2; i++)
             {
                 using (var c = new TestConnection())
@@ -671,14 +617,8 @@ namespace DataAccessTracing.Tests
                     tracingCommand.Connection = tracingConnection;
                     tracingCommand.Transaction = trans;
 
-                    var dtTest = new DataTable();
-                    {
-                        dtTest.Columns.Add("colTest");
-                        var newrow = dtTest.NewRow();
-                        newrow["colTest"] = "TestValue";
-                        dtTest.Rows.Add(newrow);
-                    }
-                    cmd.ExecuteReaderDataTable = dtTest;
+                    using DataTable source = CreateFillSource();
+                    cmd.ExecuteReaderDataTable = source;
                     tracingDataAdapter.SelectCommand = tracingCommand;
 
                     using var ds = new DataSet();
@@ -693,13 +633,7 @@ namespace DataAccessTracing.Tests
                         tracingDataAdapter.FillSchema(ds, SchemaType.Source, "Table");
                     }
 
-#pragma warning disable xUnit2033 // Use the assertion return value instead of re-deriving it
-                    Assert.Single(ds.Tables);
-                    var dt = ds.Tables[0];
-                    Assert.Empty(dt.Rows);
-                    Assert.Single(dt.Columns);
-                    Assert.Equal("colTest", dt.Columns[0].ColumnName);
-#pragma warning restore xUnit2033 // Use the assertion return value instead of re-deriving it
+                    CheckFillResult(ds, schemaOnly: true);
                 }
             }
             Assert.Equal(0, unusedCount);

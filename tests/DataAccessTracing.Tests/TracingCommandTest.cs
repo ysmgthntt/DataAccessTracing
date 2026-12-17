@@ -545,55 +545,101 @@ namespace DataAccessTracing.Tests
             Assert.Null(info.Exception);
         }
 
+        private sealed class CommandExecution : IDisposable
+        {
+            private readonly TestConnection _innerConnection = new();
+            private int _executingCount;
+            private int _executedCount;
+            private int _recordsAffected;
+
+            public TracingConnection Connection { get; }
+            public TracingCommand Command { get; }
+            public TestCommand InnerCommand { get; }
+
+            public CommandExecution(string method, string caller, int delay)
+            {
+                var stopwatches = new CommandStopwatches();
+                Guid connectionId = default, executionId = default;
+                var handler = new TestTraceHandler
+                {
+                    ConnectionOpened = info => connectionId = info.ConnectionId,
+                    ConnectionClosed = _ => { },
+                };
+                if (method is "ExecuteDbDataReader" or "ExecuteDbDataReaderAsync")
+                    handler.DataReaderClosed = _ => { };
+
+                Connection = new TracingConnection(_innerConnection, handler, stopwatches.Create);
+                Command = CreateCommandForTest(Connection);
+                InnerCommand = (TestCommand)Command.GetInnerCommand();
+                Guid id = Command.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
+                Connection.ConnectionString = "test";
+                InnerCommand.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
+
+                handler.CommandExecuting = info =>
+                {
+                    stopwatches.CaptureExecution(info);
+                    CheckExecutingInfo(info, id, executionId, connectionId, method);
+                    if (method.EndsWith("Async", StringComparison.Ordinal))
+                    {
+                        string? fullName = info.CallerMethod?.DeclaringType?.FullName;
+                        Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
+                        Assert.True(fullName?.Contains(caller) ?? false);
+                    }
+                    else
+                    {
+                        Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
+                        Assert.Equal(caller, info.CallerMethod?.Name);
+                    }
+
+                    executionId = info.ExecutionId;
+                    _executingCount++;
+                };
+                handler.CommandExecuted = info =>
+                {
+                    CheckExecutedInfo(info, id, executionId, connectionId, delay, _recordsAffected, stopwatches);
+                    _executedCount++;
+                };
+            }
+
+            public void SetNonQueryResult(int recordsAffected)
+            {
+                _recordsAffected = recordsAffected;
+                InnerCommand.ExecuteNonQueryResult = recordsAffected;
+            }
+
+            public void CheckCounts(int expected)
+            {
+                Assert.Equal(expected, _executingCount);
+                Assert.Equal(expected, _executedCount);
+            }
+
+            public void Dispose()
+            {
+                using (_innerConnection)
+                using (Connection)
+                    Command.Dispose();
+            }
+        }
+
+        private static void CheckReader(DbDataReader result)
+        {
+            var reader = Assert.IsType<TracingDataReader>(result);
+            Assert.IsType<TestDataReader>(reader.GetPrivateFieldValue<DbDataReader>("_innerReader"));
+        }
+
         [Fact]
         public void ExecuteNonQueryTest()
         {
-            int delay = 500;
-            var stopwatches = new CommandStopwatches();
-            int executingCount = 0, executedCount = 0;
-            Guid id = default, executionId = default, connectionId = default;
-            int recordsAffected = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    connectionId = info.ConnectionId;
-                },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (info) =>
-                {
-                    stopwatches.CaptureExecution(info);
-                    CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteNonQuery");
-                    Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
-                    Assert.Equal(nameof(ExecuteNonQueryTest), info.CallerMethod?.Name);
-
-                    executionId = info.ExecutionId;
-                    executingCount++;
-                },
-                CommandExecuted = (info) =>
-                {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, recordsAffected, stopwatches);
-                    executedCount++;
-                },
-            };
-            using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, stopwatches.Create);
-            using var tracingCommand = CreateCommandForTest(tracingConnection);
-            var cmd = (TestCommand)tracingCommand.GetInnerCommand();
-            id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
-            tracingConnection.ConnectionString = "test";
-            tracingConnection.Open();
-            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
-
-            Assert.Equal(0, executingCount);
-            Assert.Equal(0, executedCount);
+            using var execution = new CommandExecution("ExecuteNonQuery", nameof(ExecuteNonQueryTest), 500);
+            execution.Connection.Open();
+            execution.CheckCounts(0);
             for (int i = 1; i <= 3; i++)
             {
-                cmd.ExecuteNonQueryResult = recordsAffected = 42 * i;
-                var result = tracingCommand.ExecuteNonQuery();
-                Assert.Equal(i, executingCount);
-                Assert.Equal(i, executedCount);
-                Assert.Equal(recordsAffected, result);
+                int expected = 42 * i;
+                execution.SetNonQueryResult(expected);
+                int result = execution.Command.ExecuteNonQuery();
+                execution.CheckCounts(i);
+                Assert.Equal(expected, result);
             }
         }
 
@@ -601,53 +647,16 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task ExecuteNonQueryAsyncTest()
         {
-            int delay = 600;
-            var stopwatches = new CommandStopwatches();
-            int executingCount = 0, executedCount = 0;
-            Guid id = default, executionId = default, connectionId = default;
-            int recordsAffected = 0;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    connectionId = info.ConnectionId;
-                },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (info) =>
-                {
-                    stopwatches.CaptureExecution(info);
-                    CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteNonQueryAsync");
-                    var fullName = info.CallerMethod?.DeclaringType?.FullName;
-                    Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
-                    Assert.True(fullName?.Contains(nameof(ExecuteNonQueryAsyncTest)) ?? false);
-
-                    executionId = info.ExecutionId;
-                    executingCount++;
-                },
-                CommandExecuted = (info) =>
-                {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, recordsAffected, stopwatches);
-                    executedCount++;
-                },
-            };
-            using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, stopwatches.Create);
-            using var tracingCommand = CreateCommandForTest(tracingConnection);
-            var cmd = (TestCommand)tracingCommand.GetInnerCommand();
-            id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
-            tracingConnection.ConnectionString = "test";
-            await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
-
-            Assert.Equal(0, executingCount);
-            Assert.Equal(0, executedCount);
+            using var execution = new CommandExecution("ExecuteNonQueryAsync", nameof(ExecuteNonQueryAsyncTest), 600);
+            await execution.Connection.OpenAsync(TestContext.Current.CancellationToken);
+            execution.CheckCounts(0);
             for (int i = 1; i <= 3; i++)
             {
-                cmd.ExecuteNonQueryResult = recordsAffected = 42 * i;
-                var result = await tracingCommand.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-                Assert.Equal(i, executingCount);
-                Assert.Equal(i, executedCount);
-                Assert.Equal(recordsAffected, result);
+                int expected = 42 * i;
+                execution.SetNonQueryResult(expected);
+                int result = await execution.Command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+                execution.CheckCounts(i);
+                Assert.Equal(expected, result);
             }
         }
 #else
@@ -657,52 +666,16 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ExecuteScalarTest()
         {
-            int delay = 700;
-            var stopwatches = new CommandStopwatches();
-            int executingCount = 0, executedCount = 0;
-            Guid id = default, executionId = default, connectionId = default;
-            object? resultValue;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    connectionId = info.ConnectionId;
-                },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (info) =>
-                {
-                    stopwatches.CaptureExecution(info);
-                    CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteScalar");
-                    Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
-                    Assert.Equal(nameof(ExecuteScalarTest), info.CallerMethod?.Name);
-
-                    executionId = info.ExecutionId;
-                    executingCount++;
-                },
-                CommandExecuted = (info) =>
-                {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
-                    executedCount++;
-                },
-            };
-            using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, stopwatches.Create);
-            using var tracingCommand = CreateCommandForTest(tracingConnection);
-            var cmd = (TestCommand)tracingCommand.GetInnerCommand();
-            id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
-            tracingConnection.ConnectionString = "test";
-            tracingConnection.Open();
-            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
-
-            Assert.Equal(0, executingCount);
-            Assert.Equal(0, executedCount);
+            using var execution = new CommandExecution("ExecuteScalar", nameof(ExecuteScalarTest), 700);
+            execution.Connection.Open();
+            execution.CheckCounts(0);
             for (int i = 1; i <= 3; i++)
             {
-                cmd.ExecuteScalarResult = resultValue = new object();
-                var result = tracingCommand.ExecuteScalar();
-                Assert.Equal(i, executingCount);
-                Assert.Equal(i, executedCount);
-                Assert.Equal(resultValue, result);
+                var expected = new object();
+                execution.InnerCommand.ExecuteScalarResult = expected;
+                object? result = execution.Command.ExecuteScalar();
+                execution.CheckCounts(i);
+                Assert.Equal(expected, result);
             }
         }
 
@@ -710,53 +683,16 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task ExecuteScalarAsyncTest()
         {
-            int delay = 800;
-            var stopwatches = new CommandStopwatches();
-            int executingCount = 0, executedCount = 0;
-            Guid id = default, executionId = default, connectionId = default;
-            object? resultValue;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    connectionId = info.ConnectionId;
-                },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (info) =>
-                {
-                    stopwatches.CaptureExecution(info);
-                    CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteScalarAsync");
-                    var fullName = info.CallerMethod?.DeclaringType?.FullName;
-                    Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
-                    Assert.True(fullName?.Contains(nameof(ExecuteScalarAsyncTest)) ?? false);
-
-                    executionId = info.ExecutionId;
-                    executingCount++;
-                },
-                CommandExecuted = (info) =>
-                {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
-                    executedCount++;
-                },
-            };
-            using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, stopwatches.Create);
-            using var tracingCommand = CreateCommandForTest(tracingConnection);
-            var cmd = (TestCommand)tracingCommand.GetInnerCommand();
-            id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
-            tracingConnection.ConnectionString = "test";
-            await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
-
-            Assert.Equal(0, executingCount);
-            Assert.Equal(0, executedCount);
+            using var execution = new CommandExecution("ExecuteScalarAsync", nameof(ExecuteScalarAsyncTest), 800);
+            await execution.Connection.OpenAsync(TestContext.Current.CancellationToken);
+            execution.CheckCounts(0);
             for (int i = 1; i <= 3; i++)
             {
-                cmd.ExecuteScalarResult = resultValue = new object();
-                var result = await tracingCommand.ExecuteScalarAsync(TestContext.Current.CancellationToken);
-                Assert.Equal(i, executingCount);
-                Assert.Equal(i, executedCount);
-                Assert.Equal(resultValue, result);
+                var expected = new object();
+                execution.InnerCommand.ExecuteScalarResult = expected;
+                object? result = await execution.Command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+                execution.CheckCounts(i);
+                Assert.Equal(expected, result);
             }
         }
 #else
@@ -766,53 +702,14 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ExecuteReaderTest()
         {
-            int delay = 900;
-            var stopwatches = new CommandStopwatches();
-            int executingCount = 0, executedCount = 0;
-            Guid id = default, executionId = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    connectionId = info.ConnectionId;
-                },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (info) =>
-                {
-                    stopwatches.CaptureExecution(info);
-                    CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteDbDataReader");
-                    Assert.Equal(nameof(TracingCommandTest), info.CallerMethod?.DeclaringType?.Name);
-                    Assert.Equal(nameof(ExecuteReaderTest), info.CallerMethod?.Name);
-
-                    executionId = info.ExecutionId;
-                    executingCount++;
-                },
-                CommandExecuted = (info) =>
-                {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
-                    executedCount++;
-                },
-                DataReaderClosed = (_) => { },
-            };
-            using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, stopwatches.Create);
-            using var tracingCommand = CreateCommandForTest(tracingConnection);
-            var cmd = (TestCommand)tracingCommand.GetInnerCommand();
-            id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
-            tracingConnection.ConnectionString = "test";
-            tracingConnection.Open();
-            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
-
-            Assert.Equal(0, executingCount);
-            Assert.Equal(0, executedCount);
+            using var execution = new CommandExecution("ExecuteDbDataReader", nameof(ExecuteReaderTest), 900);
+            execution.Connection.Open();
+            execution.CheckCounts(0);
             for (int i = 1; i <= 3; i++)
             {
-                using var result = tracingCommand.ExecuteReader();
-                Assert.Equal(i, executingCount);
-                Assert.Equal(i, executedCount);
-                var tracingDataReader = Assert.IsType<TracingDataReader>(result);
-                var innerDataReader = tracingDataReader.GetPrivateFieldValue<DbDataReader>("_innerReader");
-                Assert.IsType<TestDataReader>(innerDataReader);
+                using DbDataReader result = execution.Command.ExecuteReader();
+                execution.CheckCounts(i);
+                CheckReader(result);
             }
         }
 
@@ -820,54 +717,14 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task ExecuteReaderAsyncTest()
         {
-            int delay = 1000;
-            var stopwatches = new CommandStopwatches();
-            int executingCount = 0, executedCount = 0;
-            Guid id = default, executionId = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    connectionId = info.ConnectionId;
-                },
-                ConnectionClosed = (_) => { },
-                CommandExecuting = (info) =>
-                {
-                    stopwatches.CaptureExecution(info);
-                    CheckExecutingInfo(info, id, executionId, connectionId, "ExecuteDbDataReaderAsync");
-                    var fullName = info.CallerMethod?.DeclaringType?.FullName;
-                    Assert.True(fullName?.Contains(nameof(TracingCommandTest)) ?? false);
-                    Assert.True(fullName?.Contains(nameof(ExecuteReaderAsyncTest)) ?? false);
-
-                    executionId = info.ExecutionId;
-                    executingCount++;
-                },
-                CommandExecuted = (info) =>
-                {
-                    CheckExecutedInfo(info, id, executionId, connectionId, delay, 0, stopwatches);
-                    executedCount++;
-                },
-                DataReaderClosed = (_) => { },
-            };
-            using var cnn = new TestConnection();
-            using var tracingConnection = new TracingConnection(cnn, traceHandler, stopwatches.Create);
-            using var tracingCommand = CreateCommandForTest(tracingConnection);
-            var cmd = (TestCommand)tracingCommand.GetInnerCommand();
-            id = tracingCommand.GetPrivateFieldValue<CommandInfo>("_info")?.Id ?? default;
-            tracingConnection.ConnectionString = "test";
-            await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            cmd.ExecuteAction = () => stopwatches.AdvanceExecution(delay);
-
-            Assert.Equal(0, executingCount);
-            Assert.Equal(0, executedCount);
+            using var execution = new CommandExecution("ExecuteDbDataReaderAsync", nameof(ExecuteReaderAsyncTest), 1000);
+            await execution.Connection.OpenAsync(TestContext.Current.CancellationToken);
+            execution.CheckCounts(0);
             for (int i = 1; i <= 3; i++)
             {
-                using var result = await tracingCommand.ExecuteReaderAsync(TestContext.Current.CancellationToken);
-                Assert.Equal(i, executingCount);
-                Assert.Equal(i, executedCount);
-                var tracingDataReader = Assert.IsType<TracingDataReader>(result);
-                var innerDataReader = tracingDataReader.GetPrivateFieldValue<DbDataReader>("_innerReader");
-                Assert.IsType<TestDataReader>(innerDataReader);
+                using DbDataReader result = await execution.Command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+                execution.CheckCounts(i);
+                CheckReader(result);
             }
         }
 #else

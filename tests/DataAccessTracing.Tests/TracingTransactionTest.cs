@@ -95,101 +95,103 @@ namespace DataAccessTracing.Tests
             Assert.Equal(TimeSpan.Zero, wrapped.Info.ConnectionInfo.Duration);
         }
 
+        private sealed class TransactionTrace(int milliseconds)
+        {
+            private readonly TestStopwatch _stopwatch = new();
+            private readonly TimeSpan _duration = TimeSpan.FromMilliseconds(milliseconds);
+            private Guid _connectionId;
+            private Guid _transactionId;
+            private int _beginCount;
+            private int _completionCount;
+
+            public TracingConnection CreateConnection(TestConnection inner, bool commit)
+            {
+                var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), _stopwatch });
+                var handler = new TestTraceHandler
+                {
+                    ConnectionOpened = _ => { },
+                    ConnectionClosed = _ => { },
+                    BeginTransaction = OnBegin,
+                };
+                if (commit)
+                    handler.CommitTransaction = OnCompleted;
+                else
+                    handler.RollbackTransaction = OnCompleted;
+
+                return new TracingConnection(inner, handler, stopwatches.Dequeue) { ConnectionString = "test" };
+            }
+
+            private void OnBegin(TransactionInfo info)
+            {
+                Assert.Equal(_connectionId, info.ConnectionInfo.ConnectionId);
+                Assert.Equal(TimeSpan.Zero, info.Duration);
+                _stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.Equal(TimeSpan.Zero, info.Duration);
+                _transactionId = info.Id;
+                _beginCount++;
+            }
+
+            private void OnCompleted(TransactionInfo info)
+            {
+                Assert.Equal(_transactionId, info.Id);
+                Assert.Equal(_connectionId, info.ConnectionInfo.ConnectionId);
+                Assert.Equal(_duration, info.Duration);
+                _stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.Equal(_duration, info.Duration);
+                _completionCount++;
+            }
+
+            public void Opened(TracingConnection connection)
+            {
+                Assert.Equal(0, _beginCount);
+                Assert.Equal(0, _completionCount);
+                _connectionId = connection.Info.ConnectionId;
+            }
+
+            public void AdvanceActive(TracingTransaction transaction)
+            {
+                Assert.Equal(1, _beginCount);
+                Assert.Equal(0, _completionCount);
+                _stopwatch.Advance(_duration);
+                Assert.Equal(_duration, transaction.Info.Duration);
+            }
+
+            public void CheckCompleted()
+            {
+                Assert.Equal(1, _beginCount);
+                Assert.Equal(1, _completionCount);
+            }
+        }
+
         [Fact]
         public void Commit()
         {
-            var stopwatch = new TestStopwatch();
-            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
-            var duration = TimeSpan.FromMilliseconds(500);
-            int beginTransCount = 0, commitCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                BeginTransaction = (info) =>
-                {
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    beginTransCount++;
-                },
-                CommitTransaction = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    commitCount++;
-                },
-            };
-            using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, stopwatches.Dequeue);
-            tracingConnection.ConnectionString = "test";
-            tracingConnection.Open();
-            Assert.Equal(0, beginTransCount);
-            Assert.Equal(0, commitCount);
-            connectionId = tracingConnection.Info.ConnectionId;
-            using var trans = tracingConnection.BeginTransaction();
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(0, commitCount);
-            stopwatch.Advance(duration);
-            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
-            trans.Commit();
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(1, commitCount);
+            var trace = new TransactionTrace(500);
+            using var inner = new TestConnection();
+            using TracingConnection connection = trace.CreateConnection(inner, commit: true);
+            connection.Open();
+            trace.Opened(connection);
+
+            using var transaction = (TracingTransaction)connection.BeginTransaction();
+            trace.AdvanceActive(transaction);
+            transaction.Commit();
+            trace.CheckCompleted();
         }
 
         [Fact]
 #if LIBRARY_NET
         public async Task CommitAsync()
         {
-            var stopwatch = new TestStopwatch();
-            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
-            var duration = TimeSpan.FromMilliseconds(600);
-            int beginTransCount = 0, commitCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                BeginTransaction = (info) =>
-                {
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    beginTransCount++;
-                },
-                CommitTransaction = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    commitCount++;
-                },
-            };
-            await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, stopwatches.Dequeue);
-            tracingConnection.ConnectionString = "test";
-            await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(0, beginTransCount);
-            Assert.Equal(0, commitCount);
-            connectionId = tracingConnection.Info.ConnectionId;
-            await using var trans = await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(0, commitCount);
-            stopwatch.Advance(duration);
-            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
-            await trans.CommitAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(1, commitCount);
+            var trace = new TransactionTrace(600);
+            await using var inner = new TestConnection();
+            await using TracingConnection connection = trace.CreateConnection(inner, commit: true);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            trace.Opened(connection);
+
+            await using var transaction = (TracingTransaction)await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+            trace.AdvanceActive(transaction);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+            trace.CheckCompleted();
         }
 #else
         public void CommitAsync() { }
@@ -198,98 +200,32 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void Rollback()
         {
-            var stopwatch = new TestStopwatch();
-            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
-            var duration = TimeSpan.FromMilliseconds(700);
-            int beginTransCount = 0, rollbackCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                BeginTransaction = (info) =>
-                {
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    beginTransCount++;
-                },
-                RollbackTransaction = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    rollbackCount++;
-                },
-            };
-            using var c = new TestConnection();
-            using var tracingConnection = new TracingConnection(c, traceHandler, stopwatches.Dequeue);
-            tracingConnection.ConnectionString = "test";
-            tracingConnection.Open();
-            Assert.Equal(0, beginTransCount);
-            Assert.Equal(0, rollbackCount);
-            connectionId = tracingConnection.Info.ConnectionId;
-            using var trans = tracingConnection.BeginTransaction();
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(0, rollbackCount);
-            stopwatch.Advance(duration);
-            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
-            trans.Rollback();
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(1, rollbackCount);
+            var trace = new TransactionTrace(700);
+            using var inner = new TestConnection();
+            using TracingConnection connection = trace.CreateConnection(inner, commit: false);
+            connection.Open();
+            trace.Opened(connection);
+
+            using var transaction = (TracingTransaction)connection.BeginTransaction();
+            trace.AdvanceActive(transaction);
+            transaction.Rollback();
+            trace.CheckCompleted();
         }
 
         [Fact]
 #if LIBRARY_NET
         public async Task RollbackAsync()
         {
-            var stopwatch = new TestStopwatch();
-            var stopwatches = new Queue<IStopwatch>(new IStopwatch[] { new TestStopwatch(), stopwatch });
-            var duration = TimeSpan.FromMilliseconds(800);
-            int beginTransCount = 0, rollbackCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (_) => { },
-                ConnectionClosed = (_) => { },
-                BeginTransaction = (info) =>
-                {
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    beginTransCount++;
-                },
-                RollbackTransaction = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionInfo.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    rollbackCount++;
-                },
-            };
-            await using var c = new TestConnection();
-            await using var tracingConnection = new TracingConnection(c, traceHandler, stopwatches.Dequeue);
-            tracingConnection.ConnectionString = "test";
-            await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(0, beginTransCount);
-            Assert.Equal(0, rollbackCount);
-            connectionId = tracingConnection.Info.ConnectionId;
-            await using var trans = await tracingConnection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(0, rollbackCount);
-            stopwatch.Advance(duration);
-            Assert.Equal(duration, ((TracingTransaction)trans).Info.Duration);
-            await trans.RollbackAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(1, beginTransCount);
-            Assert.Equal(1, rollbackCount);
+            var trace = new TransactionTrace(800);
+            await using var inner = new TestConnection();
+            await using TracingConnection connection = trace.CreateConnection(inner, commit: false);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            trace.Opened(connection);
+
+            await using var transaction = (TracingTransaction)await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+            trace.AdvanceActive(transaction);
+            await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+            trace.CheckCompleted();
         }
 #else
         public void RollbackAsync() { }

@@ -90,59 +90,80 @@ namespace DataAccessTracing.Tests
         }
 #endif
 
+        private sealed class ConnectionTrace
+        {
+            private readonly TestStopwatch _stopwatch = new();
+            private TimeSpan _duration;
+            private Guid _id;
+            private Guid _connectionId;
+            private int _openCount;
+            private int _closeCount;
+
+            public TracingConnection CreateConnection(TestConnection inner)
+            {
+                var handler = new TestTraceHandler
+                {
+                    ConnectionOpened = OnOpened,
+                    ConnectionClosed = OnClosed,
+                };
+                var connection = new TracingConnection(inner, handler, () => _stopwatch) { ConnectionString = "test" };
+                CheckCounts(0, 0);
+                return connection;
+            }
+
+            private void OnOpened(ConnectionInfo info)
+            {
+                if (_openCount > 0)
+                {
+                    Assert.Equal(_id, info.Id);
+                    Assert.NotEqual(_connectionId, info.ConnectionId);
+                }
+                Assert.Equal(TimeSpan.Zero, info.Duration);
+                _stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.Equal(TimeSpan.Zero, info.Duration);
+                _id = info.Id;
+                _connectionId = info.ConnectionId;
+                _openCount++;
+            }
+
+            private void OnClosed(ConnectionInfo info)
+            {
+                Assert.Equal(_id, info.Id);
+                Assert.Equal(_connectionId, info.ConnectionId);
+                Assert.Equal(_duration, info.Duration);
+                _stopwatch.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.Equal(_duration, info.Duration);
+                _closeCount++;
+            }
+
+            public void CheckCounts(int opened, int closed)
+            {
+                Assert.Equal(opened, _openCount);
+                Assert.Equal(closed, _closeCount);
+            }
+
+            public void Advance(TracingConnection connection, int milliseconds)
+            {
+                _duration = TimeSpan.FromMilliseconds(milliseconds);
+                _stopwatch.Advance(_duration);
+                Assert.Equal(_duration, connection.Info.Duration);
+            }
+        }
+
         [Fact]
         public void OpenClose()
         {
-            var stopwatch = new TestStopwatch();
-            var duration = TimeSpan.Zero;
-            int openCount = 0, closeCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    if (openCount > 0)
-                    {
-                        Assert.Equal(id, info.Id);
-                        Assert.NotEqual(connectionId, info.ConnectionId);
-                    }
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    connectionId = info.ConnectionId;
-                    openCount++;
-                },
-                ConnectionClosed = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    closeCount++;
-                },
-            };
-
-            using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
-            tracingConnection.ConnectionString = "test";
-            Assert.Equal(0, openCount);
-            Assert.Equal(0, closeCount);
-
+            var trace = new ConnectionTrace();
+            using var inner = new TestConnection();
+            using TracingConnection connection = trace.CreateConnection(inner);
             for (int i = 0; i < 3; i++)
             {
-                duration = TimeSpan.FromMilliseconds(500 + (i * 200));
-                tracingConnection.Open();
-                Assert.Equal(i + 1, openCount);
-                Assert.Equal(i, closeCount);
+                connection.Open();
+                trace.CheckCounts(i + 1, i);
+                trace.Advance(connection, 500 + (i * 200));
 
-                stopwatch.Advance(duration);
-                Assert.Equal(duration, tracingConnection.Info.Duration);
-
-                tracingConnection.Close();
-                Assert.Equal(i + 1, openCount);
-                Assert.Equal(i + 1, closeCount);
+                connection.Close();
+                trace.CheckCounts(i + 1, i + 1);
             }
         }
 
@@ -190,60 +211,21 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task OpenCloseAsync()
         {
-            var stopwatch = new TestStopwatch();
-            var duration = TimeSpan.Zero;
-            int openCount = 0, closeCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    if (openCount > 0)
-                    {
-                        Assert.Equal(id, info.Id);
-                        Assert.NotEqual(connectionId, info.ConnectionId);
-                    }
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    connectionId = info.ConnectionId;
-                    openCount++;
-                },
-                ConnectionClosed = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    closeCount++;
-                },
-            };
-
-            using var innerConnection = new TestConnection();
-            using var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
-            tracingConnection.ConnectionString = "test";
-            Assert.Equal(0, openCount);
-            Assert.Equal(0, closeCount);
-
+            var trace = new ConnectionTrace();
+            using var inner = new TestConnection();
+            using TracingConnection connection = trace.CreateConnection(inner);
             for (int i = 0; i < 3; i++)
             {
-                duration = TimeSpan.FromMilliseconds(600 + (i * 200));
-                await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-                Assert.Equal(i + 1, openCount);
-                Assert.Equal(i, closeCount);
-
-                stopwatch.Advance(duration);
-                Assert.Equal(duration, tracingConnection.Info.Duration);
+                await connection.OpenAsync(TestContext.Current.CancellationToken);
+                trace.CheckCounts(i + 1, i);
+                trace.Advance(connection, 600 + (i * 200));
 
 #if LIBRARY_NET
-                await tracingConnection.CloseAsync();
+                await connection.CloseAsync();
 #else
-                tracingConnection.Close();
+                connection.Close();
 #endif
-                Assert.Equal(i + 1, openCount);
-                Assert.Equal(i + 1, closeCount);
+                trace.CheckCounts(i + 1, i + 1);
             }
         }
 #else
@@ -408,104 +390,38 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DisposeTest()
         {
-            var stopwatch = new TestStopwatch();
-            var duration = TimeSpan.FromMilliseconds(1000);
-            int openCount = 0, closeCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    connectionId = info.ConnectionId;
-                    openCount++;
-                },
-                ConnectionClosed = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    closeCount++;
-                },
-            };
-
+            var trace = new ConnectionTrace();
 #pragma warning disable CA2000
-            var innerConnection = new TestConnection();
+            var inner = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
-            tracingConnection.ConnectionString = "test";
-            Assert.Equal(0, openCount);
-            Assert.Equal(0, closeCount);
+            TracingConnection connection = trace.CreateConnection(inner);
+            connection.Open();
+            trace.CheckCounts(1, 0);
+            trace.Advance(connection, 1000);
 
-            tracingConnection.Open();
-            Assert.Equal(1, openCount);
-            Assert.Equal(0, closeCount);
-
-            stopwatch.Advance(duration);
-            Assert.Equal(duration, tracingConnection.Info.Duration);
-
-            Assert.False(innerConnection.IsDisposed);
-            tracingConnection.Dispose();
-            Assert.Equal(1, openCount);
-            Assert.Equal(1, closeCount);
-            Assert.True(innerConnection.IsDisposed);
+            Assert.False(inner.IsDisposed);
+            connection.Dispose();
+            trace.CheckCounts(1, 1);
+            Assert.True(inner.IsDisposed);
         }
 
         [Fact]
 #if LIBRARY_NET
         public async Task DisposeAsyncTest()
         {
-            var stopwatch = new TestStopwatch();
-            var duration = TimeSpan.FromMilliseconds(1000);
-            int openCount = 0, closeCount = 0;
-            Guid id = default, connectionId = default;
-            var traceHandler = new TestTraceHandler
-            {
-                ConnectionOpened = (info) =>
-                {
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(TimeSpan.Zero, info.Duration);
-                    id = info.Id;
-                    connectionId = info.ConnectionId;
-                    openCount++;
-                },
-                ConnectionClosed = (info) =>
-                {
-                    Assert.Equal(id, info.Id);
-                    Assert.Equal(connectionId, info.ConnectionId);
-                    Assert.Equal(duration, info.Duration);
-                    stopwatch.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(duration, info.Duration);
-                    closeCount++;
-                },
-            };
-
+            var trace = new ConnectionTrace();
 #pragma warning disable CA2000
-            var innerConnection = new TestConnection();
+            var inner = new TestConnection();
 #pragma warning restore CA2000
-            var tracingConnection = new TracingConnection(innerConnection, traceHandler, () => stopwatch);
-            tracingConnection.ConnectionString = "test";
-            Assert.Equal(0, openCount);
-            Assert.Equal(0, closeCount);
+            TracingConnection connection = trace.CreateConnection(inner);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            trace.CheckCounts(1, 0);
+            trace.Advance(connection, 1000);
 
-            await tracingConnection.OpenAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(1, openCount);
-            Assert.Equal(0, closeCount);
-
-            stopwatch.Advance(duration);
-            Assert.Equal(duration, tracingConnection.Info.Duration);
-
-            Assert.False(innerConnection.IsDisposed);
-            await tracingConnection.DisposeAsync();
-            Assert.Equal(1, openCount);
-            Assert.Equal(1, closeCount);
-            Assert.True(innerConnection.IsDisposed);
+            Assert.False(inner.IsDisposed);
+            await connection.DisposeAsync();
+            trace.CheckCounts(1, 1);
+            Assert.True(inner.IsDisposed);
         }
 #else
         public void DisposeAsyncTest() { }
