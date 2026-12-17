@@ -28,6 +28,23 @@ $originalEncoding = [Console]::OutputEncoding
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
+    $rootPattern = [regex]::Escape("$PWD\")
+
+    # 絶対パスをリポジトリからの相対パスにし、規則の説明 URL を除き、同じ警告・エラーを 1 回にする。
+    # ビルドはまとめとターゲットフレームワークごとに、format はファイルをリンクするプロジェクトごとに同じ行を出すため、
+    # 行末のプロジェクト名を除いた内容で重複を判定する（残す行のプロジェクト名は最初の 1 つ）。
+    function Compress-Diagnostics([string[]] $Lines, [switch] $RemoveProject) {
+        $seen = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($line in $Lines) {
+            $line = $line -replace $rootPattern, '' -replace ' \(https://[^)]+\)', ''
+            $withoutProject = $line -replace ' \[[^\]]+\]$', ''
+            if ($line -match ': (warning|error) ' -and !$seen.Add($withoutProject)) {
+                continue
+            }
+            if ($RemoveProject) { $withoutProject } else { $line }
+        }
+    }
+
     $build = @('build', '--nologo', '-v', 'q')
     $test = @('test', '--no-build', '--no-ansi', '--no-progress')
     if (!$Restore) {
@@ -63,9 +80,39 @@ try {
         $test += @('--filter-method', "*$Method")
     }
 
-    dotnet @build
-    if ($LASTEXITCODE -ne 0 -or $BuildOnly) {
+    Compress-Diagnostics @(dotnet @build)
+    if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
+    }
+
+    $formatCode = 0
+    if ($Target -eq 'All') {
+        # 最終確認では .editorconfig との差分も確認する。差分があってもテストは続ける。
+        # format は診断を標準エラーに出す。Windows PowerShell 5.1 では Stop のまま 2>&1 で受け取ると例外になるため、
+        # このスコープだけ Continue にする。
+        $formatOutput = & {
+            $ErrorActionPreference = 'Continue'
+            @(dotnet format DataAccessTracing.slnx --verify-no-changes --no-restore -v q 2>&1)
+        }
+        $formatCode = $LASTEXITCODE
+        switch ($formatCode) {
+            0 {
+                'dotnet format: 差分なし'
+            }
+            2 {
+                'dotnet format: 差分あり'
+                Compress-Diagnostics $formatOutput -RemoveProject
+            }
+            default {
+                # 差分の確認以前の失敗（ソリューションの読み込み失敗など）。原因の調査のため出力を削らない。
+                "dotnet format: 実行に失敗しました（終了コード $formatCode）"
+                $formatOutput -replace $rootPattern, ''
+            }
+        }
+    }
+
+    if ($BuildOnly) {
+        exit $formatCode
     }
 
     $output = @(dotnet @test)
@@ -80,7 +127,10 @@ try {
         }
     }
 
-    $output -replace [regex]::Escape("$PWD\"), ''
+    $output -replace $rootPattern, ''
+    if ($code -eq 0) {
+        $code = $formatCode
+    }
     exit $code
 }
 finally {
