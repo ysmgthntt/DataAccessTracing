@@ -148,7 +148,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler
             {
                 LiteralInsteadOfParameterDetected = details => detected.Add(details.ExecutionInfo),
-                ProblematicCommandTextDetected = _ => { },
+                CommandTextIssueDetected = _ => { },
             };
             var store = new TracingContextStore(handler, new DataAccessTracingOptions { IsCommandTextValidationEnabled = true });
             Assert.Null(store.Current.LiteralVariationTracker);
@@ -194,7 +194,7 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler
             {
                 LiteralInsteadOfParameterDetected = _ => events.Add("Literal"),
-                ProblematicCommandTextDetected = details => events.Add(details.Reason.ToString()),
+                CommandTextIssueDetected = details => events.Add(details.Reason.ToString()),
             };
             var context = new TracingContext(handler, isCommandTextValidationEnabled: true, literalVariationTracker: new());
 
@@ -212,13 +212,13 @@ namespace DataAccessTracing.Tests
             var handler = new TestTraceHandler
             {
                 LiteralInsteadOfParameterDetected = _ => events.Add("Literal"),
-                ProblematicCommandTextDetected = details => events.Add(details.Reason.ToString()),
+                CommandTextIssueDetected = details => events.Add(details.Reason.ToString()),
             };
             var store = new TracingContextStore(handler, new DataAccessTracingOptions
             {
                 IsCommandTextValidationEnabled = true,
                 IsLiteralInsteadOfParameterDetectionEnabled = true,
-                ValidationSuppressedProblematicCommandTextReasons = Enum.GetValues(typeof(ProblematicCommandTextReason)).Cast<ProblematicCommandTextReason>().ToArray(),
+                ValidationSuppressedCommandTextReasons = Enum.GetValues(typeof(CommandTextIssue)).Cast<CommandTextIssue>().ToArray(),
             });
 
             Execute(store.Current, "SELECT A FROM T WHERE Id = 1 AND 1 = 1");

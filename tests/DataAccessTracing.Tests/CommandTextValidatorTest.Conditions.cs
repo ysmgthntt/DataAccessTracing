@@ -30,7 +30,7 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE @p = @p",
                 "SELECT A FROM T WHERE :p = :p",
                 "SELECT A FROM T WHERE $1 = $1");
-            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE @p = @p"]);
+            AssertReason(CommandTextIssue.SelfComparison, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE @p = @p"]);
         }
 
         [Fact]
@@ -52,7 +52,7 @@ namespace DataAccessTracing.Tests
             // 位置指定のプレースホルダーは、同じ字面でも別々の値が割り当てられる。
             AssertNotDetected("SELECT A FROM T WHERE ? = ?");
             AssertReason(null, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE :p = :p", "SELECT A FROM T WHERE :1 = :1"]);
-            AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE A = A"]);
+            AssertReason(CommandTextIssue.SelfComparison, ParameterBindingMode.OraclePositional, ["SELECT A FROM T WHERE A = A"]);
         }
 
         [Fact]
@@ -175,9 +175,9 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DetectsMixedAndOr()
+        public void DetectsMixedAndOrWithoutParentheses()
         {
-            AssertMixedAndOr(
+            AssertMixedAndOrWithoutParentheses(
                 "SELECT A FROM T WHERE A = 1 AND B = 2 OR C = 3",
                 "SELECT A FROM T WHERE A = 1 OR B = 2 AND C = 3",
                 "select a from t where a = 1 and b = 2 or c = 3",

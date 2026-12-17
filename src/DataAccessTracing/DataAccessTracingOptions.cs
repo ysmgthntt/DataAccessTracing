@@ -24,8 +24,8 @@ namespace DataAccessTracing
         private CollectionSetting<string, string[]> _namespacePrefixes;
         private CollectionSetting<string, HashSet<string>> _suppressedCommandTextHashes;
         private CollectionSetting<string, HashSet<string>> _suppressedCallerMethods;
-        private CollectionSetting<InvalidParameterReason, HashSet<InvalidParameterReason>> _suppressedInvalidParameterReasons;
-        private CollectionSetting<ProblematicCommandTextReason, HashSet<ProblematicCommandTextReason>> _suppressedProblematicCommandTextReasons;
+        private CollectionSetting<InvalidParameterReason, HashSet<InvalidParameterReason>> _suppressedParameterReasons;
+        private CollectionSetting<CommandTextIssue, HashSet<CommandTextIssue>> _suppressedCommandTextReasons;
 
         /// <summary>
         /// Initializes a new instance with the current values of <see cref="DataAccessTrace.DefaultOptions"/>.
@@ -50,8 +50,8 @@ namespace DataAccessTracing
             IsCommandTextValidationEnabled = source.IsCommandTextValidationEnabled;
             _suppressedCommandTextHashes = source._suppressedCommandTextHashes;
             _suppressedCallerMethods = source._suppressedCallerMethods;
-            _suppressedInvalidParameterReasons = source._suppressedInvalidParameterReasons;
-            _suppressedProblematicCommandTextReasons = source._suppressedProblematicCommandTextReasons;
+            _suppressedParameterReasons = source._suppressedParameterReasons;
+            _suppressedCommandTextReasons = source._suppressedCommandTextReasons;
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = source.IsCallerMethodCaptureEnabled;
@@ -85,8 +85,8 @@ namespace DataAccessTracing
             IsCommandTextValidationEnabled = false;
             _suppressedCommandTextHashes = new([], []);
             _suppressedCallerMethods = new([], []);
-            _suppressedInvalidParameterReasons = new([], []);
-            _suppressedProblematicCommandTextReasons = new([], []);
+            _suppressedParameterReasons = new([], []);
+            _suppressedCommandTextReasons = new([], []);
 
             // 呼び出し元メソッドの取得
             IsCallerMethodCaptureEnabled = true;
@@ -217,9 +217,9 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// The default is <see langword="false"/>. When enabled, the command text is checked before execution, without full SQL parsing, for mistakes such as
-        /// <c>WHERE 1 = 1</c>, <c>WHERE A = A</c>, <c>A = NULL</c>, UPDATE or DELETE statements without a WHERE clause, and conditions that mix AND and OR without parentheses. See <see cref="ProblematicCommandTextReason"/> for details.
+        /// <c>WHERE 1 = 1</c>, <c>WHERE A = A</c>, <c>A = NULL</c>, UPDATE or DELETE statements without a WHERE clause, and conditions that mix AND and OR without parentheses. See <see cref="CommandTextIssue"/> for details.
         /// The command text is checked before parameter expansion. Stored procedure calls are not checked.
-        /// When a mistake is detected, <see cref="DataAccessTraceHandler.OnProblematicCommandTextDetected"/> is called.
+        /// When a mistake is detected, <see cref="DataAccessTraceHandler.OnCommandTextIssueDetected"/> is called.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         // 実験中
@@ -303,27 +303,27 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing an undefined reason is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
-        // ValidationSuppressedProblematicCommandTextReasons に合わせて一旦隠す。
-        internal IEnumerable<InvalidParameterReason> ValidationSuppressedInvalidParameterReasons
+        // ValidationSuppressedCommandTextReasons に合わせて一旦隠す。
+        internal IEnumerable<InvalidParameterReason> ValidationSuppressedParameterReasons
         {
-            get => _suppressedInvalidParameterReasons.Items;
+            get => _suppressedParameterReasons.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var reasons = value.ToArray();
-                    SetForDefault(ref _suppressedInvalidParameterReasons, reasons, ValidationSuppression.CreateInvalidParameterReasons(reasons, nameof(value)));
+                    SetForDefault(ref _suppressedParameterReasons, reasons, ValidationSuppression.CreateParameterReasons(reasons, nameof(value)));
                 }
                 else
                 {
-                    _suppressedInvalidParameterReasons.Items = value;
+                    _suppressedParameterReasons.Items = value;
                 }
             }
         }
 
         /// <summary>
-        /// Gets or sets the problematic command text reasons that are not reported.
+        /// Gets or sets the command text issues that are not reported.
         /// </summary>
         /// <remarks>
         /// Each specified reason is suppressed for all commands.
@@ -333,20 +333,20 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentException">A value containing an undefined reason is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         // 実験中
-        internal IEnumerable<ProblematicCommandTextReason> ValidationSuppressedProblematicCommandTextReasons
+        internal IEnumerable<CommandTextIssue> ValidationSuppressedCommandTextReasons
         {
-            get => _suppressedProblematicCommandTextReasons.Items;
+            get => _suppressedCommandTextReasons.Items;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
                 if (_isDefault)
                 {
                     var reasons = value.ToArray();
-                    SetForDefault(ref _suppressedProblematicCommandTextReasons, reasons, ValidationSuppression.CreateProblematicCommandTextReasons(reasons, nameof(value)));
+                    SetForDefault(ref _suppressedCommandTextReasons, reasons, ValidationSuppression.CreateCommandTextReasons(reasons, nameof(value)));
                 }
                 else
                 {
-                    _suppressedProblematicCommandTextReasons.Items = value;
+                    _suppressedCommandTextReasons.Items = value;
                 }
             }
         }
@@ -554,15 +554,15 @@ namespace DataAccessTracing
             var methods = _suppressedCallerMethods.IsUnchanged
                 ? _suppressedCallerMethods.Validated
                 : ValidationSuppression.CreateCallerMethods(ValidationSuppressedCallerMethods, paramName);
-            var invalidParameterReasons = _suppressedInvalidParameterReasons.IsUnchanged
-                ? _suppressedInvalidParameterReasons.Validated
-                : ValidationSuppression.CreateInvalidParameterReasons(ValidationSuppressedInvalidParameterReasons, paramName);
-            var problematicCommandTextReasons = _suppressedProblematicCommandTextReasons.IsUnchanged
-                ? _suppressedProblematicCommandTextReasons.Validated
-                : ValidationSuppression.CreateProblematicCommandTextReasons(ValidationSuppressedProblematicCommandTextReasons, paramName);
-            return hashes.Count == 0 && methods.Count == 0 && invalidParameterReasons.Count == 0 && problematicCommandTextReasons.Count == 0
+            var invalidParameterReasons = _suppressedParameterReasons.IsUnchanged
+                ? _suppressedParameterReasons.Validated
+                : ValidationSuppression.CreateParameterReasons(ValidationSuppressedParameterReasons, paramName);
+            var commandTextIssues = _suppressedCommandTextReasons.IsUnchanged
+                ? _suppressedCommandTextReasons.Validated
+                : ValidationSuppression.CreateCommandTextReasons(ValidationSuppressedCommandTextReasons, paramName);
+            return hashes.Count == 0 && methods.Count == 0 && invalidParameterReasons.Count == 0 && commandTextIssues.Count == 0
                 ? ValidationSuppression.Empty
-                : new(hashes, methods, invalidParameterReasons, problematicCommandTextReasons);
+                : new(hashes, methods, invalidParameterReasons, commandTextIssues);
         }
 
         // ---- ヘルパー ----

@@ -177,12 +177,12 @@ namespace DataAccessTracing.Diagnostics
 #if COMMAND_TEXT_VALIDATION
         /// <inheritdoc />
         // 実験中
-        internal override void OnProblematicCommandTextDetected(ProblematicCommandTextDetails details)
+        internal override void OnCommandTextIssueDetected(CommandTextIssueDetails details)
         {
             var info = details.ExecutionInfo;
-            Trace.WriteLine($"Problematic command text detected: {details.Reason}, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{Environment.NewLine}{ProblematicCommandTextException.CreateMessage(details)}");
+            Trace.WriteLine($"Command text issue detected: {details.Reason}, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{Environment.NewLine}{CommandTextIssueException.CreateMessage(details)}");
             if (ThrowOnValidationFailure)
-                throw new ProblematicCommandTextException(details);
+                throw new CommandTextIssueException(details);
         }
 #endif
 

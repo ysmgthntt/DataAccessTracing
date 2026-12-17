@@ -15,14 +15,14 @@ namespace DataAccessTracing.Tests
         private static CommandExecutionInfo CreateCommandExecutionInfo(string commandText, CommandType commandType, TestParameterCollection parameters,
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
             bool isCommandTextValidationEnabled = false, string[]? validationSuppressedCommandTextHashes = null,
-            string[]? validationSuppressedCallerMethods = null, InvalidParameterReason[]? validationSuppressedInvalidParameterReasons = null,
-            ProblematicCommandTextReason[]? validationSuppressedProblematicCommandTextReasons = null, MethodBase? callerMethod = null)
+            string[]? validationSuppressedCallerMethods = null, InvalidParameterReason[]? validationSuppressedParameterReasons = null,
+            CommandTextIssue[]? validationSuppressedCommandTextReasons = null, MethodBase? callerMethod = null)
         {
             var suppression = new ValidationSuppression(
                 ValidationSuppression.CreateCommandTextHashes(validationSuppressedCommandTextHashes ?? [], "hashes"),
                 ValidationSuppression.CreateCallerMethods(validationSuppressedCallerMethods ?? [], "methods"),
-                ValidationSuppression.CreateInvalidParameterReasons(validationSuppressedInvalidParameterReasons ?? [], "invalidParameterReasons"),
-                ValidationSuppression.CreateProblematicCommandTextReasons(validationSuppressedProblematicCommandTextReasons ?? [], "problematicCommandTextReasons"));
+                ValidationSuppression.CreateParameterReasons(validationSuppressedParameterReasons ?? [], "invalidParameterReasons"),
+                ValidationSuppression.CreateCommandTextReasons(validationSuppressedCommandTextReasons ?? [], "commandTextIssues"));
             var context = new TracingContext(traceHandler, bindingMode, isParameterValidationEnabled: isParameterValidationEnabled,
                 isCommandTextValidationEnabled: isCommandTextValidationEnabled, validationSuppression: suppression);
             return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, callerMethod, context, SystemStopwatch.Factory());

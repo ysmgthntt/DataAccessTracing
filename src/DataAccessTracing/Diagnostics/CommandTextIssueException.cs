@@ -1,0 +1,60 @@
+﻿#if COMMAND_TEXT_VALIDATION
+namespace DataAccessTracing.Diagnostics
+{
+    /// <summary>
+    /// Represents an exception that occurs when an issue is found in a command text.
+    /// </summary>
+    // 実験中
+    internal sealed class CommandTextIssueException : DataAccessTracingException
+    {
+        private readonly CommandTextIssueDetails _details;
+
+        /// <summary>
+        /// Gets information about the command execution associated with the command text issue.
+        /// </summary>
+        public CommandExecutionInfo ExecutionInfo => _details.ExecutionInfo;
+
+        /// <summary>
+        /// Gets the issue found in the command text.
+        /// </summary>
+        public CommandTextIssue Reason => _details.Reason;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="CommandTextIssueException"/> class.
+        /// </summary>
+        /// <param name="details">Details about the command text issue.</param>
+        /// <remarks>
+        /// The message contains the reason and the <see cref="CommandExecutionInfo.CommandTextHash"/>. It does not contain the command text, which may contain sensitive information.
+        /// </remarks>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0290")]
+        public CommandTextIssueException(CommandTextIssueDetails details)
+            : base(CreateMessage(details))
+        {
+            _details = details;
+        }
+
+        internal static string CreateMessage(CommandTextIssueDetails details)
+        {
+            // base のコンストラクターにメッセージを渡すため、null チェックもここで行う (InvalidParameterException と同じ)。
+            ArgumentNullException.ThrowIfNull(details);
+
+            var message = details.Reason switch
+            {
+                CommandTextIssue.AlwaysTrueCondition => "A condition is always true.",
+                CommandTextIssue.SelfComparison => "A condition compares the same column or parameter.",
+                CommandTextIssue.DuplicateCondition => "A condition is repeated, such as A = 1 AND A = 1.",
+                CommandTextIssue.ContradictoryCondition => "Conditions joined by AND contradict each other, such as A = 1 AND A = 2, and are never true.",
+                CommandTextIssue.MixedAndOrWithoutParentheses => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
+                CommandTextIssue.NullComparison => "A condition compares a value with NULL using a comparison operator, IN / NOT IN, or CASE ... WHEN NULL. Use IS NULL or IS NOT NULL instead.",
+                CommandTextIssue.MissingWhereClause => "An UPDATE or DELETE statement has no WHERE clause.",
+                CommandTextIssue.AndInSetClause => "A SET clause of an UPDATE statement contains AND outside parentheses. Use a comma to separate assignments, or wrap a boolean expression in parentheses.",
+                CommandTextIssue.DuplicateColumnInSetClause => "A SET clause of an UPDATE statement assigns the same column more than once.",
+                CommandTextIssue.StringLiteralInOrderOrGroupBy => "An ORDER BY or GROUP BY clause contains a standalone string literal. Use a column name instead of a single-quoted string.",
+                _ => $"A command text issue was detected ({details.Reason}).",
+            };
+            // ValidationSuppressedCommandTextHashes に指定するハッシュ。
+            return $"{message} (CommandText hash: {details.ExecutionInfo.CommandTextHash})";
+        }
+    }
+}
+#endif

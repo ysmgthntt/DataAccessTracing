@@ -56,15 +56,15 @@ namespace DataAccessTracing.Formatting
         }
 
         // コマンドテキストの書き方の誤りの理由を、次の一覧の順に返す (同じ理由を複数回返すこともある)。
-        // ただし、条件の問題 (AlwaysTrueCondition から MixedAndOr まで) は 1 回の走査で見つけた順に返す。 DuplicateCondition と ContradictoryCondition は、括弧などの段が終わったときにこの順で返す。
+        // ただし、条件の問題 (AlwaysTrueCondition から MixedAndOrWithoutParentheses まで) は 1 回の走査で見つけた順に返す。 DuplicateCondition と ContradictoryCondition は、括弧などの段が終わったときにこの順で返す。
         // 遅延評価のため、呼び出し側が通知する理由を見つけて列挙をやめれば、残りの検査は行わない。
         // ValidationSuppressedCommandTextHashes などで抑止された理由の後も、続けて別の理由を検査できるようにするため。
-        // 検査を追加するときは、 ProblematicCommandTextReason の並びも合わせる。
+        // 検査を追加するときは、 CommandTextIssue の並びも合わせる。
         // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士・真偽値同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a'、 TRUE = TRUE など)
         // - SelfComparison: 条件を書く句の中の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
         // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2 など)
-        // - MixedAndOr: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
+        // - MixedAndOrWithoutParentheses: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
@@ -72,7 +72,7 @@ namespace DataAccessTracing.Formatting
         // - StringLiteralInOrderOrGroupBy: ORDER BY / GROUP BY 句の単独の文字列リテラル (ORDER BY 'CreatedAt' DESC など)
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
-        internal static IEnumerable<ProblematicCommandTextReason> Validate(string commandText, ParameterBindingMode bindingMode)
+        internal static IEnumerable<CommandTextIssue> Validate(string commandText, ParameterBindingMode bindingMode)
         {
             if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
                 yield break;
@@ -103,13 +103,13 @@ namespace DataAccessTracing.Formatting
             foreach (var reason in validator.FindConditionProblems())
                 yield return reason;
             if (validator.HasNullComparison())
-                yield return ProblematicCommandTextReason.NullComparison;
+                yield return CommandTextIssue.NullComparison;
             if (validator.HasUpdateOrDeleteWithoutWhere())
-                yield return ProblematicCommandTextReason.MissingWhereClause;
+                yield return CommandTextIssue.MissingWhereClause;
             foreach (var reason in validator.FindSetClauseProblems())
                 yield return reason;
             if (validator.HasStringLiteralInOrderOrGroupBy())
-                yield return ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy;
+                yield return CommandTextIssue.StringLiteralInOrderOrGroupBy;
         }
 
         private string TextOf(int index) => _commandText.Substring(_tokens[index].Start, _tokens[index].Length);
@@ -219,7 +219,7 @@ namespace DataAccessTracing.Formatting
         // 括弧と CASE の段ごとに、条件を書く句の中かと AND / OR を追いながら、条件の問題を位置の順に検出する。
         // 条件の始まり (WHERE / HAVING / ON / WHEN、 AND / OR) では常に真になる条件と同じもの同士の比較を判定し、
         // 段の中で AND と OR がそろえば混在を返し、段が終わってから条件の重複と矛盾を判定する。
-        private IEnumerable<ProblematicCommandTextReason> FindConditionProblems()
+        private IEnumerable<CommandTextIssue> FindConditionProblems()
         {
             // 数値 (符号と小数を含む) は decimal、文字列は引用符を含むテキスト、 TRUE / FALSE は bool として読む。
             // 修飾名の先頭の TRUE / FALSE (TRUE.A など) は、 TryReadReference と同じく識別子のためリテラルとしない。
@@ -406,14 +406,14 @@ namespace DataAccessTracing.Formatting
             }
 
             // 条件の始まりの字句 (WHERE / HAVING / ON / WHEN、 AND / OR) の直後の条件が、常に真になる条件か同じもの同士の比較かを判定する。
-            ProblematicCommandTextReason? FindConstantCondition(int startIndex)
+            CommandTextIssue? FindConstantCondition(int startIndex)
             {
                 int condition = startIndex + 1;
                 int parenthesisDepth = SkipOpenRoundParentheses(ref condition);
                 int conditionEnd = condition;
                 if (TryReadAlwaysTrueCondition(ref conditionEnd, parenthesisDepth))
-                    return IsWholeJoinCondition(startIndex, conditionEnd) ? null : ProblematicCommandTextReason.AlwaysTrueCondition;
-                return IsSelfComparison(condition, parenthesisDepth) ? ProblematicCommandTextReason.SelfComparison : null;
+                    return IsWholeJoinCondition(startIndex, conditionEnd) ? null : CommandTextIssue.AlwaysTrueCondition;
+                return IsSelfComparison(condition, parenthesisDepth) ? CommandTextIssue.SelfComparison : null;
             }
 
             bool TryReadSimpleCondition(int startIndex, out NormalizedCondition condition)
@@ -476,9 +476,9 @@ namespace DataAccessTracing.Formatting
                 return TrySkipCloseRoundParentheses(ref index, depth) && IsConditionEnd(index);
             }
 
-            static IEnumerable<ProblematicCommandTextReason> EvaluateLevel(ConditionLevel target)
+            static IEnumerable<CommandTextIssue> EvaluateLevel(ConditionLevel target)
             {
-                // AND と OR が混在する段 (MixedAndOr で検出する) と、どちらもない段は対象外とする。
+                // AND と OR が混在する段 (MixedAndOrWithoutParentheses で検出する) と、どちらもない段は対象外とする。
                 if (!target.IsInCondition || target.Conditions is not { Count: >= 2 } conditions || target.HasAnd == target.HasOr)
                     yield break;
 
@@ -511,9 +511,9 @@ namespace DataAccessTracing.Formatting
                     }
                 }
                 if (duplicate)
-                    yield return ProblematicCommandTextReason.DuplicateCondition;
+                    yield return CommandTextIssue.DuplicateCondition;
                 if (contradiction)
-                    yield return ProblematicCommandTextReason.ContradictoryCondition;
+                    yield return CommandTextIssue.ContradictoryCondition;
 
                 static bool Conflicts(string first, string second) => first switch
                 {
@@ -602,13 +602,13 @@ namespace DataAccessTracing.Formatting
                                 continue;
                             }
                             if (!level.HasAnd && level.HasOr)
-                                yield return ProblematicCommandTextReason.MixedAndOr;
+                                yield return CommandTextIssue.MixedAndOrWithoutParentheses;
                             level.HasAnd = true;
                         }
                         else if (IsWord(i, "OR"))
                         {
                             if (!level.HasOr && level.HasAnd)
-                                yield return ProblematicCommandTextReason.MixedAndOr;
+                                yield return CommandTextIssue.MixedAndOrWithoutParentheses;
                             level.HasOr = true;
                         }
                         else
@@ -847,7 +847,7 @@ namespace DataAccessTracing.Formatting
         }
 
         // UPDATE 文の SET 句の中の、括弧の外の AND と、同じ列への複数回の代入を検出する。
-        private IEnumerable<ProblematicCommandTextReason> FindSetClauseProblems()
+        private IEnumerable<CommandTextIssue> FindSetClauseProblems()
         {
             // ON DUPLICATE KEY UPDATE は先に判定済みのため、 KEY の直後の UPDATE (FOR NO KEY UPDATE) も除外できる。
             bool IsNonRowUpdate(int index)
@@ -946,7 +946,7 @@ namespace DataAccessTracing.Formatting
                             foreach (var column in tupleColumns)
                             {
                                 if (!level.TryAddAssignedColumn(column))
-                                    yield return ProblematicCommandTextReason.DuplicateColumnInSetClause;
+                                    yield return CommandTextIssue.DuplicateColumnInSetClause;
                             }
                             i = closeIndex;
                         }
@@ -1006,17 +1006,17 @@ namespace DataAccessTracing.Formatting
                                 if (level.IsInBetween)
                                     level.IsInBetween = false;
                                 else
-                                    yield return ProblematicCommandTextReason.AndInSetClause;
+                                    yield return CommandTextIssue.AndInSetClause;
                             }
                         }
                         else if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(level, ref i))
                         {
-                            yield return ProblematicCommandTextReason.DuplicateColumnInSetClause;
+                            yield return CommandTextIssue.DuplicateColumnInSetClause;
                         }
                         break;
                     case SqlTokenKind.Quoted:
                         if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(level, ref i))
-                            yield return ProblematicCommandTextReason.DuplicateColumnInSetClause;
+                            yield return CommandTextIssue.DuplicateColumnInSetClause;
                         break;
                 }
             }

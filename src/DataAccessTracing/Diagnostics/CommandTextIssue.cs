@@ -1,13 +1,13 @@
 ﻿namespace DataAccessTracing.Diagnostics
 {
     /// <summary>
-    /// Specifies the reason why a command text is considered problematic.
+    /// Specifies the issue found in a command text.
     /// </summary>
     // 実験中
     // メンバーは対象の句ごとにまとめ、 CommandTextValidator.Validate で検査する順に並べる (同じ走査で見つかる理由は、見つけた順に返す)。
     // 新しい理由は末尾に足さず、対象の句のまとまりの中で、検査する順に合う位置に追加する (Validate の呼び出し順も合わせる)。
     // 並べ替えや途中への追加は値が変わるため、 internal の間だけ行う。 public にした後は末尾にだけ追加し、このコメントも直す。
-    internal enum ProblematicCommandTextReason
+    internal enum CommandTextIssue
     {
         // ---- 条件を書く句 (WHERE / HAVING / ON / WHEN) ----
         /// <summary>
@@ -32,7 +32,7 @@
         /// </summary>
         /// <remarks>
         /// Only conditions joined by the same operator (all AND or all OR) within the same parentheses are compared.
-        /// Conditions that mix AND and OR without parentheses are reported as <see cref="MixedAndOr"/> instead.
+        /// Conditions that mix AND and OR without parentheses are reported as <see cref="MixedAndOrWithoutParentheses"/> instead.
         /// </remarks>
         DuplicateCondition,
 
@@ -52,7 +52,7 @@
         /// The AND of <c>BETWEEN ... AND</c> is not counted.
         /// Handle this reason in a custom trace handler if this rule is not used.
         /// </remarks>
-        MixedAndOr,
+        MixedAndOrWithoutParentheses,
 
         /// <summary>
         /// A condition in a WHERE, HAVING, ON or WHEN clause compares a value with <c>NULL</c> using a comparison operator (such as <c>A = NULL</c>), an <c>IN</c> / <c>NOT IN</c> list containing <c>NULL</c>, or <c>CASE ... WHEN NULL</c>.

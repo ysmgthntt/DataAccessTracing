@@ -5,44 +5,44 @@ namespace DataAccessTracing.Tests
 {
     public partial class CommandTextValidatorTest
     {
-        private static void AssertReason(ProblematicCommandTextReason? expected, ParameterBindingMode bindingMode, string[] commandTexts)
+        private static void AssertReason(CommandTextIssue? expected, ParameterBindingMode bindingMode, string[] commandTexts)
         {
             foreach (var commandText in commandTexts)
             {
-                var actual = CommandTextValidator.Validate(commandText, bindingMode).Select(reason => (ProblematicCommandTextReason?)reason).FirstOrDefault();
+                var actual = CommandTextValidator.Validate(commandText, bindingMode).Select(reason => (CommandTextIssue?)reason).FirstOrDefault();
                 Assert.True(expected == actual, $"{commandText}: expected {expected?.ToString() ?? "null"}, actual {actual?.ToString() ?? "null"}");
             }
         }
 
         private static void AssertAlwaysTrue(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.AlwaysTrueCondition, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.AlwaysTrueCondition, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertSelfComparison(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.SelfComparison, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.SelfComparison, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertDuplicateCondition(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.DuplicateCondition, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.DuplicateCondition, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertContradictoryCondition(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.ContradictoryCondition, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.ContradictoryCondition, ParameterBindingMode.Named, commandTexts);
 
-        private static void AssertMixedAndOr(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.MixedAndOr, ParameterBindingMode.Named, commandTexts);
+        private static void AssertMixedAndOrWithoutParentheses(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.MixedAndOrWithoutParentheses, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertNullComparison(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.NullComparison, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.NullComparison, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertMissingWhereClause(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertAndInSetClause(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.AndInSetClause, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.AndInSetClause, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertDuplicateColumnInSetClause(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.DuplicateColumnInSetClause, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.DuplicateColumnInSetClause, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertStringLiteralInOrderOrGroupBy(params string[] commandTexts)
-            => AssertReason(ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy, ParameterBindingMode.Named, commandTexts);
+            => AssertReason(CommandTextIssue.StringLiteralInOrderOrGroupBy, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
@@ -83,7 +83,7 @@ namespace DataAccessTracing.Tests
             // SQL Server の一時テーブル (#T、 ##T) は、 # のコメントとみなさない。
             AssertAlwaysTrue("SELECT A FROM ##T WHERE 1 = 1");
             AssertMissingWhereClause("DELETE FROM #T");
-            AssertMixedAndOr("SELECT A FROM #T WHERE A = 1 AND B = 2 OR C = 3");
+            AssertMixedAndOrWithoutParentheses("SELECT A FROM #T WHERE A = 1 AND B = 2 OR C = 3");
         }
 
         [Fact]
@@ -92,7 +92,7 @@ namespace DataAccessTracing.Tests
             AssertNotDetected(
                 "SELECT A FROM T WHERE A = :and OR B = 2",
                 "SELECT A FROM T WHERE A = :or AND B = 2");
-            AssertMixedAndOr(
+            AssertMixedAndOrWithoutParentheses(
                 "SELECT A FROM T WHERE A = :between AND B = 2 OR C = 3",
                 "SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = 2 OR C = 3");
             AssertNullComparison("SELECT A FROM T WHERE CASE WHEN D < :end THEN 1 END = 1 AND B = NULL");
@@ -105,28 +105,28 @@ namespace DataAccessTracing.Tests
         public void ReturnsAllReasonsInOrder()
         {
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.DuplicateCondition, ProblematicCommandTextReason.ContradictoryCondition },
+                new[] { CommandTextIssue.DuplicateCondition, CommandTextIssue.ContradictoryCondition },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND A = 1 AND A = 2", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.MixedAndOr },
+                new[] { CommandTextIssue.MixedAndOrWithoutParentheses },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND B = 2 OR A = 1 AND C = 3", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.MixedAndOr, ProblematicCommandTextReason.NullComparison },
+                new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.MixedAndOrWithoutParentheses, CommandTextIssue.NullComparison },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.SelfComparison },
+                new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.SelfComparison },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND A = A", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.AndInSetClause },
+                new[] { CommandTextIssue.MissingWhereClause, CommandTextIssue.AndInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.MissingWhereClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
+                new[] { CommandTextIssue.MissingWhereClause, CommandTextIssue.DuplicateColumnInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1, A = 2", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.AndInSetClause, ProblematicCommandTextReason.DuplicateColumnInSetClause },
+                new[] { CommandTextIssue.AndInSetClause, CommandTextIssue.DuplicateColumnInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2, A = 3 WHERE Id = @id", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.StringLiteralInOrderOrGroupBy },
+                new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.StringLiteralInOrderOrGroupBy },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }

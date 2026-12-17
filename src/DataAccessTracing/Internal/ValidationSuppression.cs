@@ -9,25 +9,25 @@ namespace DataAccessTracing.Internal
         HashSet<string> commandTextHashes,
         HashSet<string> callerMethods,
         HashSet<InvalidParameterReason> invalidParameterReasons,
-        HashSet<ProblematicCommandTextReason> problematicCommandTextReasons)
+        HashSet<CommandTextIssue> commandTextIssues)
     {
 #pragma warning disable CA2263
         private static readonly InvalidParameterReason[] s_invalidParameterReasons =
             (InvalidParameterReason[])Enum.GetValues(typeof(InvalidParameterReason));
-        private static readonly ProblematicCommandTextReason[] s_problematicCommandTextReasons =
-            (ProblematicCommandTextReason[])Enum.GetValues(typeof(ProblematicCommandTextReason));
+        private static readonly CommandTextIssue[] s_commandTextIssues =
+            (CommandTextIssue[])Enum.GetValues(typeof(CommandTextIssue));
 #pragma warning restore CA2263
 
         internal static ValidationSuppression Empty { get; } = new([], [], [], []);
 
         internal bool AreAllCommandTextReasonsSuppressed { get; } =
-            Array.TrueForAll(s_problematicCommandTextReasons, problematicCommandTextReasons.Contains);
+            Array.TrueForAll(s_commandTextIssues, commandTextIssues.Contains);
 
         internal bool IsReasonSuppressed(InvalidParameterReason reason)
             => invalidParameterReasons.Count > 0 && invalidParameterReasons.Contains(reason);
 
-        internal bool IsReasonSuppressed(ProblematicCommandTextReason reason)
-            => problematicCommandTextReasons.Count > 0 && problematicCommandTextReasons.Contains(reason);
+        internal bool IsReasonSuppressed(CommandTextIssue reason)
+            => commandTextIssues.Count > 0 && commandTextIssues.Contains(reason);
 
         // 指定がなければハッシュやメソッド名を作らない (検出のたびに SHA-256 を計算しないように)。
         internal bool IsSuppressed(CommandExecutionInfo info, Enum reason)
@@ -35,7 +35,7 @@ namespace DataAccessTracing.Internal
             bool isReasonSuppressed = reason switch
             {
                 InvalidParameterReason parameterReason => IsReasonSuppressed(parameterReason),
-                ProblematicCommandTextReason commandTextReason => IsReasonSuppressed(commandTextReason),
+                CommandTextIssue commandTextReason => IsReasonSuppressed(commandTextReason),
                 _ => false,
             };
             return isReasonSuppressed
@@ -76,17 +76,17 @@ namespace DataAccessTracing.Internal
                 "Validation suppressed caller methods must not contain null.",
                 InvalidCallerMethodMessage);
 
-        internal static HashSet<InvalidParameterReason> CreateInvalidParameterReasons(IEnumerable<InvalidParameterReason> values, string paramName)
+        internal static HashSet<InvalidParameterReason> CreateParameterReasons(IEnumerable<InvalidParameterReason> values, string paramName)
             => CreateEnumReasons(values, paramName);
 
-        internal static HashSet<ProblematicCommandTextReason> CreateProblematicCommandTextReasons(IEnumerable<ProblematicCommandTextReason> values, string paramName)
+        internal static HashSet<CommandTextIssue> CreateCommandTextReasons(IEnumerable<CommandTextIssue> values, string paramName)
             => CreateEnumReasons(values, paramName);
 
         internal static bool TryParseInvalidParameterReason(string text, out InvalidParameterReason reason)
             => TryParseReason(s_invalidParameterReasons, text, out reason);
 
-        internal static bool TryParseProblematicCommandTextReason(string text, out ProblematicCommandTextReason reason)
-            => TryParseReason(s_problematicCommandTextReasons, text, out reason);
+        internal static bool TryParseCommandTextIssue(string text, out CommandTextIssue reason)
+            => TryParseReason(s_commandTextIssues, text, out reason);
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2263")]
         private static HashSet<T> CreateEnumReasons<T>(IEnumerable<T> values, string paramName) where T : struct, Enum
@@ -131,7 +131,7 @@ namespace DataAccessTracing.Internal
         // 理由の名前は、パラメーター検証とコマンドテキスト検証で重ならないため、どちらの理由かを区別せずに指定できる。
         internal static string? NormalizeReason(string text)
             => TryParseInvalidParameterReason(text, out var parameterReason) ? parameterReason.ToString()
-                : TryParseProblematicCommandTextReason(text, out var commandTextReason) ? commandTextReason.ToString()
+                : TryParseCommandTextIssue(text, out var commandTextReason) ? commandTextReason.ToString()
                 : null;
 
         private static HashSet<string> CreateEntries(IEnumerable<string> values, string paramName, Func<string, string?> normalizeTarget, string nullMessage, string invalidMessage)

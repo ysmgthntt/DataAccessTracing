@@ -68,20 +68,20 @@ namespace DataAccessTracing.Tests
                     nameof(ValidationSuppressedCommandTextHashWithReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), false,
                     isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [suppression]);
             CreateCommandTextInfo($"{commandTextHash}:AlwaysTrueCondition").Begin();
-            Assert.Throws<ProblematicCommandTextException>(() => CreateCommandTextInfo($"{commandTextHash}:MixedAndOr").Begin());
+            Assert.Throws<CommandTextIssueException>(() => CreateCommandTextInfo($"{commandTextHash}:MixedAndOrWithoutParentheses").Begin());
         }
 
         [Fact]
         public void ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextReasons()
         {
-            // 最初に見つかる AlwaysTrueCondition を抑止しても、後の MixedAndOr は通知する。
+            // 最初に見つかる AlwaysTrueCondition を抑止しても、後の MixedAndOrWithoutParentheses は通知する。
             const string sql = "SELECT A FROM T WHERE 1 = 1 AND B = 2 OR C = 3";
             var info = CreateCommandExecutionInfo(sql, CommandType.Text, [],
                 nameof(ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextReasons), new DefaultDataAccessTraceHandler(), false,
                 isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [$"{HashOf(sql)}:AlwaysTrueCondition"]);
 
-            var ex = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
-            Assert.Equal(ProblematicCommandTextReason.MixedAndOr, ex.Reason);
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.MixedAndOrWithoutParentheses, ex.Reason);
         }
 
         [Fact]
@@ -187,7 +187,7 @@ namespace DataAccessTracing.Tests
             static CommandExecutionInfo CreateParameterInfo(params InvalidParameterReason[] reasons)
                 => CreateCommandExecutionInfo("SELECT @a", CommandType.Text, CreateDuplicateAndMissingParameters(),
                     nameof(ValidationSuppressedReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), true,
-                    validationSuppressedInvalidParameterReasons: reasons);
+                    validationSuppressedParameterReasons: reasons);
 
             // 重複を抑止しても、続けてコマンドテキストにないパラメーターを検証する。
             var ex = Assert.Throws<InvalidParameterException>(() => CreateParameterInfo(InvalidParameterReason.DuplicateParameterName).Begin());
@@ -209,18 +209,18 @@ namespace DataAccessTracing.Tests
 
             // コマンドテキスト検証でも、抑止された理由の後の別の理由を引き続き検証する。
             const string sql = "SELECT A FROM T WHERE 1 = 1 AND B = 2 OR C = 3";
-            static CommandExecutionInfo CreateCommandTextInfo(params ProblematicCommandTextReason[] reasons)
+            static CommandExecutionInfo CreateCommandTextInfo(params CommandTextIssue[] reasons)
                 => CreateCommandExecutionInfo(sql, CommandType.Text, [],
                     nameof(ValidationSuppressedReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), false,
-                    isCommandTextValidationEnabled: true, validationSuppressedProblematicCommandTextReasons: reasons);
+                    isCommandTextValidationEnabled: true, validationSuppressedCommandTextReasons: reasons);
 
-            var commandTextEx = Assert.Throws<ProblematicCommandTextException>(() => CreateCommandTextInfo(ProblematicCommandTextReason.AlwaysTrueCondition).Begin());
-            Assert.Equal(ProblematicCommandTextReason.MixedAndOr, commandTextEx.Reason);
-            CreateCommandTextInfo(ProblematicCommandTextReason.AlwaysTrueCondition, ProblematicCommandTextReason.MixedAndOr).Begin();
+            var commandTextEx = Assert.Throws<CommandTextIssueException>(() => CreateCommandTextInfo(CommandTextIssue.AlwaysTrueCondition).Begin());
+            Assert.Equal(CommandTextIssue.MixedAndOrWithoutParentheses, commandTextEx.Reason);
+            CreateCommandTextInfo(CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.MixedAndOrWithoutParentheses).Begin();
 
             // すべてのコマンドテキスト検証理由を抑止しても通知しない。
 #pragma warning disable CA2263
-            CreateCommandTextInfo((ProblematicCommandTextReason[])Enum.GetValues(typeof(ProblematicCommandTextReason))).Begin();
+            CreateCommandTextInfo((CommandTextIssue[])Enum.GetValues(typeof(CommandTextIssue))).Begin();
 #pragma warning restore CA2263
         }
     }

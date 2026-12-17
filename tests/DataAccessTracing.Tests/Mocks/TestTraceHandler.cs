@@ -54,8 +54,8 @@ namespace DataAccessTracing.Tests.Mocks
         public Action<InvalidParameterDetails>? InvalidParameterDetected;
         protected internal override void OnInvalidParameterDetected(InvalidParameterDetails details) => InvalidParameterDetected!(details);
 
-        public Action<ProblematicCommandTextDetails>? ProblematicCommandTextDetected;
-        internal override void OnProblematicCommandTextDetected(ProblematicCommandTextDetails details) => ProblematicCommandTextDetected!(details);
+        public Action<CommandTextIssueDetails>? CommandTextIssueDetected;
+        internal override void OnCommandTextIssueDetected(CommandTextIssueDetails details) => CommandTextIssueDetected!(details);
 
         public Action<RepeatedCommandDetails>? RepeatedCommandDetected;
         internal override void OnRepeatedCommandDetected(RepeatedCommandDetails details) => RepeatedCommandDetected!(details);

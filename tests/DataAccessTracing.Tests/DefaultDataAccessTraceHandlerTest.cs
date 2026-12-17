@@ -291,26 +291,26 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void OnProblematicCommandTextDetectedWritesTraceAndThrowsByDefault()
+        public void OnCommandTextIssueDetectedWritesTraceAndThrowsByDefault()
         {
             var handler = new DefaultDataAccessTraceHandler();
             Assert.True(handler.ThrowOnValidationFailure);
 
             var info = CreateExecutionInfo(new TracingContext(handler, isCommandTextValidationEnabled: true), "DELETE FROM T");
-            ProblematicCommandTextException? exception = null;
+            CommandTextIssueException? exception = null;
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () =>
             {
-                exception = Assert.Throws<ProblematicCommandTextException>(() => info.Begin());
+                exception = Assert.Throws<CommandTextIssueException>(() => info.Begin());
             }));
 
             Assert.NotNull(exception);
             var nl = Environment.NewLine;
-            Assert.Equal($"Problematic command text detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
+            Assert.Equal($"Command text issue detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
                 + $"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})", message);
         }
 
         [Fact]
-        public void OnProblematicCommandTextDetectedWritesTraceWithoutThrowingWhenDisabled()
+        public void OnCommandTextIssueDetectedWritesTraceWithoutThrowingWhenDisabled()
         {
             var handler = new DefaultDataAccessTraceHandler { ThrowOnValidationFailure = false };
             var batchExecutionId = Guid.NewGuid();
@@ -318,7 +318,7 @@ namespace DataAccessTracing.Tests
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Problematic command text detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}"
+            Assert.Equal($"Command text issue detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}"
                 + $"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})", message);
         }
 
@@ -335,7 +335,7 @@ namespace DataAccessTracing.Tests
             {
                 $"Invalid parameter detected: MissingInCommandText, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
                     + $"Parameters are not referenced in the command text: @a (CommandText hash: {info.CommandTextHash})",
-                $"Problematic command text detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
+                $"Command text issue detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{nl}"
                     + $"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})",
             }, messages);
         }

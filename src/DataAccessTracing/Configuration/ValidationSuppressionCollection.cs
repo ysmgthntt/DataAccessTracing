@@ -156,15 +156,15 @@ namespace DataAccessTracing.Configuration
                 return;
 
             var invalidParameterReasons = new List<InvalidParameterReason>();
-            var problematicCommandTextReasons = new List<ProblematicCommandTextReason>();
+            var commandTextIssues = new List<CommandTextIssue>();
             for (var i = 0; i < Count; i++)
             {
                 var entry = (Element)BaseGet(i);
                 var reason = entry.Reason.Trim();
                 if (ValidationSuppression.TryParseInvalidParameterReason(reason, out var parameterReason))
                     invalidParameterReasons.Add(parameterReason);
-                else if (ValidationSuppression.TryParseProblematicCommandTextReason(reason, out var commandTextReason))
-                    problematicCommandTextReasons.Add(commandTextReason);
+                else if (ValidationSuppression.TryParseCommandTextIssue(reason, out var commandTextReason))
+                    commandTextIssues.Add(commandTextReason);
                 else
                 {
                     var info = entry.ReasonPropertyInfo;
@@ -173,8 +173,8 @@ namespace DataAccessTracing.Configuration
                         info.Source, info.LineNumber);
                 }
             }
-            options.ValidationSuppressedInvalidParameterReasons = invalidParameterReasons.ToArray();
-            options.ValidationSuppressedProblematicCommandTextReasons = problematicCommandTextReasons.ToArray();
+            options.ValidationSuppressedParameterReasons = invalidParameterReasons.ToArray();
+            options.ValidationSuppressedCommandTextReasons = commandTextIssues.ToArray();
         }
     }
 }
