@@ -242,13 +242,17 @@ namespace DataAccessTracing.Formatting
                     index++;
                 if (!IsDigits(index))
                     return false;
-                var digits = TextOf(index++);
+                string digits = TextOf(index++);
+                int digitCount = digits.Length;
                 if (IsSymbol(index, '.') && FollowsWithoutSpace(index) && IsDigits(index + 1) && FollowsWithoutSpace(index + 1))
                 {
-                    digits += "." + TextOf(index + 1);
+                    string fraction = TextOf(index + 1);
+                    digits += "." + fraction;
+                    digitCount += fraction.Length;
                     index += 2;
                 }
-                if (!decimal.TryParse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+                // decimal は 28 桁を超える数値を丸めることがあり、異なる数値を等しいとみなしてしまうため、リテラルとしない。
+                if (digitCount > 28 || !decimal.TryParse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
                     return false;
                 value = isNegative ? -number : number;
                 return true;

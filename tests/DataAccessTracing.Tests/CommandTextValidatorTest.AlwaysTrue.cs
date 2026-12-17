@@ -261,6 +261,24 @@
         }
 
         [Fact]
+        public void DoesNotDetectNumbersBeyondDecimalPrecision()
+        {
+            // 28 桁を超える数値は decimal では丸められ、異なる数値が等しくなることがある (nearEight は 29 桁で 8 に丸められる)。
+            var nearOne = "1." + new string('0', 28) + "1";
+            var nearZero = "0." + new string('0', 28) + "1";
+            var nearEight = "8." + new string('0', 27) + "1";
+            var large = "1" + new string('0', 28);
+            AssertNotDetected(
+                $"SELECT A FROM T WHERE {nearOne} = 1",
+                $"SELECT A FROM T WHERE {nearEight} = 8",
+                $"SELECT A FROM T WHERE A = {nearZero} OR A = 0",
+                $"SELECT A FROM T WHERE A = {large}.1 AND A = {large}.2");
+
+            // 28 桁までは正確に表せるため検出する。
+            AssertAlwaysTrue("SELECT A FROM T WHERE 0." + new string('0', 26) + "1 > 0");
+        }
+
+        [Fact]
         public void DoesNotDetectConstantOnlyJoinCondition()
         {
             AssertNotDetected(
