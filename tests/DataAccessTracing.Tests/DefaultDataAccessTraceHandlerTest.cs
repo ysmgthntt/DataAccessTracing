@@ -240,7 +240,7 @@ namespace DataAccessTracing.Tests
         public void OnCommandExceptionWritesNothingByDefault()
         {
             var handler = new DefaultDataAccessTraceHandler();
-            Assert.False(handler.IsCommandExceptionTraceEnabled);
+            Assert.False(handler.TraceCommandExceptions);
 
             var info = CreateExecutionInfo(new TracingContext(handler), "SELECT A, B FROM T WHERE A = @a");
             Assert.Empty(CaptureMessages(info.ExecutionId, () => handler.NotifyCommandException(info, new InvalidOperationException("test error"))));
@@ -249,7 +249,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void OnCommandExceptionWritesFormattedCommandTextWhenEnabled()
         {
-            var handler = new DefaultDataAccessTraceHandler { IsCommandExceptionTraceEnabled = true };
+            var handler = new DefaultDataAccessTraceHandler { TraceCommandExceptions = true };
             var info = CreateExecutionInfo(new TracingContext(handler), "SELECT A, B FROM T WHERE A = @a");
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.NotifyCommandException(info, new InvalidOperationException("test error"))));
 
@@ -455,7 +455,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void OnBatchExceptionWritesAllFormattedCommandTextsWhenEnabled()
         {
-            var handler = new CommandExceptionRecordingHandler { IsCommandExceptionTraceEnabled = true };
+            var handler = new CommandExceptionRecordingHandler { TraceCommandExceptions = true };
             var info = CreateBatchExecutionInfo(new TracingContext(handler));
             // Command Exception の出力にはバッチ ID が含まれないため、先頭のコマンドの ID で絞り込み、
             // OnCommandException で先頭のコマンドが重複して出力されないことも確認する。

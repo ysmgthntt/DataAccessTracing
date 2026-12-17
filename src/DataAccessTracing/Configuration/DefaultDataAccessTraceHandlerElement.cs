@@ -10,14 +10,14 @@ namespace DataAccessTracing.Configuration
     {
         // 指定されていない属性は反映しないため、既定値は使わない。
         // 実験中
-        // 復活させるときは、27bce78 の DataAccessTracingSectionTest にある isCommandExceptionTraceEnabled のテストも戻す。
-        //private static readonly ConfigurationProperty s_isCommandExceptionTraceEnabled = new("isCommandExceptionTraceEnabled", typeof(bool), null, ConfigurationPropertyOptions.None);
+        // 復活させるときは、27bce78 の DataAccessTracingSectionTest にある isCommandExceptionTraceEnabled のテストも、 traceCommandExceptions に名前を変えて戻す。
+        //private static readonly ConfigurationProperty s_traceCommandExceptions = new("traceCommandExceptions", typeof(bool), null, ConfigurationPropertyOptions.None);
         private static readonly ConfigurationProperty s_throwOnValidationFailure = new("throwOnValidationFailure", typeof(bool), null, ConfigurationPropertyOptions.None);
 
         private static readonly ConfigurationPropertyCollection s_properties = new()
         {
             // 実験中
-            //s_isCommandExceptionTraceEnabled,
+            //s_traceCommandExceptions,
             s_throwOnValidationFailure,
         };
 
@@ -26,8 +26,8 @@ namespace DataAccessTracing.Configuration
         internal void ApplyTo(DefaultDataAccessTraceHandler handler)
         {
             // 実験中
-            //if (ElementInformation.Properties[s_isCommandExceptionTraceEnabled.Name].ValueOrigin != PropertyValueOrigin.Default)
-            //    handler.IsCommandExceptionTraceEnabled = (bool)this[s_isCommandExceptionTraceEnabled];
+            //if (ElementInformation.Properties[s_traceCommandExceptions.Name].ValueOrigin != PropertyValueOrigin.Default)
+            //    handler.TraceCommandExceptions = (bool)this[s_traceCommandExceptions];
             if (ElementInformation.Properties[s_throwOnValidationFailure.Name].ValueOrigin != PropertyValueOrigin.Default)
                 handler.ThrowOnValidationFailure = (bool)this[s_throwOnValidationFailure];
         }

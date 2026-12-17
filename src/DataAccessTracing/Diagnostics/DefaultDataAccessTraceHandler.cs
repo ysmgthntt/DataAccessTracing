@@ -35,7 +35,7 @@ namespace DataAccessTracing.Diagnostics
         /// The default is <see langword="false"/>.
         /// </remarks>
         // 実験中
-        internal bool IsCommandExceptionTraceEnabled { get; set; }
+        internal bool TraceCommandExceptions { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether an exception is thrown when a validation problem is detected.
@@ -97,7 +97,7 @@ namespace DataAccessTracing.Diagnostics
             // 例外は呼び出し元に伝わるため、既定では出力しない。
             // 有効な場合は、どの SQL で失敗したかを読みやすく示すため、整形したコマンドテキストを例外と合わせて出力する。
             // バッチのコマンドは失敗したものを特定できず、 OnBatchException でバッチ全体を出力するため、ここでは出力しない。
-            if (!IsCommandExceptionTraceEnabled || info.IsInBatch)
+            if (!TraceCommandExceptions || info.IsInBatch)
                 return;
 
             var nl = Environment.NewLine;
@@ -109,7 +109,7 @@ namespace DataAccessTracing.Diagnostics
         protected override void OnBatchException(BatchExecutionInfo info)
         {
             // 例外からは失敗したコマンドを特定できないため、先頭のコマンドを代表にせず、バッチのすべてのコマンドを出力する。
-            if (IsCommandExceptionTraceEnabled)
+            if (TraceCommandExceptions)
             {
                 var nl = Environment.NewLine;
                 var sb = new StringBuilder();
