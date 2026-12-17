@@ -32,9 +32,10 @@ namespace DataAccessTracing.Diagnostics
         /// The command text is written by <see cref="CommandExecutionInfo.GetFormattedExpandedCommandText"/>,
         /// which is easier to read than the single-line text written by <see cref="OnCommandExecuting(CommandExecutionInfo)"/>.
         /// For a failed batch, the failing command cannot be identified, so all commands in the batch are written.
-        /// The default is <see langword="false"/>. On .NET Framework, the default can be changed in the configuration file.
+        /// The default is <see langword="false"/>.
         /// </remarks>
-        public bool IsCommandExceptionTraceEnabled { get; set; }
+        // 実験中
+        internal bool IsCommandExceptionTraceEnabled { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether an exception is thrown when a validation problem is detected.

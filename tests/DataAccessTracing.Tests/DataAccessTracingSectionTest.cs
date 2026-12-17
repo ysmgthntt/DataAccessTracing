@@ -970,7 +970,7 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig("""
                 <dataAccessTracing>
-                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" isValidationExceptionEnabled="false" />
+                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="false" />
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -980,16 +980,13 @@ namespace DataAccessTracing.Tests
                 var defaultHandler = (DefaultDataAccessTraceHandler)DataAccessTrace.DefaultOptions.TraceHandler;
                 AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
                 {
-                    direct.IsCommandExceptionTraceEnabled.ToString(),
-                    derived.IsCommandExceptionTraceEnabled.ToString(),
-                    defaultHandler.IsCommandExceptionTraceEnabled.ToString(),
                     direct.IsValidationExceptionEnabled.ToString(),
                     derived.IsValidationExceptionEnabled.ToString(),
                     defaultHandler.IsValidationExceptionEnabled.ToString(),
                 }));
             });
 
-            Assert.Equal("True,True,True,False,False,False", result);
+            Assert.Equal("False,False,False", result);
         }
 
         [Fact]
@@ -998,9 +995,9 @@ namespace DataAccessTracing.Tests
             var result = TestHelper.RunInDomain(CreateConfig($"""
                 <dataAccessTracing>
                   <defaultOptions>
-                    <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isCommandExceptionTraceEnabled="false" isValidationExceptionEnabled="true" />
+                    <traceHandler type="{typeof(DefaultDataAccessTraceHandler).AssemblyQualifiedName}" isValidationExceptionEnabled="true" />
                   </defaultOptions>
-                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="true" isValidationExceptionEnabled="false" />
+                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="false" />
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -1009,14 +1006,12 @@ namespace DataAccessTracing.Tests
                 var direct = new DefaultDataAccessTraceHandler();
                 AppDomain.CurrentDomain.SetData(TestHelper.DomainResultKey, string.Join(",", new[]
                 {
-                    defaultHandler.IsCommandExceptionTraceEnabled.ToString(),
-                    direct.IsCommandExceptionTraceEnabled.ToString(),
                     defaultHandler.IsValidationExceptionEnabled.ToString(),
                     direct.IsValidationExceptionEnabled.ToString(),
                 }));
             });
 
-            Assert.Equal("False,True,True,False", result);
+            Assert.Equal("True,False", result);
         }
 
         [Fact]
@@ -1024,7 +1019,7 @@ namespace DataAccessTracing.Tests
         {
             var result = TestHelper.RunInDomain(CreateConfig("""
                 <dataAccessTracing>
-                  <defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="yes" />
+                  <defaultDataAccessTraceHandler isValidationExceptionEnabled="yes" />
                 </dataAccessTracing>
                 """), static () =>
             {
@@ -1052,26 +1047,22 @@ namespace DataAccessTracing.Tests
             {
                 var handler = new DefaultDataAccessTraceHandler
                 {
-                    IsCommandExceptionTraceEnabled = true,
                     IsValidationExceptionEnabled = false,
                 };
                 section.ApplyTo(handler);
                 return handler;
             });
-            Assert.True(preserved.IsCommandExceptionTraceEnabled);
             Assert.False(preserved.IsValidationExceptionEnabled);
 
-            var explicitValues = LoadSection("""<dataAccessTracing><defaultDataAccessTraceHandler isCommandExceptionTraceEnabled="false" isValidationExceptionEnabled="true" /></dataAccessTracing>""", section =>
+            var explicitValues = LoadSection("""<dataAccessTracing><defaultDataAccessTraceHandler isValidationExceptionEnabled="true" /></dataAccessTracing>""", section =>
             {
                 var handler = new DefaultDataAccessTraceHandler
                 {
-                    IsCommandExceptionTraceEnabled = true,
                     IsValidationExceptionEnabled = false,
                 };
                 section.ApplyTo(handler);
                 return handler;
             });
-            Assert.False(explicitValues.IsCommandExceptionTraceEnabled);
             Assert.True(explicitValues.IsValidationExceptionEnabled);
 
             var invalidValue = Assert.Throws<ConfigurationErrorsException>(() => LoadSection("""
