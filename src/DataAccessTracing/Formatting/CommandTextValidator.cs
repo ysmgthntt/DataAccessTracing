@@ -780,6 +780,8 @@ namespace DataAccessTracing.Formatting
 
             // 文の終わり (セミコロン、次の文の始まり、 CTE を閉じる括弧) までに、括弧の外の WHERE か内部結合の ON があるか。
             // 内部結合の ON は行を絞り込む (SQL Server の UPDATE ... FROM T JOIN U ON ...、 MySQL の UPDATE T JOIN U ON ... SET ...)。
+            // 条件全体が常に真の ON (JOIN U ON 1 = 1) も絞り込みとみなすため、すべての行が対象でも検出しない (AlwaysTrueCondition も結合の ON は対象外)。
+            // LATERAL の結合 (JOIN LATERAL (...) X ON TRUE) は ON TRUE でも行を絞り込むことがあり、誤検出を避けるため区別しない。
             // 外部結合 (LEFT / RIGHT / FULL [OUTER] JOIN) の ON は、結合されない側の行も残すため絞り込みとみなさない。
             // 副問い合わせの中の WHERE (SET A = (SELECT ... WHERE ...)) は、 UPDATE / DELETE の対象を絞り込まない。
             bool HasFilter(int index)
