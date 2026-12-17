@@ -752,6 +752,11 @@ namespace DataAccessTracing.Formatting
             return false;
         }
 
+        // SQL Server の UPDATE STATISTICS は、統計情報の更新で行の更新ではない。
+        // UPDATE STATISTICS の直後にはテーブル名が来るため、直後が SET なら Statistics という名前のテーブルの更新とする。
+        private bool IsUpdateStatistics(int index)
+            => IsWord(index + 1, "STATISTICS") && !IsWord(index + 2, "SET");
+
         // WHERE のない UPDATE / DELETE は、すべての行が対象になる可能性がある。
         private bool HasUpdateOrDeleteWithoutWhere()
         {
@@ -817,8 +822,7 @@ namespace DataAccessTracing.Formatting
                     parenthesisDepth = 0;
                     statementStart = i + 1;
                 }
-                // SQL Server の UPDATE STATISTICS は、統計情報の更新で行の更新ではない。
-                else if (IsStatementVerb(i, statementStart, parenthesisDepth) && !IsWord(i + 1, "STATISTICS") && !HasFilter(i + 1))
+                else if (IsStatementVerb(i, statementStart, parenthesisDepth) && !IsUpdateStatistics(i) && !HasFilter(i + 1))
                 {
                     return true;
                 }
@@ -841,7 +845,7 @@ namespace DataAccessTracing.Formatting
                     || IsWord(index - 1, "GRANT")
                     || IsWord(index - 1, "REVOKE")
                     || IsWord(index - 1, "DENY")
-                    || IsWord(index + 1, "STATISTICS")
+                    || IsUpdateStatistics(index)
                     || IsWord(index + 1, "AS");
 
             bool IsOnDuplicateKeyUpdate(int index)

@@ -218,9 +218,22 @@
                 "ALTER TABLE T ADD FOREIGN KEY (A) REFERENCES U (A) ON DELETE CASCADE ON UPDATE CASCADE",
                 "GRANT UPDATE, DELETE ON T TO U",
                 "UPDATE STATISTICS T",
+                "UPDATE STATISTICS T WITH FULLSCAN",
+                "UPDATE STATISTICS T SET @x = 1 AND 2",
                 "SELECT 'DELETE FROM T' FROM U WHERE A = @a",
                 "SELECT A FROM T WHERE B = @b -- DELETE FROM T",
                 "INSERT INTO T (A) VALUES (1)");
+        }
+
+        [Fact]
+        public void DetectsUpdateOfTableNamedStatistics()
+        {
+            // UPDATE STATISTICS の直後にはテーブル名が来るため、直後が SET なら Statistics という名前のテーブルの更新。
+            AssertMissingWhereClause(
+                "UPDATE Statistics SET Hits = 0",
+                "update statistics set hits = 0");
+            AssertAndInSetClause("UPDATE Statistics SET A = 1 AND B = 2 WHERE Id = @id");
+            AssertDuplicateColumnInSetClause("UPDATE Statistics SET A = 1, A = 2 WHERE Id = @id");
         }
     }
 }
