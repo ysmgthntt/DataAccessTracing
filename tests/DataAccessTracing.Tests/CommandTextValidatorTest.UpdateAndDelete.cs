@@ -64,6 +64,23 @@
         }
 
         [Fact]
+        public void DetectsUpdateAndDeleteAfterSetNocountOnWithoutSemicolon()
+        {
+            // SET NOCOUNT ON の後には、セミコロンなしで次の文が続くことが多い。
+            AssertMissingWhereClause(
+                "SET NOCOUNT ON DELETE FROM T",
+                "SET NOCOUNT ON UPDATE T SET A = 1",
+                "set nocount on delete from t",
+                "SET NOCOUNT ON\r\nDELETE FROM T",
+                "SET NOCOUNT ON DELETE FROM T SET NOCOUNT ON DELETE FROM U WHERE Id = @id",
+                "UPDATE T SET A = 1 SET NOCOUNT ON SELECT 1");
+            AssertAndInSetClause("SET NOCOUNT ON UPDATE T SET A = 1 AND B = 2 WHERE Id = @id");
+            AssertNotDetected(
+                "SET NOCOUNT ON DELETE FROM T WHERE A = @a",
+                "SET NOCOUNT ON UPDATE T SET A = 1 WHERE B = @b");
+        }
+
+        [Fact]
         public void DetectsUpdateAndDeleteInCommonTableExpression()
         {
             AssertMissingWhereClause(
@@ -216,6 +233,7 @@
                 "INSERT INTO T (A) VALUES (1) ON CONFLICT (A) DO UPDATE SET B = 2",
                 "MERGE INTO T USING U ON T.A = U.A WHEN MATCHED THEN UPDATE SET B = U.B WHEN NOT MATCHED BY SOURCE THEN DELETE",
                 "ALTER TABLE T ADD FOREIGN KEY (A) REFERENCES U (A) ON DELETE CASCADE ON UPDATE CASCADE",
+                "ALTER TABLE T ADD FOREIGN KEY (A) REFERENCES U (A) ON UPDATE SET NULL ON DELETE SET NULL",
                 "GRANT UPDATE, DELETE ON T TO U",
                 "UPDATE STATISTICS T",
                 "UPDATE STATISTICS T WITH FULLSCAN",

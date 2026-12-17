@@ -761,6 +761,11 @@ namespace DataAccessTracing.Formatting
         private bool IsUpdateStatistics(int index)
             => IsWord(index + 1, "STATISTICS") && !IsWord(index + 2, "SET");
 
+        // SQL Server の SET NOCOUNT ON の ON か。後には、セミコロンなしで次の文が続くことが多い。
+        // 直後の UPDATE / DELETE は、 ON DELETE CASCADE などではなく次の文の始まりとする。
+        private bool IsOnOfSetNocountOn(int index)
+            => IsWord(index, "ON") && IsWord(index - 1, "NOCOUNT") && IsWord(index - 2, "SET");
+
         // WHERE のない UPDATE / DELETE は、すべての行が対象になる可能性がある。
         private bool HasUpdateOrDeleteWithoutWhere()
         {
@@ -779,10 +784,11 @@ namespace DataAccessTracing.Formatting
             // 副問い合わせの中の WHERE (SET A = (SELECT ... WHERE ...)) は、 UPDATE / DELETE の対象を絞り込まない。
             bool HasFilter(int index)
             {
-                // MERGE は結合ヒント (LEFT MERGE JOIN) の場合を除く。
+                // MERGE は結合ヒント (LEFT MERGE JOIN) の場合を除く。 SET NOCOUNT ON の ON は、結合の ON ではなく次の文の一部。
                 bool IsStatementEnd(int index)
                     => Is(index, SqlTokenKind.Semicolon)
-                        || (Array.Exists(s_statementStartWords, word => IsWord(index, word)) && !IsWord(index + 1, "JOIN"));
+                        || (Array.Exists(s_statementStartWords, word => IsWord(index, word)) && !IsWord(index + 1, "JOIN"))
+                        || IsOnOfSetNocountOn(index);
 
                 // JOIN の前の語から外部結合か。 SQL Server の結合ヒント (LEFT HASH JOIN、 LEFT OUTER MERGE JOIN など) は飛ばす。
                 bool IsOuterJoin(int index)
@@ -826,6 +832,10 @@ namespace DataAccessTracing.Formatting
                     parenthesisDepth = 0;
                     statementStart = i + 1;
                 }
+                else if (parenthesisDepth == 0 && IsOnOfSetNocountOn(i))
+                {
+                    statementStart = i + 1;
+                }
                 else if (IsStatementVerb(i, statementStart, parenthesisDepth) && !IsUpdateStatistics(i) && !HasFilter(i + 1))
                 {
                     return true;
@@ -840,7 +850,7 @@ namespace DataAccessTracing.Formatting
             // ON DUPLICATE KEY UPDATE は先に判定済みのため、 KEY の直後の UPDATE (FOR NO KEY UPDATE) も除外できる。
             bool IsNonRowUpdate(int index)
                 => Is(index - 1, SqlTokenKind.Comma)
-                    || IsWord(index - 1, "ON")
+                    || (IsWord(index - 1, "ON") && !IsOnOfSetNocountOn(index - 1))
                     || IsWord(index - 1, "FOR")
                     || IsWord(index - 1, "KEY")
                     || IsWord(index - 1, "OF")
