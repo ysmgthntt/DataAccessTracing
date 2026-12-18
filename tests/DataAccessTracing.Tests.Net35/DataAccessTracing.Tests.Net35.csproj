@@ -89,6 +89,10 @@
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.Dispose.cs" Link="TracingDataReaderTest.Dispose.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.Unused.cs" Link="TracingDataReaderTest.Unused.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.Forwarding.cs" Link="TracingDataReaderTest.Forwarding.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataSourceTest.Context.cs" Link="TracingDataSourceTest.Context.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataSourceTest.Validation.cs" Link="TracingDataSourceTest.Validation.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataSourceTest.Providers.cs" Link="TracingDataSourceTest.Providers.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataSourceTest.Dispose.cs" Link="TracingDataSourceTest.Dispose.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingProviderFactoryTest.cs" Link="TracingProviderFactoryTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingTransactionTest.cs" Link="TracingTransactionTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingTransactionTest.LongRunningTransaction.cs" Link="TracingTransactionTest.LongRunningTransaction.cs" />
