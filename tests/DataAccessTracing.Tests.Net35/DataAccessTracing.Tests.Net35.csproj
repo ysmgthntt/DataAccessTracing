@@ -79,6 +79,10 @@
     <Compile Include="..\DataAccessTracing.Tests\TracingCommandTest.Exceptions.cs" Link="TracingCommandTest.Exceptions.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingCommandTest.Lifetime.cs" Link="TracingCommandTest.Lifetime.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.cs" Link="TracingConnectionTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.Commands.cs" Link="TracingConnectionTest.Commands.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.Lifecycle.cs" Link="TracingConnectionTest.Lifecycle.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.Transactions.cs" Link="TracingConnectionTest.Transactions.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.OpenMethod.cs" Link="TracingConnectionTest.OpenMethod.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.LongOpenConnection.cs" Link="TracingConnectionTest.LongOpenConnection.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.OpenConnectionCount.cs" Link="TracingConnectionTest.OpenConnectionCount.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.cs" Link="TracingDataAdapterTest.cs" />
