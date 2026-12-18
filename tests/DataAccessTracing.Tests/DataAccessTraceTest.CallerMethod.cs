@@ -1,6 +1,10 @@
 ﻿using System.Reflection;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Internal;
+#if NET
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+#endif
 
 namespace DataAccessTracing.Tests
 {
@@ -195,6 +199,45 @@ namespace DataAccessTracing.Tests
             Assert.Equal("MoveNext", method?.Name);
             Assert.Contains(nameof(GetCallerMethodKeepsMoveNextForAsyncLambda), method?.DeclaringType?.FullName);
         }
+
+#if NET
+        // collectible な AssemblyLoadContext に読み込んだこのアセンブリから呼び出す。
+        // 結果の MethodBase を持ち続けるとアンロードできないため、名前だけを返す。
+        private static class UnloadableAsyncCaller
+        {
+            public static async Task<string?> GetCallerMethodNameAsync(TracingContext context)
+            {
+                var name = CallerMethodResolver.GetCallerMethod(0, context)?.Name;
+                await Task.CompletedTask;
+                return name;
+            }
+        }
+
+        [Fact]
+        public void GetCallerMethodDoesNotPreventAssemblyUnloading()
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference ResolveInCollectibleContext()
+            {
+                var loadContext = new AssemblyLoadContext(nameof(GetCallerMethodDoesNotPreventAssemblyUnloading), isCollectible: true);
+                var assembly = loadContext.LoadFromAssemblyPath(typeof(DataAccessTraceTest).Assembly.Location);
+                var method = assembly.GetType(typeof(UnloadableAsyncCaller).FullName!)!.GetMethod(nameof(UnloadableAsyncCaller.GetCallerMethodNameAsync))!;
+                var task = (Task<string?>)method.Invoke(null, [AsyncResolutionContext])!;
+                // 元の async メソッドに解決された (キャッシュに登録された) ことを確かめる。
+                Assert.Equal(nameof(UnloadableAsyncCaller.GetCallerMethodNameAsync), task.Result);
+                loadContext.Unload();
+                return new WeakReference(loadContext);
+            }
+
+            var loadContextReference = ResolveInCollectibleContext();
+            for (int i = 0; i < 10 && loadContextReference.IsAlive; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            Assert.False(loadContextReference.IsAlive);
+        }
+#endif
 #else
         // net35 では async の解決に対応していないため、件数をそろえるための空のテストにする。
         [Fact]

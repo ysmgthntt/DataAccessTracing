@@ -1,9 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-#if !NET35
-using System.Collections.Concurrent;
-#endif
 
 namespace DataAccessTracing.Internal
 {
@@ -59,8 +56,9 @@ namespace DataAccessTracing.Internal
 
 #if !NET35
         // メソッドの列挙と属性の取得は重いため、ステートマシンの型ごとに結果 (見つからない場合は null) をキャッシュする。
-        // 型の数はプログラム中の async メソッドの数で決まるため、キャッシュが際限なく増えることはない。
-        private static readonly ConcurrentDictionary<Type, MethodBase?> s_asyncMethodCache = new();
+        // collectible なアセンブリのアンロードを妨げないよう、型を弱参照で持つ ConditionalWeakTable を使う。
+        // 型が回収されると対応する結果も回収されるため、アセンブリを読み込み直してもキャッシュが増え続けることはない。
+        private static readonly ConditionalWeakTable<Type, MethodBase?> s_asyncMethodCache = new();
 
         // async メソッドのフレームはコンパイラが生成したステートマシンの MoveNext になるため、元の async メソッドに置き換える。
         // 外側の型のメソッドに付いた StateMachineAttribute の StateMachineType で特定する。
@@ -72,7 +70,7 @@ namespace DataAccessTracing.Internal
             // 属性にはオープンジェネリック型が記録されるため、ジェネリックの場合は型定義にそろえる。
             if (stateMachineType.IsGenericType)
                 stateMachineType = stateMachineType.GetGenericTypeDefinition();
-            return s_asyncMethodCache.GetOrAdd(stateMachineType, FindAsyncMethod) ?? method;
+            return s_asyncMethodCache.GetValue(stateMachineType, FindAsyncMethod) ?? method;
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0220")]
