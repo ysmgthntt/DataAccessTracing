@@ -68,7 +68,7 @@
         /// An UPDATE or DELETE statement has no WHERE clause, so all rows may be affected.
         /// </summary>
         /// <remarks>
-        /// Statements whose rows are limited by an inner join condition (<c>INNER JOIN ... ON</c>) are not reported.
+        /// An inner join condition (<c>INNER JOIN ... ON</c>) is treated as a filter, even when it is always true, such as <c>ON 1 = 1</c>.
         /// Statements with only outer join conditions (<c>LEFT</c> / <c>RIGHT</c> / <c>FULL JOIN</c>) are reported, even if the join limits the rows of the target table.
         /// If all rows are intentionally updated or deleted, suppress the command with <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextHashes"/>
         /// or <see cref="DataAccessTracingOptions.ValidationSuppressedCallerMethods"/>.
