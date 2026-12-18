@@ -30,6 +30,8 @@
     <Compile Include="..\DataAccessTracing.Tests\ConfiguredTracingProviderFactoryTest.cs" Link="ConfiguredTracingProviderFactoryTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceScopeTest.cs" Link="DataAccessTraceScopeTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.cs" Link="DataAccessTraceTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.CallerMethod.cs" Link="DataAccessTraceTest.CallerMethod.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.ReplaceProviderFactories.cs" Link="DataAccessTraceTest.ReplaceProviderFactories.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DefaultDataAccessTraceHandlerTest.cs" Link="DefaultDataAccessTraceHandlerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DisposeFromFinalizerTest.cs" Link="DisposeFromFinalizerTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTracingOptionsTest.cs" Link="DataAccessTracingOptionsTest.cs" />
