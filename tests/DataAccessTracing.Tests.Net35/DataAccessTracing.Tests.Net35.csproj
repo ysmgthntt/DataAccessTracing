@@ -65,6 +65,11 @@
     <Compile Include="..\DataAccessTracing.Tests\RuntimeEnvironmentTest.cs" Link="RuntimeEnvironmentTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SensitiveParameterMaskingTest.cs" Link="SensitiveParameterMaskingTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.cs" Link="SqlServerTest.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.ColumnSchema.cs" Link="SqlServerTest.ColumnSchema.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.CommandBuilderSettings.cs" Link="SqlServerTest.CommandBuilderSettings.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.CommandBuilderTracing.cs" Link="SqlServerTest.CommandBuilderTracing.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.CommandBuilderUpdates.cs" Link="SqlServerTest.CommandBuilderUpdates.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.ParameterExpansion.cs" Link="SqlServerTest.ParameterExpansion.cs" />
     <Compile Include="..\DataAccessTracing.Tests\StackTraceExcludedNamespacePrefixesTest.cs" Link="StackTraceExcludedNamespacePrefixesTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TestHelper.cs" Link="TestHelper.cs" />
     <Compile Include="..\DataAccessTracing.Tests\ThresholdWatchTest.cs" Link="ThresholdWatchTest.cs" />
