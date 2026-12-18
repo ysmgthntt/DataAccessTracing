@@ -49,7 +49,7 @@ namespace DataAccessTracing.Diagnostics
                 CommandTextIssue.MissingWhereClause => "An UPDATE or DELETE statement has no WHERE clause.",
                 CommandTextIssue.AndInSetClause => "A SET clause of an UPDATE statement contains AND outside parentheses. Use a comma to separate assignments, or wrap a boolean expression in parentheses.",
                 CommandTextIssue.DuplicateColumnInSetClause => "A SET clause of an UPDATE statement assigns the same column more than once.",
-                CommandTextIssue.StringLiteralInOrderOrGroupBy => "An ORDER BY or GROUP BY clause contains a standalone string literal. Use a column name instead of a single-quoted string.",
+                CommandTextIssue.StringLiteralInOrderOrGroupByClause => "An ORDER BY or GROUP BY clause contains a standalone string literal. Use a column name instead of a single-quoted string.",
                 _ => $"A command text issue was detected ({details.Reason}).",
             };
             // ValidationSuppressedCommandTextHashes に指定するハッシュ。

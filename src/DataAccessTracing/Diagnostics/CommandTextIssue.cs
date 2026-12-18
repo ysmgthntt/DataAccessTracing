@@ -102,6 +102,6 @@
         /// Some databases treat the literal as a constant expression.
         /// The named column then has no effect on sorting or grouping.
         /// </remarks>
-        StringLiteralInOrderOrGroupBy,
+        StringLiteralInOrderOrGroupByClause,
     }
 }

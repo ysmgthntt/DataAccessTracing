@@ -41,8 +41,8 @@ namespace DataAccessTracing.Tests
         private static void AssertDuplicateColumnInSetClause(params string[] commandTexts)
             => AssertReason(CommandTextIssue.DuplicateColumnInSetClause, ParameterBindingMode.Named, commandTexts);
 
-        private static void AssertStringLiteralInOrderOrGroupBy(params string[] commandTexts)
-            => AssertReason(CommandTextIssue.StringLiteralInOrderOrGroupBy, ParameterBindingMode.Named, commandTexts);
+        private static void AssertStringLiteralInOrderOrGroupByClause(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.StringLiteralInOrderOrGroupByClause, ParameterBindingMode.Named, commandTexts);
 
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
@@ -126,7 +126,7 @@ namespace DataAccessTracing.Tests
                 new[] { CommandTextIssue.AndInSetClause, CommandTextIssue.DuplicateColumnInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2, A = 3 WHERE Id = @id", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
-                new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.StringLiteralInOrderOrGroupBy },
+                new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.StringLiteralInOrderOrGroupByClause },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
@@ -134,7 +134,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DetectsStringLiteralInOrderBy()
         {
-            AssertStringLiteralInOrderOrGroupBy(
+            AssertStringLiteralInOrderOrGroupByClause(
                 "SELECT A FROM T ORDER BY 'CreatedAt'",
                 "select a from t order by 'CreatedAt' desc",
                 "SELECT A FROM T ORDER BY 'CreatedAt' ASC NULLS LAST",
@@ -155,7 +155,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DetectsStringLiteralInGroupBy()
         {
-            AssertStringLiteralInOrderOrGroupBy(
+            AssertStringLiteralInOrderOrGroupByClause(
                 "SELECT A FROM T GROUP BY 'Category'",
                 "SELECT A FROM T GROUP BY A, 'Category'",
                 "SELECT A FROM T GROUP BY T.Range, 'Category'",
@@ -169,7 +169,7 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DetectsStringLiteralInNestedOrderBy()
         {
-            AssertStringLiteralInOrderOrGroupBy(
+            AssertStringLiteralInOrderOrGroupByClause(
                 "SELECT ROW_NUMBER() OVER (ORDER BY 'Id') FROM T",
                 "SELECT ROW_NUMBER() OVER (PARTITION BY A ORDER BY 'Id' DESC) FROM T",
                 "SELECT ROW_NUMBER() OVER (ORDER BY 'Id' ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM T",
@@ -179,7 +179,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DoesNotDetectNonStandaloneStringLiteralInOrderOrGroupBy()
+        public void DoesNotDetectNonStandaloneStringLiteralInOrderOrGroupByClause()
         {
             AssertNotDetected(
                 "SELECT A FROM T ORDER BY CreatedAt DESC",

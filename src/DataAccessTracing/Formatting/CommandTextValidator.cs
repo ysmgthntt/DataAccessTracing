@@ -69,7 +69,7 @@ namespace DataAccessTracing.Formatting
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
         // - DuplicateColumnInSetClause: UPDATE 文の SET 句の中の、同じ列への複数回の代入 (UPDATE T SET A = 1, A = 2 など)
-        // - StringLiteralInOrderOrGroupBy: ORDER BY / GROUP BY 句の単独の文字列リテラル (ORDER BY 'CreatedAt' DESC など)
+        // - StringLiteralInOrderOrGroupByClause: ORDER BY / GROUP BY 句の単独の文字列リテラル (ORDER BY 'CreatedAt' DESC など)
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
         internal static IEnumerable<CommandTextIssue> Validate(string commandText, ParameterBindingMode bindingMode)
@@ -108,8 +108,8 @@ namespace DataAccessTracing.Formatting
                 yield return CommandTextIssue.MissingWhereClause;
             foreach (var reason in validator.FindSetClauseProblems())
                 yield return reason;
-            if (validator.HasStringLiteralInOrderOrGroupBy())
-                yield return CommandTextIssue.StringLiteralInOrderOrGroupBy;
+            if (validator.HasStringLiteralInOrderOrGroupByClause())
+                yield return CommandTextIssue.StringLiteralInOrderOrGroupByClause;
         }
 
         private string TextOf(int index) => _commandText.Substring(_tokens[index].Start, _tokens[index].Length);
@@ -1023,7 +1023,7 @@ namespace DataAccessTracing.Formatting
         }
 
         // ORDER BY / GROUP BY 句に単独の文字列リテラルがあるかを調べる。
-        private bool HasStringLiteralInOrderOrGroupBy()
+        private bool HasStringLiteralInOrderOrGroupByClause()
         {
             bool IsOrderOrGroupByItemEnd(int index)
                 => index >= _tokens.Count
