@@ -50,7 +50,7 @@
         /// <remarks>
         /// AND is evaluated before OR, so the condition may not mean what was intended. Add parentheses to make the order clear.
         /// The AND of <c>BETWEEN ... AND</c> is not counted.
-        /// Handle this reason in a custom trace handler if this rule is not used.
+        /// If this rule is not used, add it to <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextReasons"/>.
         /// </remarks>
         MixedAndOrWithoutParentheses,
 
@@ -70,7 +70,8 @@
         /// <remarks>
         /// Statements whose rows are limited by an inner join condition (<c>INNER JOIN ... ON</c>) are not reported.
         /// Statements with only outer join conditions (<c>LEFT</c> / <c>RIGHT</c> / <c>FULL JOIN</c>) are reported, even if the join limits the rows of the target table.
-        /// Handle this reason in a custom trace handler if all rows are intentionally updated or deleted.
+        /// If all rows are intentionally updated or deleted, suppress the command with <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextHashes"/>
+        /// or <see cref="DataAccessTracingOptions.ValidationSuppressedCallerMethods"/>.
         /// </remarks>
         MissingWhereClause,
 
