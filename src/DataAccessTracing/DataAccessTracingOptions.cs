@@ -494,7 +494,8 @@ namespace DataAccessTracing
         /// to detect the N+1 query problem, where a query is executed repeatedly, such as once per item in a loop.
         /// </summary>
         /// <remarks>
-        /// The default is 0, which disables detection. Otherwise, the value must be 2 or greater, because a single execution is not repeated.
+        /// The default is 0, which disables detection; otherwise, the value must be 2 or greater.
+        /// <see cref="ValidationSuppressedCommandTextHashes"/> and <see cref="ValidationSuppressedCallerMethods"/> do not apply to this detection.
         /// Queries are counted by command text with literals normalized, in the current <see cref="DataAccessTraceScope"/>,
         /// or per open connection outside a scope. Commands without a connection, such as those created by a data source, and fills on a closed connection are counted only in a scope.
         /// <see cref="DataAccessTraceHandler.OnRepeatedQueryDetected"/> is called once per command shape and counting range, on the first execution whose count reaches or exceeds the executing command's threshold.
@@ -521,7 +522,8 @@ namespace DataAccessTracing
         /// <remarks>
         /// The default is <see langword="false"/>. When enabled, a command text whose shape, with literals replaced by placeholders, matches an earlier command
         /// but whose literal values differ, such as <c>WHERE Id = 1</c> and then <c>WHERE Id = 2</c>, is reported by <see cref="DataAccessTraceHandler.OnLiteralInsteadOfParameterDetected"/>.
-        /// This works independently of <see cref="IsCommandTextValidationEnabled"/>. Stored procedure calls are not checked.
+        /// This works independently of <see cref="IsCommandTextValidationEnabled"/>, and is not affected by <see cref="ValidationSuppressedCommandTextHashes"/>
+        /// or <see cref="ValidationSuppressedCallerMethods"/>. Stored procedure calls are not checked.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         // 実験中
