@@ -69,6 +69,8 @@ namespace ILoggerSample
                     }
                     catch (DbException ex)
                     {
+                        // The exception and command text are already logged by LoggerTraceHandler (TraceCommandExceptions),
+                        // so only the message is logged here to avoid logging the exception twice.
                         _logger.LogInformation("Caught expected database exception: {Message}", ex.Message);
                     }
                 });
@@ -80,9 +82,11 @@ namespace ILoggerSample
 
             return Task.CompletedTask;
 
-            // Simulates an incoming request. Every log entry written inside, including those from
-            // LoggerTraceHandler, carries the RequestName scope and the TraceId/SpanId of the Activity.
-            // Detections raised later on a timer thread (e.g. long open connections) do not carry them.
+            // Simulates an incoming request; in ASP.NET Core, the framework creates the Activity and scope for each request.
+            // Every log entry written inside, including those from LoggerTraceHandler, carries the RequestName scope
+            // and the TraceId/SpanId of the Activity. Detections raised later on a timer (e.g. long open connections)
+            // carry those of the request that opened the connection, because the timer captures the execution context.
+            // Dispose leaks detected by a finalizer carry neither.
             void HandleRequest(string requestName, Action action)
             {
                 using var activity = new Activity(requestName);

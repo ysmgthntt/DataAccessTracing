@@ -69,6 +69,7 @@ namespace ILoggerSample
 
         // ---- Intentional mistakes to show detections ----
 
+        // The connection is also reported as unused, because no command is executed on it.
         public void CreateUnusedCommand()
         {
             using DbConnection connection = OpenConnection();

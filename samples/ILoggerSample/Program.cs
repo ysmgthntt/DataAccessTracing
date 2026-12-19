@@ -19,7 +19,12 @@ HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicati
 builder.Logging.Configure(options =>
     options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId | ActivityTrackingOptions.SpanId);
 
-builder.Services.AddSingleton<LoggerTraceHandler>();
+// TraceCommandExceptions is enabled to show the "Command failed" entry with the formatted command text.
+// Disable it if the application already logs the exceptions that propagate from the data access code.
+builder.Services.AddSingleton(services => new LoggerTraceHandler(services.GetRequiredService<ILoggerFactory>())
+{
+    TraceCommandExceptions = true,
+});
 builder.Services.AddSingleton(services => new DataAccessTracingOptions
 {
     TraceHandler = services.GetRequiredService<LoggerTraceHandler>(),

@@ -27,20 +27,25 @@ namespace ILoggerSample
         /// Gets or sets whether parameter values are expanded in logged command text.
         /// Set to <see langword="false"/> to log only the raw command text without parameter values.
         /// </summary>
-        public bool IsCommandParameterExpansionEnabled { get; set; } = true;
+        public bool ExpandCommandParameters { get; set; } = true;
 
         /// <summary>
         /// Gets or sets whether the exception and formatted command text are logged when a command or batch fails.
         /// </summary>
-        public bool IsCommandExceptionTraceEnabled { get; set; } = true;
+        /// <remarks>
+        /// Disabled by default, like <see cref="DefaultDataAccessTraceHandler"/>,
+        /// because the exception propagates to the caller and is usually logged there, which would log it twice.
+        /// </remarks>
+        public bool TraceCommandExceptions { get; set; }
 
         /// <summary>
         /// Gets or sets whether an <see cref="InvalidParameterException"/> is thrown when invalid parameters are detected.
         /// </summary>
-        public bool IsValidationExceptionEnabled { get; set; } = true;
+        public bool ThrowOnValidationFailure { get; set; } = true;
 
         // The generated Log* methods check IsEnabled themselves.
-        // An explicit IsEnabled check is needed only to skip costly argument preparation such as parameter expansion.
+        // An explicit IsEnabled check is needed only to skip costly argument preparation,
+        // such as parameter expansion or formatting method names into strings.
 
         protected override void OnConnectionOpened(ConnectionInfo info)
         {
@@ -75,7 +80,7 @@ namespace ILoggerSample
             if (!_logger.IsEnabled(LogLevel.Debug))
                 return;
 
-            string commandText = IsCommandParameterExpansionEnabled
+            string commandText = ExpandCommandParameters
                 ? info.GetParameterExpandedCommandText()
                 : info.CommandText;
             LogCommandExecuting(info.ExecutionMethodName, info.ExecutionId, info.BatchExecutionId, GetFullMethodName(info.CallerMethod), commandText);
@@ -88,10 +93,10 @@ namespace ILoggerSample
 
         protected override void OnCommandException(CommandExecutionInfo info)
         {
-            if (!IsCommandExceptionTraceEnabled || info.IsInBatch || !_logger.IsEnabled(LogLevel.Error))
+            if (!TraceCommandExceptions || info.IsInBatch || !_logger.IsEnabled(LogLevel.Error))
                 return;
 
-            string commandText = IsCommandParameterExpansionEnabled
+            string commandText = ExpandCommandParameters
                 ? info.GetFormattedExpandedCommandText()
                 : info.CommandText;
             LogCommandException(info.Exception, info.ExecutionMethodName, info.ExecutionId, commandText);
@@ -99,7 +104,7 @@ namespace ILoggerSample
 
         protected override void OnBatchException(BatchExecutionInfo info)
         {
-            if (!IsCommandExceptionTraceEnabled || !_logger.IsEnabled(LogLevel.Error))
+            if (!TraceCommandExceptions || !_logger.IsEnabled(LogLevel.Error))
                 return;
 
             var sb = new StringBuilder();
@@ -107,7 +112,7 @@ namespace ILoggerSample
             {
                 if (sb.Length > 0)
                     sb.AppendLine();
-                string commandText = IsCommandParameterExpansionEnabled
+                string commandText = ExpandCommandParameters
                     ? executionInfo.GetFormattedExpandedCommandText()
                     : executionInfo.CommandText;
                 sb.Append(commandText)
@@ -159,9 +164,11 @@ namespace ILoggerSample
             LogLongRunningTransactionDetected(info.Id, info.ConnectionInfo.ConnectionId, info.Duration, GetFullMethodName(info.CreationMethod));
         }
 
+        // Logged at Debug, not Warning, because relying on dispose to roll back is a common pattern.
+        // DefaultDataAccessTraceHandler does not report this at all for the same reason.
         protected override void OnUncompletedTransactionDetected(TransactionInfo info)
         {
-            if (!_logger.IsEnabled(LogLevel.Warning))
+            if (!_logger.IsEnabled(LogLevel.Debug))
                 return;
 
             LogUncompletedTransactionDetected(info.Id, info.ConnectionInfo.ConnectionId, info.Duration, GetFullMethodName(info.CreationMethod));
@@ -184,10 +191,14 @@ namespace ILoggerSample
                 LogInvalidParameterDetected(details.Reason, parameterNames, info.CommandTextHash, info.ExecutionId, info.BatchExecutionId);
             }
 
-            if (IsValidationExceptionEnabled)
+            if (ThrowOnValidationFailure)
                 throw new InvalidParameterException(details);
         }
 
+        // Diagnostic messages are reported by DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders
+        // to the default handler only, so this is called only when this handler is also set
+        // with DataAccessTrace.SetDefaultTraceHandler. Not called in this sample, which uses a factory from DI.
+        // Logged at Information because most messages, such as "Already replaced", are not problems.
         protected override void OnDiagnosticMessage(string message)
         {
             LogDiagnosticMessage(message);
@@ -239,7 +250,7 @@ namespace ILoggerSample
         [LoggerMessage(EventId = 2004, Level = LogLevel.Warning, Message = "Long running transaction detected. TransactionId: {TransactionId}, ConnectionId: {ConnectionId}, Duration: {Duration}, CreationMethod: {CreationMethod}")]
         private partial void LogLongRunningTransactionDetected(Guid transactionId, Guid connectionId, TimeSpan duration, string creationMethod);
 
-        [LoggerMessage(EventId = 2005, Level = LogLevel.Warning, Message = "Uncompleted transaction detected. TransactionId: {TransactionId}, ConnectionId: {ConnectionId}, Duration: {Duration}, CreationMethod: {CreationMethod}")]
+        [LoggerMessage(EventId = 2005, Level = LogLevel.Debug, Message = "Uncompleted transaction detected. TransactionId: {TransactionId}, ConnectionId: {ConnectionId}, Duration: {Duration}, CreationMethod: {CreationMethod}")]
         private partial void LogUncompletedTransactionDetected(Guid transactionId, Guid connectionId, TimeSpan duration, string creationMethod);
 
         [LoggerMessage(EventId = 2006, Level = LogLevel.Warning, Message = "Too many open connections detected. Count: {OpenConnectionCount}, ConnectionId: {ConnectionId}, OpenMethod: {OpenMethod}, CreationMethod: {CreationMethod}")]
@@ -248,7 +259,7 @@ namespace ILoggerSample
         [LoggerMessage(EventId = 2007, Level = LogLevel.Warning, Message = "Invalid parameter detected. Reason: {Reason}, Parameters: {ParameterNames}, CommandTextHash: {CommandTextHash}, ExecutionId: {ExecutionId}, BatchId: {BatchExecutionId}")]
         private partial void LogInvalidParameterDetected(InvalidParameterReason reason, string parameterNames, string commandTextHash, Guid executionId, Guid? batchExecutionId);
 
-        [LoggerMessage(EventId = 2008, Level = LogLevel.Warning, Message = "{DiagnosticMessage}")]
+        [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "{DiagnosticMessage}")]
         private partial void LogDiagnosticMessage(string diagnosticMessage);
     }
 }
