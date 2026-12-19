@@ -52,6 +52,22 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DetailsHaveCommandShapeWithoutLiterals()
+        {
+            var detected = new List<LiteralInsteadOfParameterDetails>();
+            var context = new TracingContext(new TestTraceHandler { LiteralInsteadOfParameterDetected = detected.Add },
+                literalVariationTracker: new());
+
+            Execute(context, "SELECT A FROM T WHERE Name = 'a' AND B IN (1, 2)");
+            var info = CreateInfo(context, "SELECT A FROM T WHERE Name = 'b' AND B IN (1, 2, 3)");
+            info.Begin();
+
+            var details = Assert.Single(detected);
+            Assert.Same(info, details.ExecutionInfo);
+            Assert.Equal("SELECT A FROM T WHERE Name = ? AND B IN (?)", details.CommandShape);
+        }
+
+        [Fact]
         public void DifferentShapesAreTrackedIndependently()
         {
             var detected = new List<CommandExecutionInfo>();

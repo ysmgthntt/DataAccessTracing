@@ -412,7 +412,7 @@ namespace DataAccessTracing.Tests
             var handler = new DefaultDataAccessTraceHandler();
             var batchExecutionId = Guid.NewGuid();
             var info = CreateExecutionInfo(new TracingContext(handler), "SELECT 1", batchExecutionId);
-            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(info))));
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(info, "SELECT ?"))));
 
             var nl = Environment.NewLine;
             Assert.Equal($"Literal instead of parameter detected, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}SELECT 1", message);

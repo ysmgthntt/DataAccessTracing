@@ -12,9 +12,19 @@
         /// </summary>
         public CommandExecutionInfo ExecutionInfo { get; }
 
-        internal LiteralInsteadOfParameterDetails(CommandExecutionInfo info)
+        /// <summary>
+        /// Gets the command text with literals replaced by <c>?</c> and <c>IN</c> lists folded.
+        /// </summary>
+        /// <remarks>
+        /// Unlike <see cref="CommandExecutionInfo.CommandText"/>, this does not contain literal values,
+        /// and is the same for every execution of the same shape.
+        /// </remarks>
+        public string CommandShape { get; }
+
+        internal LiteralInsteadOfParameterDetails(CommandExecutionInfo info, string commandShape)
         {
             ExecutionInfo = info;
+            CommandShape = commandShape;
         }
     }
 }

@@ -265,7 +265,7 @@ namespace DataAccessTracing.Diagnostics
             if (_context.LiteralVariationTracker is { } tracker && CommandType == CommandType.Text
                 && Shape.Literals.Length > 0 && tracker.TryReport(Shape.Text, Shape.Literals, CallerMethod))
             {
-                _context.TraceHandler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(this));
+                _context.TraceHandler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(this, Shape.Text));
             }
 #endif
         }
