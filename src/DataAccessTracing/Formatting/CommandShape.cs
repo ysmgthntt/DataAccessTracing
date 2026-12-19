@@ -14,6 +14,9 @@ namespace DataAccessTracing.Formatting
         private static readonly string[] s_noLiterals = [];
 
         // リテラルか、畳める位置指定パラメーターのリスト (IN (?, ?)) の始まりになり得る文字。どれも含まないコマンドは、字句に分けずに済ませる。
+        // そのため、数字を含まない名前付きパラメーターのリスト (IN (@a, @b)) は畳まない (ほかの位置に数字があれば畳む)。
+        // 要素数が変わるリストは Dapper (@ids1, @ids2) などが生成する番号付きの名前で、手書きのリストは要素数が変わらず同じ形になるため、実害はない。
+        // @ や : を加えると、パラメーターを使う大半のコマンドを字句に分けることになるため、加えない。
 #if NET
         private static readonly SearchValues<char> s_replacementStartCharacters = SearchValues.Create("'$?0123456789");
 #else

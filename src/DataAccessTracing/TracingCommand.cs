@@ -153,6 +153,8 @@ namespace DataAccessTracing
 #if REPEATED_COMMAND_DETECTION
         // 現在のスレッドで DataAdapter の Update を実行中か。 Update で呼ばれる ExecuteReader は、 N+1 問題の検出でクエリとして数えない。
         // 実行するコマンドは RowUpdating で差し替えられることがあるため、コマンドごとではなく、同期で実行される Update のスレッドに持つ。
+        // そのため、 RowUpdating / RowUpdated のハンドラーで実行した別のコマンドの ExecuteReader も数えない (ExecuteScalar は数える)。
+        // ハンドラーで行ごとに取得するのは採番値 (SELECT @@IDENTITY) などで、 ExecuteReader を使うことはまれなため、許容する。
         [field: ThreadStatic]
         internal static bool IsExecutingUpdate { get; set; }
 #endif
