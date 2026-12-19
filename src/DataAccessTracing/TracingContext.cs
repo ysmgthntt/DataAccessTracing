@@ -91,12 +91,6 @@ namespace DataAccessTracing
             }
         }
 
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
-        // 検出が無効な場合は空の配列を返す。複製した TracingContext も同じ tracker を共有するため、現在の context から取得すればよい。
-        internal LiteralInsteadOfParameterCommand[] GetLiteralInsteadOfParameterCommands()
-            => _current.LiteralVariationTracker?.GetDetectedCommands() ?? [];
-#endif
-
         internal TracingContextStore(DataAccessTraceHandler traceHandler) : this(traceHandler, DataAccessTrace.DefaultOptions)
         {
         }
