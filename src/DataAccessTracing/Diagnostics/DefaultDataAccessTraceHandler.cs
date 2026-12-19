@@ -26,12 +26,12 @@ namespace DataAccessTracing.Diagnostics
 #endif
 
         /// <summary>
-        /// Gets or sets a value indicating whether the exception and the command text are written when a command execution fails.
+        /// Gets or sets a value indicating whether the exception and the command text are written to <see cref="System.Diagnostics.Trace"/> when a command or batch execution fails.
         /// </summary>
         /// <remarks>
         /// The command text is written by <see cref="CommandExecutionInfo.GetFormattedExpandedCommandText"/>,
         /// which is easier to read than the single-line text written by <see cref="OnCommandExecuting(CommandExecutionInfo)"/>.
-        /// For a failed batch, the failing command cannot be identified, so all commands in the batch are written.
+        /// For a failed batch, all commands are written. This only controls the output of this class; <see cref="OnCommandException"/> is still called.
         /// The default is <see langword="false"/>.
         /// </remarks>
         // 実験中
