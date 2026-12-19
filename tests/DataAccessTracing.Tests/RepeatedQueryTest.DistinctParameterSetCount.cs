@@ -1,6 +1,5 @@
 ﻿using System.Collections;
 using System.Data;
-using System.Globalization;
 using System.Reflection;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Formatting;
@@ -20,18 +19,18 @@ namespace DataAccessTracing.Tests
             for (int i = 0; i < RepeatedQueryCounter.Capacity; i++)
             {
                 // 上限ちょうどまで数えることを確かめるため、最後の形まで回数を確認する。
-                Assert.False(counter.Increment($"SELECT {i} FROM T", 2, () => "", out count, out _));
+                Assert.False(counter.Increment($"SELECT {i} FROM T", 2, () => 0, out count, out _));
                 Assert.Equal(1, count);
             }
 
             // 上限に達した後の新しい形は数えない。
-            Assert.False(counter.Increment("SELECT A FROM T", 2, () => "", out count, out _));
+            Assert.False(counter.Increment("SELECT A FROM T", 2, () => 0, out count, out _));
             Assert.Equal(0, count);
-            Assert.False(counter.Increment("SELECT A FROM T", 2, () => "", out count, out _));
+            Assert.False(counter.Increment("SELECT A FROM T", 2, () => 0, out count, out _));
             Assert.Equal(0, count);
 
             // 数えている形は引き続き数えて通知する。
-            Assert.True(counter.Increment("SELECT 0 FROM T", 2, () => "", out count, out _));
+            Assert.True(counter.Increment("SELECT 0 FROM T", 2, () => 0, out count, out _));
             Assert.Equal(2, count);
         }
 
@@ -232,7 +231,7 @@ namespace DataAccessTracing.Tests
         {
             var counter = new RepeatedQueryCounter();
             int valueKeyCount = 0;
-            string GetValueKey() => (++valueKeyCount).ToString(CultureInfo.InvariantCulture);
+            long GetValueKey() => ++valueKeyCount;
 
             Assert.False(counter.Increment("SELECT A FROM T", 2, GetValueKey, out _, out int distinctParameterSetCount));
             Assert.Equal(0, distinctParameterSetCount);
@@ -267,7 +266,7 @@ namespace DataAccessTracing.Tests
             var counter = scope.GetPrivateFieldValue<RepeatedQueryCounter>("_repeatedQueryCounter");
             var entries = counter!.GetPrivateFieldValue<IDictionary>("_entries");
             object entry = entries!["SELECT A FROM T WHERE X = @p0"]!;
-            var valueKeys = (ICollection<string>?)entry.GetType().GetProperty("ValueKeys", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null);
+            var valueKeys = (ICollection<long>?)entry.GetType().GetProperty("ValueKeys", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null);
             Assert.NotNull(valueKeys);
             Assert.Empty(valueKeys);
             Assert.Equal(2, entry.GetType().GetProperty("Count", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null));
@@ -278,10 +277,10 @@ namespace DataAccessTracing.Tests
         {
             var counter = new RepeatedQueryCounter();
             for (int i = 0; i < RepeatedQueryCounter.Capacity; i++)
-                counter.Increment($"SELECT {i} FROM T", 2, () => "", out _, out _);
+                counter.Increment($"SELECT {i} FROM T", 2, () => 0, out _, out _);
 
             int valueKeyCount = 0;
-            Assert.False(counter.Increment("SELECT A FROM T", 2, () => (++valueKeyCount).ToString(CultureInfo.InvariantCulture), out int count, out int distinctParameterSetCount));
+            Assert.False(counter.Increment("SELECT A FROM T", 2, () => ++valueKeyCount, out int count, out int distinctParameterSetCount));
             Assert.Equal(0, count);
             Assert.Equal(0, distinctParameterSetCount);
             Assert.Equal(0, valueKeyCount);
@@ -296,12 +295,12 @@ namespace DataAccessTracing.Tests
             // 値のキーを作る間に、同じ形を数えた場合 (書式化で利用者のコードが同じスコープのクエリを実行した場合など)。
             bool outerNotified = counter.Increment("SELECT A FROM T", 1, () =>
             {
-                if (counter.Increment("SELECT A FROM T", 1, () => "inner", out int innerCount, out int innerDistinctParameterSetCount))
+                if (counter.Increment("SELECT A FROM T", 1, () => 1, out int innerCount, out int innerDistinctParameterSetCount))
                 {
                     notificationCount++;
                     Assert.True(innerDistinctParameterSetCount <= innerCount);
                 }
-                return "outer";
+                return 2;
             }, out int count, out int distinctParameterSetCount);
             if (outerNotified)
             {
@@ -317,13 +316,13 @@ namespace DataAccessTracing.Tests
         {
             var counter = new RepeatedQueryCounter();
             for (int i = 0; i < RepeatedQueryCounter.Capacity - 1; i++)
-                counter.Increment($"SELECT {i} FROM T", 2, () => "", out _, out _);
+                counter.Increment($"SELECT {i} FROM T", 2, () => 0, out _, out _);
 
             // 値のキーを作る間に、別の形が最後の空きを使った場合は、改めて確認して数えない。
             Assert.False(counter.Increment("SELECT A FROM T", 1, () =>
             {
-                counter.Increment("SELECT B FROM T", 2, () => "", out _, out _);
-                return "";
+                counter.Increment("SELECT B FROM T", 2, () => 0, out _, out _);
+                return 0;
             }, out int count, out int distinctParameterSetCount));
             Assert.Equal(0, count);
             Assert.Equal(0, distinctParameterSetCount);

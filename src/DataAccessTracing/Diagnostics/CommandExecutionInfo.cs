@@ -89,17 +89,11 @@ namespace DataAccessTracing.Diagnostics
                 // 改行コードは、ソースファイルの改行コード (git の autocrlf など) によって変わらないようにそろえる。
                 static string ComputeHash(string text)
                 {
-                    var bytes = Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Replace('\r', '\n'));
+                    byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Replace('\r', '\n')));
 #if NET
-                    return Convert.ToHexString(SHA256.HashData(bytes), 0, 8).ToLowerInvariant();
+                    return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
 #else
-#if NETFRAMEWORK
-                    // SHA256.Create() が返す SHA256Managed は、 .NET Framework 4.8 より前では FIPS が有効な環境で例外になるため、 OS の実装を使う。
-                    using var sha256 = new SHA256CryptoServiceProvider();
-#else
-                    using var sha256 = SHA256.Create();
-#endif
-                    return BitConverter.ToString(sha256.ComputeHash(bytes), 0, 8).Replace("-", "").ToLowerInvariant();
+                    return BitConverter.ToString(hash, 0, 8).Replace("-", "").ToLowerInvariant();
 #endif
                 }
             }
@@ -354,7 +348,9 @@ namespace DataAccessTracing.Diagnostics
             // IN リストはリテラルとパラメーターのどちらも同じ形に畳むため、先頭のリテラルの数で両者の境目を区別する。
             // マスキングは表示のためのもので、キーは公開しないため元の値で数える。
             // バイナリは展開と同じく先頭 32 バイトと長さで書式化するため、それより後ろだけが違う値は同じとして数える。
-            string GetValueKey()
+            // 通知まで持ち続けるため、長い値でもメモリが増えず、マスキング前の値が平文で残らないよう、 SHA-256 の先頭 8 バイトにする。
+            // 衝突すると少なく数えるが、値の組み合わせの数は元から近似値のため許容する。
+            long GetValueKey()
             {
                 try
                 {
@@ -372,15 +368,15 @@ namespace DataAccessTracing.Diagnostics
                                 AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
                         }
                     }
-                    return sb.ToString();
+                    return BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())), 0);
 
                     void AppendPart(string part) => sb.Append(part.Length).Append(':').Append(part);
                 }
                 catch
                 {
                     // 診断のためにクエリを失敗させないよう、 DataAccessTraceHandler の通知と同じく例外を無視する。
-                    // 値を取得できなかった実行は、通常のキー (リテラルの数で始まる) と重ならない空文字列として、まとめて 1 つの組み合わせに数える。
-                    return "";
+                    // 値を取得できなかった実行は、まとめて 1 つの組み合わせ (0) に数える。
+                    return 0;
                 }
             }
         }

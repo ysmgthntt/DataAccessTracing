@@ -21,6 +21,23 @@ namespace DataAccessTracing
             public System.Text.StringBuilder Append(IFormatProvider? _, string text) => sb.Append(text);
         }
     }
+
+    internal static class SHA256Extensions
+    {
+        extension(System.Security.Cryptography.SHA256)
+        {
+            public static byte[] HashData(byte[] source)
+            {
+#if NETFRAMEWORK
+                // SHA256.Create() が返す SHA256Managed は、 .NET Framework 4.8 より前では FIPS が有効な環境で例外になるため、 OS の実装を使う。
+                using var sha256 = new System.Security.Cryptography.SHA256CryptoServiceProvider();
+#else
+                using var sha256 = System.Security.Cryptography.SHA256.Create();
+#endif
+                return sha256.ComputeHash(source);
+            }
+        }
+    }
 }
 #endif
 #if NET35 || NET45
