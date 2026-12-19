@@ -46,6 +46,8 @@ namespace DataAccessTracing.Diagnostics
         private RepeatedQueryCounter? _repeatedQueryCounter;
 
         // 閉じている場合は null を返す。検出が無効の場合は作成しないよう、最初に数えるときに作成する。
+        // スコープと違い Interlocked で作成しないのは、 ADO.NET の接続は複数のスレッドから同時に使わない前提で、
+        // 数えるのは実行を開始するときの同期部分のため (MARS で非同期に並行実行しても、数える処理は順に動く)。
         internal RepeatedQueryCounter? RepeatedQueryCounter
             => _isOpen ? _repeatedQueryCounter ??= new() : null;
 #endif
