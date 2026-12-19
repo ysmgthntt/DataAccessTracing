@@ -24,7 +24,7 @@
         /// </summary>
         /// <remarks>
         /// Values include input parameter values and literals embedded in the command text.
-        /// This is at most <see cref="ExecutionCount"/>, and 1 when all executions used the same values.
+        /// This value ranges from 1 to <see cref="ExecutionCount"/>.
         /// The count is approximate: values are compared in order as formatted strings (binary values by their first 32 bytes and length),
         /// so values split differently across multiple IN lists or named parameters added in a different order may be miscounted.
         /// </remarks>
