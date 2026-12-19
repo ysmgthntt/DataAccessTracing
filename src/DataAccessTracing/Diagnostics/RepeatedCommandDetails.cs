@@ -14,6 +14,9 @@
         /// <summary>
         /// Gets the number of executions of the same query, including this one.
         /// </summary>
+        /// <remarks>
+        /// Executions are counted when they start, so executions that failed are also included.
+        /// </remarks>
         public int ExecutionCount { get; }
 
         /// <summary>
@@ -21,7 +24,9 @@
         /// </summary>
         /// <remarks>
         /// Values include input parameter values and literals embedded in the command text.
-        /// This is equal to <see cref="ExecutionCount"/> when every execution used different values, and 1 when all used the same values.
+        /// This is at most <see cref="ExecutionCount"/>, and 1 when all executions used the same values.
+        /// The count is approximate: values are compared in order as formatted strings (binary values by their first 32 bytes and length),
+        /// so values split differently across multiple IN lists or named parameters added in a different order may be miscounted.
         /// </remarks>
         public int DistinctParameterCount { get; }
 

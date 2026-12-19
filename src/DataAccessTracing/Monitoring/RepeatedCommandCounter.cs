@@ -73,6 +73,16 @@ namespace DataAccessTracing.Monitoring
             // 数えている形は entry を返す。まだない形は、上限に達していなければ entry を null にして true を返す。
             bool IsCountable(out Entry? entry) => _entries.TryGetValue(key, out entry) || _entries.Count < Capacity;
         }
+
+        // 通知前の値のキーを消す。回数と、通知済みかどうか (ValueKeys が null か) は残す。
+        internal void ClearValueKeys()
+        {
+            lock (_entries)
+            {
+                foreach (var entry in _entries.Values)
+                    entry.ValueKeys?.Clear();
+            }
+        }
     }
 }
 #endif

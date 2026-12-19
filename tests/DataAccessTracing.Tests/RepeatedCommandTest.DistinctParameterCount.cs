@@ -253,6 +253,27 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void ScopeReleasesValueKeysWhenDisposed()
+        {
+            var context = new TracingContext(CreateTraceHandler((_) => Assert.Fail()), repeatedCommandThreshold: 3);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+            var scope = DataAccessTrace.BeginScope();
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0", 1);
+            ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0", 2);
+            scope.Dispose();
+
+            // 通知前の値 (マスキング前のパラメーターの値を含む) は消し、回数は残す。
+            var counter = scope.GetPrivateFieldValue<RepeatedCommandCounter>("_repeatedCommandCounter");
+            var entries = counter!.GetPrivateFieldValue<IDictionary>("_entries");
+            object entry = entries!["SELECT A FROM T WHERE X = @p0"]!;
+            var valueKeys = (ICollection<string>?)entry.GetType().GetProperty("ValueKeys", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null);
+            Assert.NotNull(valueKeys);
+            Assert.Empty(valueKeys);
+            Assert.Equal(2, entry.GetType().GetProperty("Count", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null));
+        }
+
+        [Fact]
         public void CounterDoesNotCreateValueKeyBeyondCapacity()
         {
             var counter = new RepeatedCommandCounter();

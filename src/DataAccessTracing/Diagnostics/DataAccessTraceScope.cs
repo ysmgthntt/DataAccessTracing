@@ -37,10 +37,20 @@ namespace DataAccessTracing.Diagnostics
         private volatile bool _isDisposed;
         internal bool IsDisposed => _isDisposed;
 
+        private RepeatedCommandCounter? _repeatedCommandCounter;
+
         // N+1 問題の検出が無効の場合は作成しないよう、最初に数えるときに作成する。
         // 並行して最初に数えた場合も同じカウンターを使うよう、先に設定されたものを使う。
         internal RepeatedCommandCounter RepeatedCommandCounter
-            => field ?? Interlocked.CompareExchange(ref field, new(), null) ?? field;
+        {
+            get
+            {
+                if (_repeatedCommandCounter is { } counter)
+                    return counter;
+                counter = new();
+                return Interlocked.CompareExchange(ref _repeatedCommandCounter, counter, null) ?? counter;
+            }
+        }
 
         /// <summary>
         /// Gets the current scope.
@@ -70,6 +80,11 @@ namespace DataAccessTracing.Diagnostics
         public void Dispose()
         {
             _isDisposed = true;
+
+            // 破棄後は数えないため、通知前の値のキー (マスキング前のパラメーターの値を含む) を手放す。
+            // スコープへの参照が残っていても (RepeatedCommandDetails.Scope の保存など)、値を持ち続けないようにする。
+            // 破棄の時点で実行中のクエリが、この後でキーを加えることはあるが、その実行の分だけのため許容する。
+            _repeatedCommandCounter?.ClearValueKeys();
 
             // 外側のスコープを先に破棄した場合や Create で作成したスコープでは、現在のスコープは別物のため変えない。
             if (ScopeStorage.Current != this)

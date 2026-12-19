@@ -271,7 +271,7 @@ namespace DataAccessTracing.Tests
             ExecuteScalar(connection, "SELECT A FROM T");
             ExecuteScalar(connection, "SELECT A FROM T");
             Assert.Null(connection.Info.GetPrivateFieldValue<object>("_repeatedCommandCounter"));
-            Assert.Null(scope.GetPrivateFieldValue<object>("<RepeatedCommandCounter>k__BackingField"));
+            Assert.Null(scope.GetPrivateFieldValue<object>("_repeatedCommandCounter"));
         }
 
         [Fact]
