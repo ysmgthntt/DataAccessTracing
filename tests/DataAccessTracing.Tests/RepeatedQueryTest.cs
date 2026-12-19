@@ -7,9 +7,9 @@ using DataAccessTracing.Tests.Mocks;
 namespace DataAccessTracing.Tests
 {
     // ScopeResolver はグローバルな設定のため、このテストでは設定せず、BeginScope だけを使う。
-    public partial class RepeatedCommandTest
+    public partial class RepeatedQueryTest
     {
-        private static TestTraceHandler CreateTraceHandler(Action<RepeatedCommandDetails> detected)
+        private static TestTraceHandler CreateTraceHandler(Action<RepeatedQueryDetails> detected)
             => new()
             {
                 ConnectionOpened = (_) => { },
@@ -17,7 +17,7 @@ namespace DataAccessTracing.Tests
                 CommandExecuting = (_) => { },
                 CommandExecuted = (_) => { },
                 DataReaderClosed = (_) => { },
-                RepeatedCommandDetected = detected,
+                RepeatedQueryDetected = detected,
             };
 
         private static TracingConnection CreateConnection(TestConnection innerConnection, TracingContext context, bool open = true)
@@ -83,8 +83,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DetectedPerConnectionOutsideScope()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -110,14 +110,14 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void CountIsResetWhenConnectionIsReopened()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
             ExecuteScalar(connection, "SELECT A FROM T");
             connection.Close();
-            Assert.Null(connection.Info.GetPrivateFieldValue<object>("_repeatedCommandCounter"));
+            Assert.Null(connection.Info.GetPrivateFieldValue<object>("_repeatedQueryCounter"));
             connection.Open();
             ExecuteScalar(connection, "SELECT A FROM T");
             Assert.Empty(detected);
@@ -135,8 +135,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void CountIsResetWhenConnectionIsReopenedWithoutClose()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -153,8 +153,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DifferentShapesAreCountedSeparately()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -171,8 +171,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void LiteralOnlyDifferencesAreCountedAsSameShape()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -189,8 +189,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void NonTextCommandsAreCountedByCommandText()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -206,8 +206,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ReaderAndScalarAreCountedTogether()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -225,8 +225,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void NonQueryIsNotCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             using var command = connection.CreateCommand();
@@ -242,8 +242,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void BatchIsNotCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 1);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 1);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             using var scope = DataAccessTrace.BeginScope();
@@ -270,15 +270,15 @@ namespace DataAccessTracing.Tests
 
             ExecuteScalar(connection, "SELECT A FROM T");
             ExecuteScalar(connection, "SELECT A FROM T");
-            Assert.Null(connection.Info.GetPrivateFieldValue<object>("_repeatedCommandCounter"));
-            Assert.Null(scope.GetPrivateFieldValue<object>("_repeatedCommandCounter"));
+            Assert.Null(connection.Info.GetPrivateFieldValue<object>("_repeatedQueryCounter"));
+            Assert.Null(scope.GetPrivateFieldValue<object>("_repeatedQueryCounter"));
         }
 
         [Fact]
         public void FillOnOpenConnectionIsCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection() { ExecuteReaderDataTable = new DataTable() };
             using var connection = CreateConnection(innerConnection, context);
 
@@ -294,8 +294,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void FillSchemaIsCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             var schema = new DataTable();
             schema.Columns.Add("A", typeof(int));
             using var innerConnection = new TestConnection() { ExecuteReaderDataTable = schema };
@@ -311,8 +311,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DataAdapterUpdateIsNotCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             int readerCount = 0;
@@ -333,8 +333,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DataAdapterUpdateWithCommandReplacedInRowUpdatingIsNotCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             using var command = connection.CreateCommand();
@@ -356,8 +356,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void CommandRemovedFromAdapterDuringUpdateIsCountedAfterUpdate()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             using var command = CreateReturningInsertCommand(connection, () => { });
@@ -400,7 +400,7 @@ namespace DataAccessTracing.Tests
         }
 
         // Update の後の通常の ExecuteReader は、 Update の分を含めずに、閾値 2 で通知される。
-        private static void AssertReaderIsCountedAfterUpdate(DbCommand command, List<RepeatedCommandDetails> detected)
+        private static void AssertReaderIsCountedAfterUpdate(DbCommand command, List<RepeatedQueryDetails> detected)
         {
             using (command.ExecuteReader())
             {
@@ -432,14 +432,14 @@ namespace DataAccessTracing.Tests
                     events.Add("Executed");
                     executionInfo = info;
                 },
-                RepeatedCommandDetected = (_) =>
+                RepeatedQueryDetected = (_) =>
                 {
                     events.Add("Detected");
                     // ハンドラーの処理時間は実行時間に含めない。
                     stopwatch!.Advance(TimeSpan.FromSeconds(1));
                 },
             };
-            var context = new TracingContext(traceHandler, repeatedCommandThreshold: 1, stopwatchFactory: () => stopwatch = new TestStopwatch());
+            var context = new TracingContext(traceHandler, repeatedQueryThreshold: 1, stopwatchFactory: () => stopwatch = new TestStopwatch());
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             using var command = connection.CreateCommand();
@@ -460,7 +460,7 @@ namespace DataAccessTracing.Tests
         public void HandlerExceptionPreventsExecution()
         {
             var exception = new InvalidOperationException();
-            var context = new TracingContext(CreateTraceHandler((_) => throw exception), repeatedCommandThreshold: 1);
+            var context = new TracingContext(CreateTraceHandler((_) => throw exception), repeatedQueryThreshold: 1);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             using var command = connection.CreateCommand();
@@ -476,8 +476,8 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task AsyncQueriesAreCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             using var command = connection.CreateCommand();

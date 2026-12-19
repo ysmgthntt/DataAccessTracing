@@ -4,7 +4,7 @@
     /// Provides details about a query that has been executed repeatedly.
     /// </summary>
     // 実験中
-    internal sealed class RepeatedCommandDetails
+    internal sealed class RepeatedQueryDetails
     {
         /// <summary>
         /// Gets information about the command execution whose count reached the threshold.
@@ -28,7 +28,7 @@
         /// The count is approximate: values are compared in order as formatted strings (binary values by their first 32 bytes and length),
         /// so values split differently across multiple IN lists or named parameters added in a different order may be miscounted.
         /// </remarks>
-        public int DistinctParameterCount { get; }
+        public int DistinctParameterSetCount { get; }
 
         /// <summary>
         /// Gets the scope in which the executions were counted.
@@ -38,11 +38,11 @@
         /// </remarks>
         public DataAccessTraceScope? Scope { get; }
 
-        internal RepeatedCommandDetails(CommandExecutionInfo info, int executionCount, int distinctParameterCount, DataAccessTraceScope? scope)
+        internal RepeatedQueryDetails(CommandExecutionInfo info, int executionCount, int distinctParameterSetCount, DataAccessTraceScope? scope)
         {
             ExecutionInfo = info;
             ExecutionCount = executionCount;
-            DistinctParameterCount = distinctParameterCount;
+            DistinctParameterSetCount = distinctParameterSetCount;
             Scope = scope;
         }
     }

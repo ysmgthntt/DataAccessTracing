@@ -9,10 +9,10 @@
         internal const bool CommandTextValidation = false;
 #endif
 
-#if REPEATED_COMMAND_DETECTION
-        internal const bool RepeatedCommandDetection = true;
+#if REPEATED_QUERY_DETECTION
+        internal const bool RepeatedQueryDetection = true;
 #else
-        internal const bool RepeatedCommandDetection = false;
+        internal const bool RepeatedQueryDetection = false;
 #endif
 
 #if LITERAL_INSTEAD_OF_PARAMETER_DETECTION

@@ -238,7 +238,7 @@ namespace DataAccessTracing.Diagnostics
         }
 
         /// <summary>
-        /// Called when the same query has been executed <see cref="DataAccessTracingOptions.RepeatedCommandThreshold"/> times.
+        /// Called when the same query has been executed <see cref="DataAccessTracingOptions.RepeatedQueryThreshold"/> times.
         /// </summary>
         /// <param name="details">Details about the repeated query.</param>
         /// <remarks>
@@ -247,7 +247,7 @@ namespace DataAccessTracing.Diagnostics
         /// Repeated executions of the same query often indicate an N+1 query problem.
         /// </remarks>
         // 実験中
-        internal virtual void OnRepeatedCommandDetected(RepeatedCommandDetails details)
+        internal virtual void OnRepeatedQueryDetected(RepeatedQueryDetails details)
         {
         }
 

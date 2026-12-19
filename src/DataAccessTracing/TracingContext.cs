@@ -22,7 +22,7 @@ namespace DataAccessTracing
         TimeSpan longOpenConnectionThreshold = default,
         TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null,
-        int repeatedCommandThreshold = 0,
+        int repeatedQueryThreshold = 0,
 #if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         LiteralVariationTracker? literalVariationTracker = null,
 #endif
@@ -56,7 +56,7 @@ namespace DataAccessTracing
         internal TimeSpan LongOpenConnectionThreshold { get; } = longOpenConnectionThreshold;
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
-        internal int RepeatedCommandThreshold { get; } = repeatedCommandThreshold;
+        internal int RepeatedQueryThreshold { get; } = repeatedQueryThreshold;
 #if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         // null の場合はリテラル違いの検出を行わない。
         internal LiteralVariationTracker? LiteralVariationTracker { get; } = literalVariationTracker;
@@ -116,7 +116,7 @@ namespace DataAccessTracing
                 options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
                 options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold),
-                options.RepeatedCommandThreshold
+                options.RepeatedQueryThreshold
 #if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
                 , literalVariationTracker);
 #else

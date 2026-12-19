@@ -1,4 +1,4 @@
-﻿#if REPEATED_COMMAND_DETECTION
+﻿#if REPEATED_QUERY_DETECTION
 #if NET45
 using System.Runtime.Remoting;
 using System.Runtime.Remoting.Messaging;

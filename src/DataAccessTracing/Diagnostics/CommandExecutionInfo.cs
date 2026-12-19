@@ -237,7 +237,7 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
-#if REPEATED_COMMAND_DETECTION || LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if REPEATED_QUERY_DETECTION || LITERAL_INSTEAD_OF_PARAMETER_DETECTION
         // N+1 問題の検出とリテラル違いの検出で共有し、 1 回の実行で 1 度だけ作る。
         private CommandShape Shape => field ??= CommandShape.Create(CommandText);
 #endif
@@ -246,8 +246,8 @@ namespace DataAccessTracing.Diagnostics
         internal void Begin()
         {
             Validate();
-#if REPEATED_COMMAND_DETECTION
-            int threshold = _context.RepeatedCommandThreshold;
+#if REPEATED_QUERY_DETECTION
+            int threshold = _context.RepeatedQueryThreshold;
             // 0 の場合は N+1 問題の検出を行わない。
             if (_isQuery && threshold > 0)
                 CountRepeatedExecution(threshold);
@@ -332,22 +332,22 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
-#if REPEATED_COMMAND_DETECTION
+#if REPEATED_QUERY_DETECTION
         private void CountRepeatedExecution(int threshold)
         {
             // スコープがあればスコープ、なければ開いている接続ごとに数える。
             // 破棄済みのスコープ (破棄後も続く Fire-and-forget など) では、接続ごとにも戻さず数えない。
             var scope = DataAccessTraceScope.Current;
-            var counter = scope is null ? ConnectionInfo?.RepeatedCommandCounter
+            var counter = scope is null ? ConnectionInfo?.RepeatedQueryCounter
                 : scope.IsDisposed ? null
-                : scope.RepeatedCommandCounter;
+                : scope.RepeatedQueryCounter;
             if (counter is null)
                 return;
 
             // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
             string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
-            if (counter.Increment(key, threshold, GetValueKey, out int count, out int distinctCount))
-                _context.TraceHandler.OnRepeatedCommandDetected(new RepeatedCommandDetails(this, count, distinctCount, scope));
+            if (counter.Increment(key, threshold, GetValueKey, out int count, out int distinctParameterSetCount))
+                _context.TraceHandler.OnRepeatedQueryDetected(new RepeatedQueryDetails(this, count, distinctParameterSetCount, scope));
 
             // 値の組み合わせを区別するキー。リテラルの数に続けて、リテラルと入力パラメーターの値を「長さ:値」の形で並べる。
             // 値にどんな文字が含まれても組み合わせが混ざらないよう、区切り文字ではなく長さで区切る。

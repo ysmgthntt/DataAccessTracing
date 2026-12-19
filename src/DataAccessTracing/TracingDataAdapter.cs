@@ -351,7 +351,7 @@ namespace DataAccessTracing
 #endif
             }
 
-#if REPEATED_COMMAND_DETECTION
+#if REPEATED_QUERY_DETECTION
             // UpdatedRowSource が FirstReturnedRecord / Both の場合 (型付き DataSet の INSERT ...; SELECT ... など)、基底の Update は ExecuteReader を呼ぶ。
             // N+1 問題の検出でクエリとして数えないよう、 Update 中であることを示す。イベントハンドラーから入れ子で Update した場合のため、元の値に戻す。
             bool wasExecutingUpdate = TracingCommand.IsExecutingUpdate;

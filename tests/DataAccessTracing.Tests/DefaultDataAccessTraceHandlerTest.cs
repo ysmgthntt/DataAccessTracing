@@ -341,22 +341,22 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void OnRepeatedCommandDetectedWritesScopeAndCaller()
+        public void OnRepeatedQueryDetectedWritesScopeAndCaller()
         {
             var handler = new DefaultDataAccessTraceHandler();
-            var callerMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnRepeatedCommandDetectedWritesScopeAndCaller))!;
+            var callerMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnRepeatedQueryDetectedWritesScopeAndCaller))!;
             var info = CreateExecutionInfo(new TracingContext(handler), "SELECT A FROM T WHERE A = @a", callerMethod: callerMethod);
             using var scope = DataAccessTraceScope.Create("Request");
-            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedCommandDetected(new RepeatedCommandDetails(info, 5, 2, scope))));
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedQueryDetected(new RepeatedQueryDetails(info, 5, 2, scope))));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Repeated command detected Count: 5, Distinct Parameters: 2, Scope: Request ({scope.Id}), Execution Id: {info.ExecutionId}, "
-                + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnRepeatedCommandDetectedWritesScopeAndCaller)}{nl}"
+            Assert.Equal($"Repeated query detected Count: 5, Distinct Parameter Sets: 2, Scope: Request ({scope.Id}), Execution Id: {info.ExecutionId}, "
+                + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnRepeatedQueryDetectedWritesScopeAndCaller)}{nl}"
                 + "SELECT A FROM T WHERE A = @a", message);
         }
 
         [Fact]
-        public void OnRepeatedCommandDetectedWritesConnectionIdWithoutScope()
+        public void OnRepeatedQueryDetectedWritesConnectionIdWithoutScope()
         {
             var handler = new DefaultDataAccessTraceHandler();
             var context = new TracingContext(handler);
@@ -364,22 +364,22 @@ namespace DataAccessTracing.Tests
             var connectionId = connection.Open(null);
             var info = new CommandExecutionInfo(new CommandInfo(context), connection, null, "SELECT 1", CommandType.Text, new TestParameterCollection(),
                 "ExecuteScalar", null, context, new TestStopwatch());
-            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedCommandDetected(new RepeatedCommandDetails(info, 3, 1, null))));
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedQueryDetected(new RepeatedQueryDetails(info, 3, 1, null))));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Repeated command detected Count: 3, Distinct Parameters: 1, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
+            Assert.Equal($"Repeated query detected Count: 3, Distinct Parameter Sets: 1, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
         }
 
         [Fact]
-        public void OnRepeatedCommandDetectedWritesIdOfUnnamedScope()
+        public void OnRepeatedQueryDetectedWritesIdOfUnnamedScope()
         {
             var handler = new DefaultDataAccessTraceHandler();
             var info = CreateExecutionInfo(new TracingContext(handler), "SELECT 1");
             using var scope = DataAccessTraceScope.Create();
-            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedCommandDetected(new RepeatedCommandDetails(info, 2, 2, scope))));
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedQueryDetected(new RepeatedQueryDetails(info, 2, 2, scope))));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Repeated command detected Count: 2, Distinct Parameters: 2, Scope: {scope.Id}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
+            Assert.Equal($"Repeated query detected Count: 2, Distinct Parameter Sets: 2, Scope: {scope.Id}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
         }
 
         [Fact]

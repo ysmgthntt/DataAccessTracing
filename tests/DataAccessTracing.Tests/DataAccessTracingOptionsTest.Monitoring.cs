@@ -131,43 +131,43 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void RepeatedCommandThresholdIsDisabledByDefault()
+        public void RepeatedQueryThresholdIsDisabledByDefault()
         {
-            Assert.Equal(0, DataAccessTrace.DefaultOptions.RepeatedCommandThreshold);
-            Assert.Equal(0, new DataAccessTracingOptions().RepeatedCommandThreshold);
-            Assert.Equal(0, new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.RepeatedCommandThreshold);
+            Assert.Equal(0, DataAccessTrace.DefaultOptions.RepeatedQueryThreshold);
+            Assert.Equal(0, new DataAccessTracingOptions().RepeatedQueryThreshold);
+            Assert.Equal(0, new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.RepeatedQueryThreshold);
         }
 
         [Fact]
-        public void RepeatedCommandThresholdIsValidatedWhenSet()
+        public void RepeatedQueryThresholdIsValidatedWhenSet()
         {
-            var options = new DataAccessTracingOptions { RepeatedCommandThreshold = 10 };
-            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.RepeatedCommandThreshold = -1);
-            Assert.Equal(10, options.RepeatedCommandThreshold);
+            var options = new DataAccessTracingOptions { RepeatedQueryThreshold = 10 };
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.RepeatedQueryThreshold = -1);
+            Assert.Equal(10, options.RepeatedQueryThreshold);
 
-            options.RepeatedCommandThreshold = int.MaxValue;
-            Assert.Equal(int.MaxValue, options.RepeatedCommandThreshold);
-            options.RepeatedCommandThreshold = 0;
-            Assert.Equal(0, options.RepeatedCommandThreshold);
+            options.RepeatedQueryThreshold = int.MaxValue;
+            Assert.Equal(int.MaxValue, options.RepeatedQueryThreshold);
+            options.RepeatedQueryThreshold = 0;
+            Assert.Equal(0, options.RepeatedQueryThreshold);
 
-            Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.RepeatedCommandThreshold = -1);
-            Assert.Equal(0, DataAccessTrace.DefaultOptions.RepeatedCommandThreshold);
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.RepeatedQueryThreshold = -1);
+            Assert.Equal(0, DataAccessTrace.DefaultOptions.RepeatedQueryThreshold);
         }
 
         [Fact]
-        public void RepeatedCommandThresholdIsCopiedWhenFactoryIsCreated()
+        public void RepeatedQueryThresholdIsCopiedWhenFactoryIsCreated()
         {
-            var options = new DataAccessTracingOptions { RepeatedCommandThreshold = 10 };
-            Assert.Equal(10, new DataAccessTracingOptions(options).RepeatedCommandThreshold);
+            var options = new DataAccessTracingOptions { RepeatedQueryThreshold = 10 };
+            Assert.Equal(10, new DataAccessTracingOptions(options).RepeatedQueryThreshold);
 
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
-            options.RepeatedCommandThreshold = 0;
-            Assert.Equal(10, factory.ContextStore.Current.RepeatedCommandThreshold);
+            options.RepeatedQueryThreshold = 0;
+            Assert.Equal(10, factory.ContextStore.Current.RepeatedQueryThreshold);
             // パラメーター検証の切り替えで TracingContext が作り直されても維持される。
             factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
-            Assert.Equal(10, factory.ContextStore.Current.RepeatedCommandThreshold);
+            Assert.Equal(10, factory.ContextStore.Current.RepeatedQueryThreshold);
             // 既定値には影響しない。
-            Assert.Equal(0, DataAccessTrace.DefaultOptions.RepeatedCommandThreshold);
+            Assert.Equal(0, DataAccessTrace.DefaultOptions.RepeatedQueryThreshold);
         }
 
         [Fact]

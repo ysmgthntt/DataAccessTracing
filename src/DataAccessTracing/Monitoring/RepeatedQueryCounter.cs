@@ -1,10 +1,10 @@
-﻿#if REPEATED_COMMAND_DETECTION
+﻿#if REPEATED_QUERY_DETECTION
 namespace DataAccessTracing.Monitoring
 {
     // N+1 問題の検出で、形ごとのクエリの実行回数を数える。スコープと、スコープの外では開いている接続ごとに作成する。
     // 同じスコープのクエリは並行して実行されることがある (Task.WhenAll など) ため、ロックで同期する。
     // 回数はカウンターを破棄するまで持ち続ける (スコープの終了時に集計を通知できるようにするため)。
-    internal sealed class RepeatedCommandCounter
+    internal sealed class RepeatedQueryCounter
     {
         // メモリ使用量の上限。数えている形の数がこれに達したら新しい形は追加しない (数えている形は数え続ける)。
         // スコープの外では接続を開いている間ずっと数えるため、長時間開いた接続で形の違うクエリを大量に実行しても増え続けないようにする。
@@ -23,11 +23,11 @@ namespace DataAccessTracing.Monitoring
 
         // 回数を加え、通知が必要な場合は true を返す。通知はロックの外で行う。
         // 閾値の異なるコンテキストのクエリを同じスコープで数えても通知が 1 回になるよう、形ごとに通知済みかを持ち、閾値以上で初めて数えたときに通知する。
-        // distinctCount は通知する場合だけ値の組み合わせの数を設定し、それ以外は 0 にする。
+        // distinctParameterSetCount は通知する場合だけ値の組み合わせの数を設定し、それ以外は 0 にする。
         // 上限に達して数えられない形は、count も 0 にして false を返す。
-        internal bool Increment(string key, int threshold, Func<string> getValueKey, out int count, out int distinctCount)
+        internal bool Increment(string key, int threshold, Func<string> getValueKey, out int count, out int distinctParameterSetCount)
         {
-            distinctCount = 0;
+            distinctParameterSetCount = 0;
 
             // 値のキーは書式化の手間がかかるため、数えない形 (上限を超えた新しい形) と通知済みの形では作らない。
             lock (_entries)
@@ -65,7 +65,7 @@ namespace DataAccessTracing.Monitoring
                 valueKeys.Add(valueKey);
                 if (count < threshold)
                     return false;
-                distinctCount = valueKeys.Count;
+                distinctParameterSetCount = valueKeys.Count;
                 entry.ValueKeys = null;
                 return true;
             }

@@ -283,7 +283,7 @@ namespace DataAccessTracing
             }
         }
 
-#if REPEATED_COMMAND_DETECTION
+#if REPEATED_QUERY_DETECTION
         /// <summary>
         /// Begins a scope and makes it current until it is disposed.
         /// </summary>

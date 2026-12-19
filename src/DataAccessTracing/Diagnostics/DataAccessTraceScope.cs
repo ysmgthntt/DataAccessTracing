@@ -3,7 +3,7 @@ using DataAccessTracing.Monitoring;
 
 namespace DataAccessTracing.Diagnostics
 {
-#if REPEATED_COMMAND_DETECTION
+#if REPEATED_QUERY_DETECTION
     /// <summary>
     /// Represents a unit of data access, such as a web request or a batch job.
     /// </summary>
@@ -37,18 +37,18 @@ namespace DataAccessTracing.Diagnostics
         private volatile bool _isDisposed;
         internal bool IsDisposed => _isDisposed;
 
-        private RepeatedCommandCounter? _repeatedCommandCounter;
+        private RepeatedQueryCounter? _repeatedQueryCounter;
 
         // N+1 問題の検出が無効の場合は作成しないよう、最初に数えるときに作成する。
         // 並行して最初に数えた場合も同じカウンターを使うよう、先に設定されたものを使う。
-        internal RepeatedCommandCounter RepeatedCommandCounter
+        internal RepeatedQueryCounter RepeatedQueryCounter
         {
             get
             {
-                if (_repeatedCommandCounter is { } counter)
+                if (_repeatedQueryCounter is { } counter)
                     return counter;
                 counter = new();
-                return Interlocked.CompareExchange(ref _repeatedCommandCounter, counter, null) ?? counter;
+                return Interlocked.CompareExchange(ref _repeatedQueryCounter, counter, null) ?? counter;
             }
         }
 
@@ -82,9 +82,9 @@ namespace DataAccessTracing.Diagnostics
             _isDisposed = true;
 
             // 破棄後は数えないため、通知前の値のキー (マスキング前のパラメーターの値を含む) を手放す。
-            // スコープへの参照が残っていても (RepeatedCommandDetails.Scope の保存など)、値を持ち続けないようにする。
+            // スコープへの参照が残っていても (RepeatedQueryDetails.Scope の保存など)、値を持ち続けないようにする。
             // 破棄の時点で実行中のクエリが、この後でキーを加えることはあるが、その実行の分だけのため許容する。
-            _repeatedCommandCounter?.ClearValueKeys();
+            _repeatedQueryCounter?.ClearValueKeys();
 
             // 外側のスコープを先に破棄した場合や Create で作成したスコープでは、現在のスコープは別物のため変えない。
             if (ScopeStorage.Current != this)
@@ -97,7 +97,7 @@ namespace DataAccessTracing.Diagnostics
         }
     }
 #else
-    // RepeatedCommandDetails.Scope と DataAccessTracingOptions の XML コメントから参照されるため、型だけ残す。
+    // RepeatedQueryDetails.Scope と DataAccessTracingOptions の XML コメントから参照されるため、型だけ残す。
     internal sealed class DataAccessTraceScope
     {
     }

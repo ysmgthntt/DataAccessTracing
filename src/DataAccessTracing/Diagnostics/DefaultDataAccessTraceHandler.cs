@@ -186,15 +186,15 @@ namespace DataAccessTracing.Diagnostics
         }
 #endif
 
-#if REPEATED_COMMAND_DETECTION
+#if REPEATED_QUERY_DETECTION
         /// <inheritdoc />
         // 実験中
-        internal override void OnRepeatedCommandDetected(RepeatedCommandDetails details)
+        internal override void OnRepeatedQueryDetected(RepeatedQueryDetails details)
         {
             var info = details.ExecutionInfo;
             var scope = details.Scope;
             string scopeText = scope is null ? "" : scope.Name is null ? $", Scope: {scope.Id}" : $", Scope: {scope.Name} ({scope.Id})";
-            Trace.WriteLine($"Repeated command detected Count: {details.ExecutionCount}, Distinct Parameters: {details.DistinctParameterCount}{scopeText}{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
+            Trace.WriteLine($"Repeated query detected Count: {details.ExecutionCount}, Distinct Parameter Sets: {details.DistinctParameterSetCount}{scopeText}{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
         }
 #endif
 

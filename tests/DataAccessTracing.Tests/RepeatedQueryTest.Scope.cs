@@ -4,15 +4,15 @@ using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
 {
-    public partial class RepeatedCommandTest
+    public partial class RepeatedQueryTest
     {
         // ---- スコープ ----
 
         [Fact]
         public void QueryPerOpenCloseIsDetectedOnlyInScope()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context, open: false);
 
@@ -41,8 +41,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void FillOnClosedConnectionIsDetectedOnlyInScope()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection() { ExecuteReaderDataTable = new DataTable() };
             using var connection = CreateConnection(innerConnection, context, open: false);
 
@@ -61,8 +61,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DataSourceCommandIsDetectedOnlyInScope()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var options = new DataAccessTracingOptions { TraceHandler = CreateTraceHandler(detected.Add), RepeatedCommandThreshold = 2 };
+            var detected = new List<RepeatedQueryDetails>();
+            var options = new DataAccessTracingOptions { TraceHandler = CreateTraceHandler(detected.Add), RepeatedQueryThreshold = 2 };
             // DbDataSource の既定のコマンドは、実行ごとに内部で接続を開いて閉じる。
             using var innerDataSource = new DefaultTestDataSource();
             using var dataSource = new TracingDataSource(innerDataSource, options);
@@ -89,8 +89,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ScopeCountIsSeparateFromConnectionCount()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -108,12 +108,12 @@ namespace DataAccessTracing.Tests
         public void NotifiedOnceInScopeAfterReachingFirstThreshold()
         {
             // 閾値の異なるコンテキストのクエリを同じスコープで数えても、形ごとの通知は 1 回だけ。
-            var detected = new List<RepeatedCommandDetails>();
+            var detected = new List<RepeatedQueryDetails>();
             var handler = CreateTraceHandler(detected.Add);
             using var innerA = new TestConnection();
-            using var connectionA = CreateConnection(innerA, new TracingContext(handler, repeatedCommandThreshold: 2));
+            using var connectionA = CreateConnection(innerA, new TracingContext(handler, repeatedQueryThreshold: 2));
             using var innerB = new TestConnection();
-            using var connectionB = CreateConnection(innerB, new TracingContext(handler, repeatedCommandThreshold: 3));
+            using var connectionB = CreateConnection(innerB, new TracingContext(handler, repeatedQueryThreshold: 3));
 
             using var scope = DataAccessTrace.BeginScope();
             ExecuteScalar(connectionA, "SELECT A FROM T");
@@ -128,13 +128,13 @@ namespace DataAccessTracing.Tests
         public void NotifiedInScopeWhenCountAlreadyExceedsLowerThreshold()
         {
             // 低い閾値のコンテキストで実行した時点で、回数がすでに閾値を超えていても 1 回通知する。
-            var detected = new List<RepeatedCommandDetails>();
+            var detected = new List<RepeatedQueryDetails>();
             var handler = CreateTraceHandler(detected.Add);
             using var innerA = new TestConnection();
             // 3 回目では A の閾値に達しないため、実行したコマンドの閾値 (B) で判定した場合だけ通知される。
-            using var connectionA = CreateConnection(innerA, new TracingContext(handler, repeatedCommandThreshold: 5));
+            using var connectionA = CreateConnection(innerA, new TracingContext(handler, repeatedQueryThreshold: 5));
             using var innerB = new TestConnection();
-            using var connectionB = CreateConnection(innerB, new TracingContext(handler, repeatedCommandThreshold: 2));
+            using var connectionB = CreateConnection(innerB, new TracingContext(handler, repeatedQueryThreshold: 2));
 
             using var scope = DataAccessTrace.BeginScope();
             ExecuteScalar(connectionA, "SELECT A FROM T");
@@ -155,8 +155,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void NestedScopeCountsOnlyInInnermostScope()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 3);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
@@ -184,8 +184,8 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task DisposedScopeIsNotCounted()
         {
-            var detected = new List<RepeatedCommandDetails>();
-            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedCommandThreshold: 2);
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
             var started = new TaskCompletionSource<bool>();
@@ -207,7 +207,7 @@ namespace DataAccessTracing.Tests
 
             // 破棄済みのスコープでは、開いている接続の単位にも戻さずに数えない。
             Assert.Empty(detected);
-            Assert.Null(connection.Info.GetPrivateFieldValue<object>("_repeatedCommandCounter"));
+            Assert.Null(connection.Info.GetPrivateFieldValue<object>("_repeatedQueryCounter"));
         }
 #else
         public void DisposedScopeIsNotCounted() { }
@@ -217,13 +217,13 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task ParallelQueriesInScopeAreNotifiedOnce()
         {
-            var detected = new List<RepeatedCommandDetails>();
+            var detected = new List<RepeatedQueryDetails>();
             var traceHandler = CreateTraceHandler(details =>
             {
                 lock (detected)
                     detected.Add(details);
             });
-            var context = new TracingContext(traceHandler, repeatedCommandThreshold: 2);
+            var context = new TracingContext(traceHandler, repeatedQueryThreshold: 2);
             const int Count = 20;
 
             using var scope = DataAccessTrace.BeginScope();
