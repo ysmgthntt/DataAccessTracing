@@ -77,6 +77,10 @@ namespace DataAccessTracing.Diagnostics
         /// <summary>
         /// Ends the scope and restores its parent as the current scope.
         /// </summary>
+        /// <remarks>
+        /// Executions by code that still runs in this scope after disposal, such as fire-and-forget operations,
+        /// are no longer counted, either in this scope or per connection.
+        /// </remarks>
         public void Dispose()
         {
             _isDisposed = true;
