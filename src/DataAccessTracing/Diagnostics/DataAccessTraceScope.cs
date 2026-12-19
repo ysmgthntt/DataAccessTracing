@@ -85,8 +85,8 @@ namespace DataAccessTracing.Diagnostics
         {
             _isDisposed = true;
 
-            // 破棄後は数えないため、通知前の値のキー (マスキング前のパラメーターの値を含む) を手放す。
-            // スコープへの参照が残っていても (RepeatedQueryDetails.Scope の保存など)、値を持ち続けないようにする。
+            // 破棄後は数えないため、通知前の値のキー (ハッシュ) を手放す。
+            // スコープへの参照が残っていても (RepeatedQueryDetails.Scope の保存など)、キーのメモリを持ち続けないようにする。
             // 破棄の時点で実行中のクエリが、この後でキーを加えることはある。そのクエリで閾値に達すると、
             // 破棄後に値の組み合わせの数を少なく数えて通知するが、破棄の前に数え始めた実行に限られ、まれなため許容する。
             _repeatedQueryCounter?.ClearValueKeys();

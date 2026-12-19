@@ -262,7 +262,7 @@ namespace DataAccessTracing.Tests
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0", 2);
             scope.Dispose();
 
-            // 通知前の値 (マスキング前のパラメーターの値を含む) は消し、回数は残す。
+            // 通知前の値のキー (ハッシュ) は消し、回数は残す。
             var counter = scope.GetPrivateFieldValue<RepeatedQueryCounter>("_repeatedQueryCounter");
             var entries = counter!.GetPrivateFieldValue<IDictionary>("_entries");
             object entry = entries!["SELECT A FROM T WHERE X = @p0"]!;
