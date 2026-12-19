@@ -99,14 +99,19 @@ namespace DataAccessTracing.Tests
         {
             var options = new DataAccessTracingOptions { OpenConnectionCountThreshold = 50 };
             Assert.Throws<ArgumentOutOfRangeException>("value", () => options.OpenConnectionCountThreshold = -1);
+            // 1 は接続を開くたびに通知されるため、受け付けない。
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.OpenConnectionCountThreshold = 1);
             Assert.Equal(50, options.OpenConnectionCountThreshold);
 
+            options.OpenConnectionCountThreshold = 2;
+            Assert.Equal(2, options.OpenConnectionCountThreshold);
             options.OpenConnectionCountThreshold = int.MaxValue;
             Assert.Equal(int.MaxValue, options.OpenConnectionCountThreshold);
             options.OpenConnectionCountThreshold = 0;
             Assert.Equal(0, options.OpenConnectionCountThreshold);
 
             Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.OpenConnectionCountThreshold = -1);
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.OpenConnectionCountThreshold = 1);
             Assert.Equal(0, DataAccessTrace.DefaultOptions.OpenConnectionCountThreshold);
         }
 
@@ -143,14 +148,19 @@ namespace DataAccessTracing.Tests
         {
             var options = new DataAccessTracingOptions { RepeatedQueryThreshold = 10 };
             Assert.Throws<ArgumentOutOfRangeException>("value", () => options.RepeatedQueryThreshold = -1);
+            // 1 回だけの実行は繰り返しではないため、 1 は受け付けない。
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => options.RepeatedQueryThreshold = 1);
             Assert.Equal(10, options.RepeatedQueryThreshold);
 
+            options.RepeatedQueryThreshold = 2;
+            Assert.Equal(2, options.RepeatedQueryThreshold);
             options.RepeatedQueryThreshold = int.MaxValue;
             Assert.Equal(int.MaxValue, options.RepeatedQueryThreshold);
             options.RepeatedQueryThreshold = 0;
             Assert.Equal(0, options.RepeatedQueryThreshold);
 
             Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.RepeatedQueryThreshold = -1);
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => DataAccessTrace.DefaultOptions.RepeatedQueryThreshold = 1);
             Assert.Equal(0, DataAccessTrace.DefaultOptions.RepeatedQueryThreshold);
         }
 

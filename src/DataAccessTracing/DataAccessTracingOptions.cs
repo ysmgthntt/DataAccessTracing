@@ -472,16 +472,18 @@ namespace DataAccessTracing
         /// Data sources created by a tracing factory share its count. This count is a diagnostic aid for problems such as connection leaks, not an exact count of all connections.
         /// When the count reaches the threshold, <see cref="DataAccessTraceHandler.OnTooManyOpenConnectionsDetected"/> is called.
         /// Another notification is made when the count reaches the threshold again after dropping to half the threshold or below.
+        /// A value other than 0 must be 2 or greater. For example, 2 detects a second connection opened while another one is open.
         /// </remarks>
-        /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or 1.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         public int OpenConnectionCountThreshold
         {
             get;
             set
             {
-                if (value < 0)
-                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative.");
+                // 1 は接続を開くたびに通知され、「この数を超えたら通知」と解釈した誤設定であることが多いため、受け付けない。
+                if (value is < 0 or 1)
+                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must be 0 (disabled) or 2 or greater.");
                 ThrowIfDefaultFrozen();
                 field = value;
             }
@@ -492,11 +494,12 @@ namespace DataAccessTracing
         /// to detect the N+1 query problem, where a query is executed repeatedly, such as once per item in a loop.
         /// </summary>
         /// <remarks>
-        /// The default is 0, which disables detection. Queries are counted by command text with literals normalized, in the current <see cref="DataAccessTraceScope"/>,
+        /// The default is 0, which disables detection. Otherwise, the value must be 2 or greater, because a single execution is not repeated.
+        /// Queries are counted by command text with literals normalized, in the current <see cref="DataAccessTraceScope"/>,
         /// or per open connection outside a scope. Commands without a connection, such as those created by a data source, and fills on a closed connection are counted only in a scope.
         /// <see cref="DataAccessTraceHandler.OnRepeatedQueryDetected"/> is called once per command shape and counting range, on the first execution whose count reaches or exceeds the executing command's threshold.
         /// </remarks>
-        /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or 1.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
         // 実験中
         internal int RepeatedQueryThreshold
@@ -504,8 +507,9 @@ namespace DataAccessTracing
             get;
             set
             {
-                if (value < 0)
-                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must not be negative.");
+                // 1 は初回の実行で通知され、「この回数を超えたら通知」と解釈した誤設定であることが多いため、受け付けない。
+                if (value is < 0 or 1)
+                    throw new ArgumentOutOfRangeException(nameof(value), "The threshold must be 0 (disabled) or 2 or greater.");
                 ThrowIfDefaultFrozen();
                 field = value;
             }

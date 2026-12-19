@@ -244,6 +244,8 @@ var options = new DataAccessTracingOptions
 var factory = new TracingProviderFactory(SqlClientFactory.Instance, options);
 ```
 
+`OpenConnectionCountThreshold` is the number of connections at which the notification is made, not the number of connections allowed. It must be `0` (disabled) or `2` or greater; for example, `2` detects a second connection opened while another one is open.
+
 The trace handler is notified through `OnLongOpenConnectionDetected`, `OnTooManyOpenConnectionsDetected`, and `OnLongRunningTransactionDetected`. The long open connection and long running transaction notifications are made on a thread pool thread, so a custom trace handler must be thread-safe. `ConnectionInfo.OpenMethod` contains the method that called `Open()`, which helps locate code that leaves the connection open.
 
 > [!NOTE]
