@@ -4,14 +4,14 @@ namespace DataAccessTracing.Tests
 {
     public class DataAccessTraceScopeTest
     {
-        // ScopeResolver はグローバルな設定のため、テストごとに設定し直すと並列実行中の他のテストと干渉する。
+        // DataAccessTraceScope.Resolver はグローバルな設定のため、テストごとに設定し直すと並列実行中の他のテストと干渉する。
         // そこで、スレッドごとの値を返す Resolver を一度だけ設定し、各テストは自分のスレッドの値だけを変える (既定は null のため、他のテストには影響しない)。
         private static class ThreadScopeResolver
         {
             [ThreadStatic]
             private static DataAccessTraceScope? s_scope;
 
-            static ThreadScopeResolver() => DataAccessTrace.ScopeResolver = () => s_scope;
+            static ThreadScopeResolver() => DataAccessTraceScope.Resolver = () => s_scope;
 
             public static void Run(DataAccessTraceScope? scope, Action action)
             {

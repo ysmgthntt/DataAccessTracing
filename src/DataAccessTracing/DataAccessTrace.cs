@@ -300,18 +300,6 @@ namespace DataAccessTracing
             ScopeStorage.Current = scope;
             return scope;
         }
-
-        /// <summary>
-        /// Gets or sets the function that returns the current scope when no scope has been begun by <see cref="BeginScope"/>.
-        /// </summary>
-        /// <remarks>
-        /// Use this with <see cref="DataAccessTraceScope.Create"/> when a scope cannot enclose the code,
-        /// such as a scope stored in <c>HttpContext.Items</c> between <c>BeginRequest</c> and <c>EndRequest</c> in ASP.NET.
-        /// The function should return <see langword="null"/> when there is no scope, because an exception it throws propagates to the executing command.
-        /// Unlike other settings, it can be set even after providers have been replaced.
-        /// </remarks>
-        // 実験中
-        internal static Func<DataAccessTraceScope?>? ScopeResolver { get; set; }
 #endif
     }
 }

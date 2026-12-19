@@ -6,7 +6,7 @@ using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
 {
-    // ScopeResolver はグローバルな設定のため、このテストでは設定せず、BeginScope だけを使う。
+    // DataAccessTraceScope.Resolver はグローバルな設定のため、このテストでは設定せず、BeginScope だけを使う。
     public partial class RepeatedQueryTest
     {
         private static TestTraceHandler CreateTraceHandler(Action<RepeatedQueryDetails> detected)

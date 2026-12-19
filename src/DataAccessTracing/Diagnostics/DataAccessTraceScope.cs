@@ -9,7 +9,7 @@ namespace DataAccessTracing.Diagnostics
     /// </summary>
     /// <remarks>
     /// Use <see cref="DataAccessTrace.BeginScope"/> to make a scope current for the enclosed code, including asynchronous code.
-    /// When the start and end are separate events, use <see cref="Create"/> together with <see cref="DataAccessTrace.ScopeResolver"/>.
+    /// When the start and end are separate events, use <see cref="Create"/> together with <see cref="Resolver"/>.
     /// </remarks>
     // 実験中
     internal sealed class DataAccessTraceScope : IDisposable
@@ -57,10 +57,20 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         /// <remarks>
         /// Returns the scope begun by <see cref="DataAccessTrace.BeginScope"/> in the current flow, even if it has been disposed.
-        /// If there is none, returns the result of <see cref="DataAccessTrace.ScopeResolver"/>.
+        /// If there is none, returns the result of <see cref="Resolver"/>.
         /// </remarks>
         public static DataAccessTraceScope? Current
-            => ScopeStorage.Current ?? DataAccessTrace.ScopeResolver?.Invoke();
+            => ScopeStorage.Current ?? Resolver?.Invoke();
+
+        /// <summary>
+        /// Gets or sets the function that returns the current scope when no scope has been begun by <see cref="DataAccessTrace.BeginScope"/>.
+        /// </summary>
+        /// <remarks>
+        /// Use this with <see cref="Create"/> when a scope cannot enclose the code,
+        /// such as a scope stored in <c>HttpContext.Items</c> between <c>BeginRequest</c> and <c>EndRequest</c> in ASP.NET.
+        /// The function should return <see langword="null"/> when there is no scope, because an exception it throws propagates to the executing command.
+        /// </remarks>
+        public static Func<DataAccessTraceScope?>? Resolver { get; set; }
 
         /// <summary>
         /// Creates a scope without making it current.
@@ -69,7 +79,7 @@ namespace DataAccessTracing.Diagnostics
         /// <returns>The created scope.</returns>
         /// <remarks>
         /// Use this method when the start and end of the scope are separate events, such as <c>BeginRequest</c> and <c>EndRequest</c> in ASP.NET,
-        /// and return the scope from <see cref="DataAccessTrace.ScopeResolver"/>.
+        /// and return the scope from <see cref="Resolver"/>.
         /// </remarks>
         public static DataAccessTraceScope Create(string? name = null)
             => new(name, parent: null);
