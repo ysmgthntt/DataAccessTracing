@@ -32,6 +32,8 @@ namespace DataAccessTracing.Formatting
         internal string Text { get; }
 
         // 置き換えたリテラルの元の文字列 (N'abc' などの接頭辞を含む) を、現れた順に並べたもの。
+        // IN リストの境界は持たないため、 A IN (1, 2) AND B IN (3) と A IN (1) AND B IN (2, 3) のように、複数のリストの間で値の配分だけが違うコマンドは区別できない。
+        // 同じ形のまま複数のリストの長さが変わる SQL はまれで、境界を持たせても改善は小さいため、許容する。
         internal string[] Literals { get; }
 
         internal static CommandShape Create(string commandText)
