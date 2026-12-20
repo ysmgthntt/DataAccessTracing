@@ -138,7 +138,7 @@ If your application obtains the factory with `DbProviderFactories.GetFactory()` 
 </configuration>
 ```
 
-`DbProviderFactories.GetFactory("DataAccessTracing.SqlClient")` then returns a tracing-enabled factory that wraps the `System.Data.SqlClient` provider. The `type` attribute must include the assembly name (`DataAccessTracing`). The settings come from `DataAccessTrace.DefaultOptions`, which can also be configured in the configuration file (see [Configuration File](#configuration-file)).
+`DbProviderFactories.GetFactory("DataAccessTracing.SqlClient")` then returns a tracing-enabled factory that wraps the `System.Data.SqlClient` provider. The `type` attribute must include the assembly name (`DataAccessTracing`). The settings come from `DataAccessTrace.DefaultOptions`, which can also be configured in the configuration file (see [Configuration File](#configuration-file)). To change them in code, do so before the first `GetFactory` call for this provider; changing them afterwards throws an `InvalidOperationException`.
 
 Only one `ConfiguredTracingProviderFactory` entry can be registered, so only one provider can be wrapped this way. To trace several providers, use `ReplaceDbProviderFactoriesWithTracingProviders()`. Both can be disabled temporarily in the configuration file (see [Configuration File](#configuration-file)).
 

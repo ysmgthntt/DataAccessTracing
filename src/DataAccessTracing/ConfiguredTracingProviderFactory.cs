@@ -25,13 +25,23 @@ namespace DataAccessTracing
         /// Gets the factory that delegates to the provider specified in the configuration file.
         /// </summary>
         /// <remarks>
-        /// The instance is created on first access with <see cref="DataAccessTrace.DefaultOptions"/>.
+        /// The instance is created on first access with <see cref="DataAccessTrace.DefaultOptions"/>, which can no longer be changed afterwards.
         /// If the configuration is invalid, every access throws <see cref="TypeInitializationException"/>
         /// (wrapped in <see cref="System.Reflection.TargetInvocationException"/> by <see cref="DbProviderFactories"/>)
         /// whose inner exception describes the cause.
         /// </remarks>
-        public static readonly ConfiguredTracingProviderFactory Instance = new(InstanceCreator.Create(
-            DbProviderFactories.GetFactoryClasses(), DbProviderFactories.GetFactory, DataAccessTracingSection.IsDbProviderFactoriesReplacementEnabledInConfiguration));
+        public static readonly ConfiguredTracingProviderFactory Instance = CreateInstance();
+
+        private static ConfiguredTracingProviderFactory CreateInstance()
+        {
+            var target = InstanceCreator.Create(
+                DbProviderFactories.GetFactoryClasses(), DbProviderFactories.GetFactory, DataAccessTracingSection.IsDbProviderFactoriesReplacementEnabledInConfiguration);
+            // 作成後の DefaultOptions の変更が黙って無視されないよう、変更を禁止する。置き換えが無効でラップ前のプロバイダーを使う場合は DefaultOptions を使わないため、禁止しない。
+            // テストから InstanceCreator.Create を呼んでもプロセス全体の DefaultOptions を凍結しないよう、 Create の中ではなくここで行う。
+            if (target is TracingProviderFactory)
+                DataAccessTrace.MarkConfiguredFactoryCreated();
+            return new(target);
+        }
 
         // テストから委譲先を指定して作成するため internal にする。
         internal ConfiguredTracingProviderFactory(DbProviderFactory target)

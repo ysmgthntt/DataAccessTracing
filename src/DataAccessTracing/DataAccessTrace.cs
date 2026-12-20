@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Data;
 using System.Data.Common;
 using System.Reflection;
@@ -13,6 +14,14 @@ namespace DataAccessTracing
     public static class DataAccessTrace
     {
         private static bool s_replaced;
+
+#if NETFRAMEWORK
+        // ConfiguredTracingProviderFactory が DefaultOptions から TracingProviderFactory を作成したか。作成後の DefaultOptions の変更は反映されないため、置き換え後と同じく禁止する。
+        // 凍結の理由を例外メッセージで区別するため、 s_replaced とは別に持つ (s_replaced は置き換え済みなら何もしない判定にも使う)。
+        private static bool s_configuredFactoryCreated;
+
+        internal static void MarkConfiguredFactoryCreated() => s_configuredFactoryCreated = true;
+#endif
 
         /// <summary>
         /// Replaces all database provider factories registered in <see cref="System.Data.Common.DbProviderFactories"/>
@@ -160,7 +169,7 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// These values are used when no options are supplied and are copied by new <see cref="DataAccessTracingOptions"/>.
-        /// Settings must be changed before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// Settings must be changed before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>, and on .NET Framework, before <c>ConfiguredTracingProviderFactory</c> is first used.
         /// On .NET Framework, the initial values can be specified in the <c>dataAccessTracing</c> section of the configuration file;
         /// if the section is invalid, every access throws the configuration exception.
         /// </remarks>
@@ -217,10 +226,14 @@ namespace DataAccessTracing
 #endif
 
         // メッセージには利用者が呼び出したメンバー名を使う。メソッドの場合は verb に "called" を指定する。
-        internal static void ThrowIfReplaced(string name, string verb = "set")
+        internal static void ThrowIfDefaultOptionsFrozen(string name, string verb = "set")
         {
             if (s_replaced)
                 throw new InvalidOperationException($"{name} must be {verb} before {nameof(ReplaceDbProviderFactoriesWithTracingProviders)}.");
+#if NETFRAMEWORK
+            if (s_configuredFactoryCreated)
+                throw new InvalidOperationException($"{name} must be {verb} before {nameof(ConfiguredTracingProviderFactory)} is first used, such as by {nameof(DbProviderFactories)}.{nameof(DbProviderFactories.GetFactory)}.");
+#endif
         }
 
         internal static DataAccessTraceHandler DefaultTraceHandler => DefaultOptions.TraceHandler;
@@ -231,15 +244,17 @@ namespace DataAccessTracing
         /// <param name="traceHandler">The trace handler to use by default.</param>
         /// <remarks>
         /// This method must be called before
-        /// <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>, and on .NET Framework, before <c>ConfiguredTracingProviderFactory</c> is first used.
         /// </remarks>
         /// <exception cref="System.InvalidOperationException">
-        /// The method is called after <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/> has been called.
+        /// The method is called after <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/> has been called,
+        /// or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.
         /// </exception>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public static void SetDefaultTraceHandler(DataAccessTraceHandler traceHandler)
         {
             ArgumentNullException.ThrowIfNull(traceHandler);
-            ThrowIfReplaced(nameof(SetDefaultTraceHandler), "called");
+            ThrowIfDefaultOptionsFrozen(nameof(SetDefaultTraceHandler), "called");
             DefaultOptions.TraceHandler = traceHandler;
         }
 
@@ -249,14 +264,15 @@ namespace DataAccessTracing
         /// <remarks>
         /// This is equivalent to <see cref="DataAccessTracingOptions.IsParameterValidationEnabled"/> of <see cref="DefaultOptions"/>.
         /// This property must be set before calling
-        /// <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>, and on .NET Framework, before <c>ConfiguredTracingProviderFactory</c> is first used.
         /// </remarks>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public static bool IsParameterValidationEnabledDefault
         {
             get => DefaultOptions.IsParameterValidationEnabled;
             set
             {
-                ThrowIfReplaced(nameof(IsParameterValidationEnabledDefault));
+                ThrowIfDefaultOptionsFrozen(nameof(IsParameterValidationEnabledDefault));
                 DefaultOptions.IsParameterValidationEnabled = value;
             }
         }
@@ -268,17 +284,21 @@ namespace DataAccessTracing
         /// This is equivalent to <see cref="DataAccessTracingOptions.StackTraceExcludedNamespacePrefixes"/> of <see cref="DefaultOptions"/>.
         /// Types whose full names start with one of the specified prefixes are excluded (ordinal, case-sensitive).
         /// An empty collection excludes no prefixes. The value is validated and copied when set.
-        /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>.
+        /// This property must be set before calling <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/>, and on .NET Framework, before <c>ConfiguredTracingProviderFactory</c> is first used.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">The value contains a <see langword="null"/>.</exception>
-        /// <exception cref="InvalidOperationException">The property is set after <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/> has been called.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The property is set after <see cref="ReplaceDbProviderFactoriesWithTracingProviders"/> has been called,
+        /// or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.
+        /// </exception>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public static IEnumerable<string> StackTraceExcludedNamespacePrefixes
         {
             get => DefaultOptions.StackTraceExcludedNamespacePrefixes;
             set
             {
-                ThrowIfReplaced(nameof(StackTraceExcludedNamespacePrefixes));
+                ThrowIfDefaultOptionsFrozen(nameof(StackTraceExcludedNamespacePrefixes));
                 DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
             }
         }

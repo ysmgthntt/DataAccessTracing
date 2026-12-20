@@ -187,22 +187,32 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void Members_AreDelegatedToTarget()
         {
-            var target = new FixedResultProviderFactory();
+            // .NET Framework では、インスタンスを作成すると型の初期化で Instance も作成され、 DefaultOptions が凍結されて置き換えのテストなどに影響するため、別の AppDomain で実行する。
+            var result = RunInDomain("Test.Inner", static () =>
+            {
+                var target = new FixedResultProviderFactory();
 
-            var factory = new ConfiguredTracingProviderFactory(target);
+                var factory = new ConfiguredTracingProviderFactory(target);
 
-            Assert.Same(target, factory.Target);
-            Assert.True(factory.CanCreateDataSourceEnumerator);
-            Assert.Same(target.Command, factory.CreateCommand());
-            Assert.Same(target.CommandBuilder, factory.CreateCommandBuilder());
-            Assert.Same(target.Connection, factory.CreateConnection());
-            Assert.Same(target.ConnectionStringBuilder, factory.CreateConnectionStringBuilder());
-            Assert.Same(target.DataAdapter, factory.CreateDataAdapter());
-            Assert.Same(target.DataSourceEnumerator, factory.CreateDataSourceEnumerator());
-            Assert.Same(target.Parameter, factory.CreateParameter());
-            Assert.Same(target.Permission, factory.CreatePermission(PermissionState.Unrestricted));
-            Assert.Equal(PermissionState.Unrestricted, target.PermissionStateArgument);
-            Assert.Contains(target.ToString(), factory.ToString());
+                var results = new[]
+                {
+                    ReferenceEquals(target, factory.Target),
+                    factory.CanCreateDataSourceEnumerator,
+                    ReferenceEquals(target.Command, factory.CreateCommand()),
+                    ReferenceEquals(target.CommandBuilder, factory.CreateCommandBuilder()),
+                    ReferenceEquals(target.Connection, factory.CreateConnection()),
+                    ReferenceEquals(target.ConnectionStringBuilder, factory.CreateConnectionStringBuilder()),
+                    ReferenceEquals(target.DataAdapter, factory.CreateDataAdapter()),
+                    ReferenceEquals(target.DataSourceEnumerator, factory.CreateDataSourceEnumerator()),
+                    ReferenceEquals(target.Parameter, factory.CreateParameter()),
+                    ReferenceEquals(target.Permission, factory.CreatePermission(PermissionState.Unrestricted)),
+                    target.PermissionStateArgument == PermissionState.Unrestricted,
+                    factory.ToString().Contains(target.ToString()),
+                };
+                AppDomain.CurrentDomain.SetData(ResultKey, string.Join(",", results.Select(r => r.ToString()).ToArray()));
+            });
+
+            Assert.Equal(string.Join(",", Enumerable.Repeat("True", 12).ToArray()), result);
         }
 
         // ---- テストの App.config を使った確認 ----
@@ -222,23 +232,25 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void Instance_IsReturnedByDbProviderFactories_FromAppConfig()
         {
-            // App.config で Tests.ConfiguredTracing の description に、ラップ先の invariant name (Tests.ConfiguredInner) を指定している。
-            var factory = DbProviderFactories.GetFactory("Tests.ConfiguredTracing");
+            // Instance を作成すると DefaultOptions が凍結され、置き換えのテストなどに影響するため、テストの App.config を使う別の AppDomain で実行する。
+            var result = TestHelper.RunInDomain(File.ReadAllText(AppDomain.CurrentDomain.SetupInformation.ConfigurationFile), static () =>
+            {
+                // App.config で Tests.ConfiguredTracing の description に、ラップ先の invariant name (Tests.ConfiguredInner) を指定している。
+                var factory = DbProviderFactories.GetFactory("Tests.ConfiguredTracing");
+                // 作成したオブジェクトがトレース用のラッパーになり、内側にラップ先のオブジェクトを持つ。
+                using var connection = factory.CreateConnection()!;
+                using var command = factory.CreateCommand()!;
+                AppDomain.CurrentDomain.SetData(ResultKey, string.Join(",", new[]
+                {
+                    ReferenceEquals(factory, ConfiguredTracingProviderFactory.Instance).ToString(),
+                    ReferenceEquals(factory, DbProviderFactories.GetFactory("Tests.ConfiguredTracing")).ToString(),
+                    ((TracingProviderFactory)((ConfiguredTracingProviderFactory)factory).Target).InnerFactory.GetType().Name,
+                    ((TracingConnection)connection).InnerConnection.GetType().Name,
+                    ((TracingCommand)command).GetInnerCommand().GetType().Name,
+                }));
+            });
 
-            Assert.Same(ConfiguredTracingProviderFactory.Instance, factory);
-            Assert.Same(factory, DbProviderFactories.GetFactory("Tests.ConfiguredTracing"));
-            // ReplaceDbProviderFactoriesWithTracingProviders の後に初めて取得した場合は、置き換え済みの TracingProviderFactory<T> が
-            // 委譲先になる。どちらのテストが先に実行されるかで型が変わるため、ラップ先で確認する。
-#pragma warning disable xUnit2032 // Type assertions based on 'assignable from' are confusingly named
-            var tracing = Assert.IsAssignableFrom<TracingProviderFactory>(Assert.IsType<ConfiguredTracingProviderFactory>(factory).Target);
-#pragma warning restore xUnit2032 // Type assertions based on 'assignable from' are confusingly named
-            Assert.IsType<ConfiguredInnerProviderFactory>(tracing.InnerFactory);
-
-            // 作成したオブジェクトがトレース用のラッパーになり、内側にラップ先のオブジェクトを持つ。
-            using var connection = factory.CreateConnection()!;
-            Assert.IsType<TestConnection>(Assert.IsType<TracingConnection>(connection).InnerConnection);
-            using var command = factory.CreateCommand()!;
-            Assert.IsType<TestCommand>(Assert.IsType<TracingCommand>(command).GetInnerCommand());
+            Assert.Equal($"True,True,{nameof(ConfiguredInnerProviderFactory)},{nameof(TestConnection)},{nameof(TestCommand)}", result);
         }
 
         // ---- 別の構成ファイルを使った確認 ----
@@ -282,6 +294,43 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void Instance_FreezesDefaultOptions()
+        {
+            var result = RunInDomain("Test.Inner", static () =>
+            {
+                // 作成前は変更できる。
+                DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = true;
+                _ = DbProviderFactories.GetFactory("Test.Configured");
+                AppDomain.CurrentDomain.SetData(ResultKey, string.Join("\n", new[]
+                {
+                    DescribeException(() => DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = false),
+                    // DataAccessTrace のメンバーでは、呼び出したメンバー名を使う。
+                    DescribeException(() => DataAccessTrace.IsParameterValidationEnabledDefault = false),
+                    // ReplaceDbProviderFactoriesWithTracingProviders は、凍結とは別に置き換え済みかを判定するため、後から呼んでも置き換える。
+                    DescribeException(DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders) + " " + DbProviderFactories.GetFactory("Test.Inner").GetType().Name,
+                }));
+
+                static string DescribeException(Action action)
+                {
+                    try
+                    {
+                        action();
+                        return "No exception";
+                    }
+                    catch (Exception ex)
+                    {
+                        return ex.GetType().Name + ": " + ex.Message;
+                    }
+                }
+            });
+
+            const string suffix = " must be set before ConfiguredTracingProviderFactory is first used, such as by DbProviderFactories.GetFactory.";
+            Assert.Equal($"InvalidOperationException: DefaultOptions.IsParameterValidationEnabled{suffix}\n"
+                + $"InvalidOperationException: IsParameterValidationEnabledDefault{suffix}\n"
+                + "No exception TracingProviderFactory`1", result);
+        }
+
+        [Fact]
         public void Instance_DelegatesToInnerFactory_WhenReplacementIsDisabled()
         {
             var result = RunInDomain("Test.Inner", static () =>
@@ -297,10 +346,12 @@ namespace DataAccessTracing.Tests
                     DbProviderFactories.GetFactory("Test.Inner").GetType().Name,
                     // 明示的に作成した TracingProviderFactory は、構成ファイルの設定の影響を受けない。
                     new TracingProviderFactory(TestProviderFactory.Instance).CreateConnection()!.GetType().Name,
+                    // DefaultOptions を使わないため、凍結しない。
+                    (DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = true).ToString(),
                 }));
             }, """<dataAccessTracing isDbProviderFactoriesReplacementEnabled="false" />""");
 
-            Assert.Equal("TestProviderFactory,TestConnection,TestProviderFactory,TracingConnection", result);
+            Assert.Equal("TestProviderFactory,TestConnection,TestProviderFactory,TracingConnection,True", result);
         }
 
         [Fact]
@@ -313,7 +364,9 @@ namespace DataAccessTracing.Tests
                 var second = DescribeConfiguredFactoryException();
                 // 失敗するのは ConfiguredTracingProviderFactory だけで、TracingProviderFactory は使える。
                 var tracing = new TracingProviderFactory(DbProviderFactories.GetFactory("Test.Inner"));
-                AppDomain.CurrentDomain.SetData(ResultKey, string.Join("\n", new[] { first, second, tracing.InnerFactory.GetType().Name }));
+                // 作成に失敗した場合は、凍結しない。
+                string notFrozen = (DataAccessTrace.DefaultOptions.IsParameterValidationEnabled = true).ToString();
+                AppDomain.CurrentDomain.SetData(ResultKey, string.Join("\n", new[] { first, second, tracing.InnerFactory.GetType().Name, notFrozen }));
 
                 static string DescribeConfiguredFactoryException()
                 {
@@ -335,7 +388,7 @@ namespace DataAccessTracing.Tests
             // 原因の InvalidOperationException の内側には、GetFactory が投げた例外がある。
             const string expected = "TargetInvocationException -> TypeInitializationException -> InvalidOperationException -> ArgumentException: "
                 + "Failed to get the provider 'No.Such.Provider' specified in the description of the DbProviderFactories entry 'Configured'.";
-            Assert.Equal(expected + "\n" + expected + "\n" + nameof(TestProviderFactory), result);
+            Assert.Equal(expected + "\n" + expected + "\n" + nameof(TestProviderFactory) + "\nTrue", result);
         }
     }
 }

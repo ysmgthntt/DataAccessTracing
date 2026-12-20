@@ -1,4 +1,5 @@
 ﻿#if NET
+using System.ComponentModel;
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using DataAccessTracing.Diagnostics;
@@ -28,6 +29,8 @@ namespace DataAccessTracing
         /// The value is captured when a connection, command, or batch is created.
         /// A data source created by a tracing factory uses the factory's setting.
         /// </remarks>
+        /// <exception cref="InvalidOperationException">The value is set on a data source created by a tracing factory.</exception>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public bool IsParameterValidationEnabled
         {
             get => _contextStore.IsParameterValidationEnabled;

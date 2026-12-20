@@ -111,7 +111,7 @@ namespace DataAccessTracing
         /// Gets or sets the trace handler used by the tracing object.
         /// </summary>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public DataAccessTraceHandler TraceHandler
         {
             get;
@@ -132,7 +132,7 @@ namespace DataAccessTracing
         /// The mode is copied at construction and does not change the provider's binding behavior.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The value is not a supported binding mode.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public ParameterBindingMode ParameterBindingMode
         {
             get;
@@ -155,7 +155,7 @@ namespace DataAccessTracing
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing a <see langword="null"/> or empty string is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> SensitiveParameterNameKeywords
         {
             get => _sensitiveParameterMasking.Items;
@@ -181,7 +181,7 @@ namespace DataAccessTracing
         /// Masking always applies to <see cref="CommandExecutionInfo.GetParameterExpandedCommandText"/>.
         /// When this is <see langword="true"/>, <see cref="CommandExecutionInfo.GetParameters"/> also returns masked values.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public bool IsParameterInfoValueMaskingEnabled
         {
             get;
@@ -201,7 +201,7 @@ namespace DataAccessTracing
         /// <summary>
         /// Gets or sets whether parameter validation is enabled.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public bool IsParameterValidationEnabled
         {
             get;
@@ -221,7 +221,7 @@ namespace DataAccessTracing
         /// The command text is checked before parameter expansion. Stored procedure calls are not checked.
         /// When a mistake is detected, <see cref="DataAccessTraceHandler.OnCommandTextIssueDetected"/> is called.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // 実験中
         internal bool IsCommandTextValidationEnabled
         {
@@ -244,7 +244,7 @@ namespace DataAccessTracing
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing <see langword="null"/>, an invalid hash or an unknown reason name is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> ValidationSuppressedCommandTextHashes
         {
             get => _suppressedCommandTextHashes.Items;
@@ -274,7 +274,7 @@ namespace DataAccessTracing
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing <see langword="null"/>, a name without a type name or an unknown reason name is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> ValidationSuppressedCallerMethods
         {
             get => _suppressedCallerMethods.Items;
@@ -302,7 +302,7 @@ namespace DataAccessTracing
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing an undefined reason is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // ValidationSuppressedCommandTextReasons に合わせて一旦隠す。
         internal IEnumerable<InvalidParameterReason> ValidationSuppressedParameterReasons
         {
@@ -331,7 +331,7 @@ namespace DataAccessTracing
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing an undefined reason is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // 実験中
         internal IEnumerable<CommandTextIssue> ValidationSuppressedCommandTextReasons
         {
@@ -361,7 +361,7 @@ namespace DataAccessTracing
         /// When this is <see langword="false"/>, the caller method of command and batch executions
         /// and <see cref="DbObjectInfo.CreationMethod"/> are <see langword="null"/>.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public bool IsCallerMethodCaptureEnabled
         {
             get;
@@ -383,7 +383,7 @@ namespace DataAccessTracing
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">A value containing a <see langword="null"/> is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> StackTraceExcludedNamespacePrefixes
         {
             get => _namespacePrefixes.Items;
@@ -411,7 +411,7 @@ namespace DataAccessTracing
         /// The exact caller is not guaranteed: when captured after an asynchronous operation of the provider resumes, the caller's frames are no longer on the stack.
         /// This has no effect on .NET Framework 3.5.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public bool IsAsyncCallerMethodResolutionEnabled
         {
             get;
@@ -432,7 +432,7 @@ namespace DataAccessTracing
         /// When the threshold elapses after a connection is opened, <see cref="DataAccessTraceHandler.OnLongOpenConnectionDetected"/> is called.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The value is negative or exceeds <see cref="int.MaxValue"/> milliseconds.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public TimeSpan LongOpenConnectionThreshold
         {
             get;
@@ -452,7 +452,7 @@ namespace DataAccessTracing
         /// When the threshold elapses after a transaction begins, <see cref="DataAccessTraceHandler.OnLongRunningTransactionDetected"/> is called.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The value is negative or exceeds <see cref="int.MaxValue"/> milliseconds.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public TimeSpan LongRunningTransactionThreshold
         {
             get;
@@ -475,7 +475,7 @@ namespace DataAccessTracing
         /// A value other than 0 must be 2 or greater. For example, 2 detects a second connection opened while another one is open.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The value is negative or 1.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public int OpenConnectionCountThreshold
         {
             get;
@@ -501,7 +501,7 @@ namespace DataAccessTracing
         /// <see cref="DataAccessTraceHandler.OnRepeatedQueryDetected"/> is called once per command shape and counting range, on the first execution whose count reaches or exceeds the executing command's threshold.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The value is negative or 1.</exception>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // 実験中
         internal int RepeatedQueryThreshold
         {
@@ -525,7 +525,7 @@ namespace DataAccessTracing
         /// This works independently of <see cref="IsCommandTextValidationEnabled"/>, and is not affected by <see cref="ValidationSuppressedCommandTextHashes"/>
         /// or <see cref="ValidationSuppressedCallerMethods"/>. Stored procedure calls are not checked.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced.</exception>
+        /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // 実験中
         internal bool IsLiteralInsteadOfParameterDetectionEnabled
         {
@@ -619,7 +619,7 @@ namespace DataAccessTracing
         private void ThrowIfDefaultFrozen([CallerMemberName] string propertyName = "")
         {
             if (_isDefault)
-                DataAccessTrace.ThrowIfReplaced($"{nameof(DataAccessTrace.DefaultOptions)}.{propertyName}");
+                DataAccessTrace.ThrowIfDefaultOptionsFrozen($"{nameof(DataAccessTrace.DefaultOptions)}.{propertyName}");
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using System.Data.Common;
+﻿using System.ComponentModel;
+using System.Data.Common;
 using System.Reflection;
 using DataAccessTracing.Diagnostics;
 
@@ -23,6 +24,7 @@ namespace DataAccessTracing
         /// <see cref="DataAccessTrace.DefaultOptions"/> when no options are supplied.
         /// The value is captured when a connection, command, or batch is created.
         /// </remarks>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public bool IsParameterValidationEnabled
         {
             get => ContextStore.IsParameterValidationEnabled;
