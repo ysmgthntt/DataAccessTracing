@@ -2,6 +2,91 @@
 
 internal の実験中の機能は README.md に書かない（`docs/ai/readme.md`）。公開時に README.md へ反映する文案と、公開時の作業をここに置く。反映したら、その機能の節を削除する。
 
+文案は書いた時点の仕様に基づく。公開時には XML ドキュメントコメントと見比べて、仕様の変更を反映する。
+
+## N+1 問題の検出（RepeatedQuery）
+
+`docs-repeated-command` ブランチ（b1145d4）の下書きを、現在の仕様（名称を `RepeatedCommandThreshold` → `RepeatedQueryThreshold`、`DataAccessTraceScope` の追加、リテラルを正規化した形で数える）に合わせて書き直したもの。
+
+### 公開時の作業
+
+- `RepeatedQueryThreshold`・`OnRepeatedQueryDetected`・`RepeatedQueryDetails`・`DataAccessTraceScope` の `// 実験中` を外して public（`OnRepeatedQueryDetected` は `protected virtual`）にする。
+- `DefaultOptionsElement` の `repeatedQueryThreshold` のコメントアウトを戻す。
+- csproj の `IncludeRepeatedQueryDetection`（`IncludeExperimentalFeatures` に連動）と `REPEATED_QUERY_DETECTION` の扱いを決める。無効時に型だけ残している `DataAccessTraceScope` の空のクラスも合わせて見直す。
+- 下記の文案を README.md に反映する。Features は `src/DataAccessTracing/README.md` にも同じ変更を入れる。
+
+### Features（`README.md` と `src/DataAccessTracing/README.md`）
+
+「SQL execution tracing」の最後に追加する。
+
+```markdown
+  - Detect the same query executed repeatedly, which may indicate an N+1 query problem.
+```
+
+### Configuration（`README.md`）
+
+「Connection and Transaction Detection」の後に節を追加する（UnparameterizedQuery の節も反映する場合は、この節の後に置く）。
+
+````markdown
+### Repeated Query Detection
+
+You can detect the same query executed many times, such as once per item in a loop, which often indicates an N+1 query problem.
+
+```csharp
+var options = new DataAccessTracingOptions
+{
+    RepeatedQueryThreshold = 10
+};
+var factory = new TracingProviderFactory(SqlClientFactory.Instance, options);
+```
+
+Detection is disabled by default (`0`); otherwise, the threshold must be `2` or greater. Only queries (`ExecuteReader`, `ExecuteScalar`, and data adapter fills) are counted; `ExecuteNonQuery` and batches are not. Queries are counted by command text with literals replaced by placeholders and `IN` lists folded, so queries that differ only in embedded values or in the number of list items are counted as the same query.
+
+When the count reaches the threshold, the trace handler is notified once through `OnRepeatedQueryDetected`, before the command is executed. `RepeatedQueryDetails.DistinctParameterSetCount` contains the approximate number of distinct combinations of parameter values, which helps tell a query executed for different items from the same query executed again with the same values.
+
+By default, queries are counted per open connection, from when the connection is opened until it is closed. To count queries across connections, such as within a web request, begin a `DataAccessTraceScope`:
+
+```csharp
+using (DataAccessTraceScope.Begin("GET /orders"))
+{
+    await next(context);
+}
+```
+
+The scope flows to asynchronous code started within it. Commands without a connection, such as those created by a data source, and fills on a closed connection are counted only in a scope. When the start and end of a scope are separate events, such as `BeginRequest` and `EndRequest` in ASP.NET, use `DataAccessTraceScope.Create` together with `DataAccessTraceScope.Resolver`.
+````
+
+### Tracing Options の表（`README.md`）
+
+`OpenConnectionCountThreshold` の行の後に追加する。
+
+```markdown
+| `RepeatedQueryThreshold` | `0` (disabled) | See [Repeated Query Detection](#repeated-query-detection). |
+```
+
+### Configuration File の Default Options（`README.md`）
+
+型の説明の箇条書きで、整数の属性に `repeatedQueryThreshold` を加える。
+
+```markdown
+- `longOpenConnectionThreshold` and `longRunningTransactionThreshold` are `TimeSpan` values (`hh:mm:ss`), and `openConnectionCountThreshold` and `repeatedQueryThreshold` are integers.
+```
+
+### Custom Trace Handler の表（`README.md`）
+
+`OnTooManyOpenConnectionsDetected` の行の後に追加する。
+
+```markdown
+| `OnRepeatedQueryDetected` | The same query is executed the configured number of times. |
+```
+
+### 反映しなくてよいもの
+
+- `docs-repeated-command` ブランチの LongRunningTransactionThreshold の下書き（befa1fe）: 現在の README.md の「Connection and Transaction Detection」にすでに反映済み。
+- 下書きにあった「値を埋め込んだコマンドは別のコマンドとして数える」: 現在はリテラルを正規化して同じクエリとして数えるため、逆の記述になっている（上の文案で置き換え済み）。
+- 閾値の異なるコンテキストの扱い、`ValidationSuppressed*` が適用されないこと、`DistinctParameterSetCount` が概算である理由、破棄後のスコープの扱いなどの細かい仕様は、XML ドキュメントコメントに記載済み。
+- 数える形の上限（`RepeatedQueryCounter.Capacity` = 10,000 件）は XML ドキュメントコメントにも書いていない。公開時に、UnparameterizedQuery と同様に書くかを検討する。
+
 ## パラメーター化されていないクエリの検出（UnparameterizedQuery）
 
 ### 公開時の作業
@@ -23,7 +108,7 @@ internal の実験中の機能は README.md に書かない（`docs/ai/readme.md
 
 ### Configuration（`README.md`）
 
-「Connection and Transaction Detection」の後に節を追加する。
+「Connection and Transaction Detection」の後に節を追加する（RepeatedQuery の節も反映する場合は、その節の後に置く）。
 
 ````markdown
 ### Unparameterized Query Detection
@@ -55,7 +140,7 @@ Command shapes are tracked **per `TracingProviderFactory` or `TracingDataSource`
 
 ### Tracing Options の表（`README.md`）
 
-`OpenConnectionCountThreshold` の行の後に追加する。
+`OpenConnectionCountThreshold` の行の後に追加する（RepeatedQuery の行も反映する場合は、その行の後に置く）。
 
 ```markdown
 | `IsUnparameterizedQueryDetectionEnabled` | `false` | See [Unparameterized Query Detection](#unparameterized-query-detection). |
