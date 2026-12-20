@@ -9,6 +9,7 @@ namespace DataAccessTracing.Monitoring
     internal sealed class LiteralVariationTracker
     {
         // メモリ使用量の上限。覚えた形の数がこれに達したら新しい形は追加しない (覚えている形の判定は続ける)。
+        // IsUnparameterizedQueryDetectionEnabled のドキュメントコメントにこの値を書いているため、変えるときは合わせて直す。
         internal const int Capacity = 10_000;
 
         private readonly object _lock = new();
