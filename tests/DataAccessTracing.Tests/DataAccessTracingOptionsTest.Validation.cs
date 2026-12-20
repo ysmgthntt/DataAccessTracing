@@ -72,18 +72,19 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationSuppressedCommandTextHashesAreValidated()
         {
-            static TracingProviderFactory CreateFactory(params string[] hashes)
-                => new(TestProviderFactory.Instance, new DataAccessTracingOptions { ValidationSuppressedCommandTextHashes = hashes });
+            // 通常のインスタンスでも、設定時に検証する。
+            static DataAccessTracingOptions CreateOptions(params string[] hashes)
+                => new() { ValidationSuppressedCommandTextHashes = hashes };
 
-            CreateFactory(" E004EBD5B5532A4B ", "e004ebd5b5532a4b:missingincommandtext", "e004ebd5b5532a4b:MixedAndOrWithoutParentheses");
-            Assert.Throws<ArgumentException>("options", () => CreateFactory([null!]));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory(""));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4bc"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4g"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4b:"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4b:UnknownReason"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("e004ebd5b5532a4b:MissingInCommandText:MixedAndOrWithoutParentheses"));
+            CreateOptions(" E004EBD5B5532A4B ", "e004ebd5b5532a4b:missingincommandtext", "e004ebd5b5532a4b:MixedAndOrWithoutParentheses");
+            Assert.Throws<ArgumentException>("value", () => CreateOptions([null!]));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions(""));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("e004ebd5b5532a4"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("e004ebd5b5532a4bc"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("e004ebd5b5532a4g"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("e004ebd5b5532a4b:"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("e004ebd5b5532a4b:UnknownReason"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("e004ebd5b5532a4b:MissingInCommandText:MixedAndOrWithoutParentheses"));
 
             var options = new DataAccessTracingOptions();
             var hashes = options.ValidationSuppressedCommandTextHashes;
@@ -133,19 +134,20 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationSuppressedCallerMethodsAreValidated()
         {
-            static TracingProviderFactory CreateFactory(params string[] methods)
-                => new(TestProviderFactory.Instance, new DataAccessTracingOptions { ValidationSuppressedCallerMethods = methods });
+            // 通常のインスタンスでも、設定時に検証する。
+            static DataAccessTracingOptions CreateOptions(params string[] methods)
+                => new() { ValidationSuppressedCallerMethods = methods };
 
-            CreateFactory(" MyApp.Repository.Get ", "MyApp.Repository.Get:missingincommandtext", "MyApp.Repository+<GetAsync>d__3.MoveNext:MixedAndOrWithoutParentheses");
-            Assert.Throws<ArgumentException>("options", () => CreateFactory([null!]));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory(""));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("Get"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory(".Get"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository."));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp. Repository.Get"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository.Get:"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository.Get:UnknownReason"));
-            Assert.Throws<ArgumentException>("options", () => CreateFactory("MyApp.Repository.Get:MissingInCommandText:MixedAndOrWithoutParentheses"));
+            CreateOptions(" MyApp.Repository.Get ", "MyApp.Repository.Get:missingincommandtext", "MyApp.Repository+<GetAsync>d__3.MoveNext:MixedAndOrWithoutParentheses");
+            Assert.Throws<ArgumentException>("value", () => CreateOptions([null!]));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions(""));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("Get"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions(".Get"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("MyApp.Repository."));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("MyApp. Repository.Get"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("MyApp.Repository.Get:"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("MyApp.Repository.Get:UnknownReason"));
+            Assert.Throws<ArgumentException>("value", () => CreateOptions("MyApp.Repository.Get:MissingInCommandText:MixedAndOrWithoutParentheses"));
 
             var options = new DataAccessTracingOptions();
             var methods = options.ValidationSuppressedCallerMethods;
@@ -212,15 +214,16 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void ValidationSuppressedReasonsAreValidated()
         {
-            static TracingProviderFactory CreateFactoryWithParameterReasons(params InvalidParameterReason[] reasons)
-                => new(TestProviderFactory.Instance, new DataAccessTracingOptions { ValidationSuppressedParameterReasons = reasons });
-            static TracingProviderFactory CreateFactoryWithCommandTextReasons(params CommandTextIssue[] reasons)
-                => new(TestProviderFactory.Instance, new DataAccessTracingOptions { ValidationSuppressedCommandTextReasons = reasons });
+            // 通常のインスタンスでも、設定時に検証する。
+            static DataAccessTracingOptions CreateOptionsWithParameterReasons(params InvalidParameterReason[] reasons)
+                => new() { ValidationSuppressedParameterReasons = reasons };
+            static DataAccessTracingOptions CreateOptionsWithCommandTextReasons(params CommandTextIssue[] reasons)
+                => new() { ValidationSuppressedCommandTextReasons = reasons };
 
-            CreateFactoryWithParameterReasons(InvalidParameterReason.MissingInCommandText, InvalidParameterReason.DuplicateParameterName);
-            CreateFactoryWithCommandTextReasons(CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.MixedAndOrWithoutParentheses);
-            Assert.Throws<ArgumentException>("options", () => CreateFactoryWithParameterReasons((InvalidParameterReason)999));
-            Assert.Throws<ArgumentException>("options", () => CreateFactoryWithCommandTextReasons((CommandTextIssue)999));
+            CreateOptionsWithParameterReasons(InvalidParameterReason.MissingInCommandText, InvalidParameterReason.DuplicateParameterName);
+            CreateOptionsWithCommandTextReasons(CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.MixedAndOrWithoutParentheses);
+            Assert.Throws<ArgumentException>("value", () => CreateOptionsWithParameterReasons((InvalidParameterReason)999));
+            Assert.Throws<ArgumentException>("value", () => CreateOptionsWithCommandTextReasons((CommandTextIssue)999));
 
             var options = new DataAccessTracingOptions();
             var parameterReasons = options.ValidationSuppressedParameterReasons;

@@ -57,11 +57,12 @@ namespace DataAccessTracing.Tests
         {
             int leakCount = 0;
             var handler = new TestTraceHandler { DisposeLeakDetected = _ => leakCount++ };
-            using var inner = new TestDataSource();
+            using var innerOfInner = new TestDataSource();
+            using var inner = new TracingDataSource(innerOfInner);
             void Test()
             {
-                var options = new DataAccessTracingOptions { TraceHandler = handler, StackTraceExcludedNamespacePrefixes = [null!] };
-                Assert.Throws<ArgumentException>(() => new TracingDataSource(inner, options));
+                var options = new DataAccessTracingOptions { TraceHandler = handler };
+                Assert.Throws<ArgumentException>("innerDataSource", () => new TracingDataSource(inner, options));
             }
             Test();
             GC.Collect(2);

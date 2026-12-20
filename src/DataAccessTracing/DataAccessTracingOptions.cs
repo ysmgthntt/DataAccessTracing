@@ -68,7 +68,7 @@ namespace DataAccessTracing
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
         {
-            // プロパティは _isDefault を設定する前に代入し、setter での DefaultOptions 用のコピーや凍結チェックを行わない。
+            // プロパティは _isDefault を設定する前に代入し、setter での凍結チェックを行わない。
 
             // ハンドラー
             TraceHandler = traceHandler;
@@ -151,10 +151,10 @@ namespace DataAccessTracing
         /// <remarks>
         /// A parameter is masked when its name contains any keyword (ordinal, case-insensitive).
         /// An empty collection disables masking.
-        /// For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// The value is validated and copied when set.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">A value containing a <see langword="null"/> or empty string is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="ArgumentException">The value contains a <see langword="null"/> or empty string.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> SensitiveParameterNameKeywords
         {
@@ -162,15 +162,8 @@ namespace DataAccessTracing
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                if (_isDefault)
-                {
-                    var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
-                    SetForDefault(ref _sensitiveParameterMasking, keywords, new SensitiveParameterMasking(keywords, IsParameterInfoValueMaskingEnabled));
-                }
-                else
-                {
-                    _sensitiveParameterMasking.Items = value;
-                }
+                var keywords = SensitiveParameterMasking.CopyKeywords(value, nameof(value));
+                SetCollection(ref _sensitiveParameterMasking, keywords, new SensitiveParameterMasking(keywords, IsParameterInfoValueMaskingEnabled));
             }
         }
 
@@ -192,7 +185,7 @@ namespace DataAccessTracing
                 // コピー済みのマスキングを常に現在の値に合わせ、TracingContext 作成時に作り直さずに使えるようにする。
                 var masking = _sensitiveParameterMasking.Validated;
                 if (masking.IsParameterInfoValueMaskingEnabled != value)
-                    _sensitiveParameterMasking.Validated = new(masking.Keywords, value);
+                    _sensitiveParameterMasking = _sensitiveParameterMasking with { Validated = new(masking.Keywords, value) };
             }
         }
 
@@ -240,10 +233,10 @@ namespace DataAccessTracing
         /// Each value is a <see cref="CommandExecutionInfo.CommandTextHash"/>, which suppresses all reasons, or a hash and a reason name separated by a colon,
         /// such as <c>3f9a1c2e7b0d4a51:MissingInCommandText</c>. The hash is included in the messages of validation exceptions.
         /// Changing the command text changes its hash, so a suppression no longer applies after the command text is fixed.
-        /// The default is an empty collection. For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// The default is an empty collection. The value is validated and copied when set.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">A value containing <see langword="null"/>, an invalid hash or an unknown reason name is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="ArgumentException">The value contains <see langword="null"/>, an invalid hash or an unknown reason name.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> ValidationSuppressedCommandTextHashes
         {
@@ -251,15 +244,8 @@ namespace DataAccessTracing
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                if (_isDefault)
-                {
-                    var hashes = value.ToArray();
-                    SetForDefault(ref _suppressedCommandTextHashes, hashes, ValidationSuppression.CreateCommandTextHashes(hashes, nameof(value)));
-                }
-                else
-                {
-                    _suppressedCommandTextHashes.Items = value;
-                }
+                var hashes = value.ToArray();
+                SetCollection(ref _suppressedCommandTextHashes, hashes, ValidationSuppression.CreateCommandTextHashes(hashes, nameof(value)));
             }
         }
 
@@ -270,10 +256,10 @@ namespace DataAccessTracing
         /// Each value is a method name qualified with its type name, as in <c>MyApp.OrderRepository.GetOrders</c>, which suppresses all reasons,
         /// or a method name and a reason name separated by a colon. Method names are case-sensitive, and overloads are not distinguished.
         /// Requires <see cref="IsCallerMethodCaptureEnabled"/>. The <c>MoveNext</c> method of an async method or iterator also matches the original method name.
-        /// The default is an empty collection. For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// The default is an empty collection. The value is validated and copied when set.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">A value containing <see langword="null"/>, a name without a type name or an unknown reason name is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="ArgumentException">The value contains <see langword="null"/>, a name without a type name or an unknown reason name.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> ValidationSuppressedCallerMethods
         {
@@ -281,15 +267,8 @@ namespace DataAccessTracing
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                if (_isDefault)
-                {
-                    var methods = value.ToArray();
-                    SetForDefault(ref _suppressedCallerMethods, methods, ValidationSuppression.CreateCallerMethods(methods, nameof(value)));
-                }
-                else
-                {
-                    _suppressedCallerMethods.Items = value;
-                }
+                var methods = value.ToArray();
+                SetCollection(ref _suppressedCallerMethods, methods, ValidationSuppression.CreateCallerMethods(methods, nameof(value)));
             }
         }
 
@@ -298,10 +277,10 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// Each specified reason is suppressed for all commands.
-        /// The default is an empty collection. For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// The default is an empty collection. The value is validated and copied when set.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">A value containing an undefined reason is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="ArgumentException">The value contains an undefined reason.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // ValidationSuppressedCommandTextReasons に合わせて一旦隠す。
         internal IEnumerable<InvalidParameterReason> ValidationSuppressedParameterReasons
@@ -310,15 +289,8 @@ namespace DataAccessTracing
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                if (_isDefault)
-                {
-                    var reasons = value.ToArray();
-                    SetForDefault(ref _suppressedParameterReasons, reasons, ValidationSuppression.CreateParameterReasons(reasons, nameof(value)));
-                }
-                else
-                {
-                    _suppressedParameterReasons.Items = value;
-                }
+                var reasons = value.ToArray();
+                SetCollection(ref _suppressedParameterReasons, reasons, ValidationSuppression.CreateParameterReasons(reasons, nameof(value)));
             }
         }
 
@@ -327,10 +299,10 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// Each specified reason is suppressed for all commands.
-        /// The default is an empty collection. For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// The default is an empty collection. The value is validated and copied when set.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">A value containing an undefined reason is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="ArgumentException">The value contains an undefined reason.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // 実験中
         internal IEnumerable<CommandTextIssue> ValidationSuppressedCommandTextReasons
@@ -339,15 +311,8 @@ namespace DataAccessTracing
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                if (_isDefault)
-                {
-                    var reasons = value.ToArray();
-                    SetForDefault(ref _suppressedCommandTextReasons, reasons, ValidationSuppression.CreateCommandTextReasons(reasons, nameof(value)));
-                }
-                else
-                {
-                    _suppressedCommandTextReasons.Items = value;
-                }
+                var reasons = value.ToArray();
+                SetCollection(ref _suppressedCommandTextReasons, reasons, ValidationSuppression.CreateCommandTextReasons(reasons, nameof(value)));
             }
         }
 
@@ -379,10 +344,10 @@ namespace DataAccessTracing
         /// The default is <c>"System."</c> and <c>"Microsoft."</c>. Setting a value replaces the defaults,
         /// so include them to keep framework methods excluded, for example by appending to the current value.
         /// Matching is ordinal and case-sensitive. An empty collection excludes no prefixes.
-        /// For <see cref="DataAccessTrace.DefaultOptions"/>, the value is validated and copied when set.
+        /// The value is validated and copied when set.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">A value containing a <see langword="null"/> is set to <see cref="DataAccessTrace.DefaultOptions"/>.</exception>
+        /// <exception cref="ArgumentException">The value contains a <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public IEnumerable<string> StackTraceExcludedNamespacePrefixes
         {
@@ -390,15 +355,10 @@ namespace DataAccessTracing
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                if (_isDefault)
-                {
-                    var prefixes = CopyNamespacePrefixes(value, nameof(value));
-                    SetForDefault(ref _namespacePrefixes, prefixes, prefixes);
-                }
-                else
-                {
-                    _namespacePrefixes.Items = value;
-                }
+                var prefixes = value.ToArray();
+                if (Array.Exists(prefixes, prefix => prefix is null))
+                    throw new ArgumentException("Namespace prefixes must not contain null.", nameof(value));
+                SetCollection(ref _namespacePrefixes, prefixes, prefixes);
             }
         }
 
@@ -538,34 +498,18 @@ namespace DataAccessTracing
         }
 
         // ---- TracingContext 作成時に使用する ----
+        // 設定時に検証・コピー済みの値を返す。変更時は値ごと置き換えるため、TracingContext には参照を渡すだけで作成時点の値を保持できる。
 
-        // キーワードが変更されていなければ、コピー済みのマスキングをそのまま使う。
-        internal SensitiveParameterMasking GetSensitiveParameterMasking(string paramName)
-            => _sensitiveParameterMasking.IsUnchanged
-                ? _sensitiveParameterMasking.Validated
-                : new(SensitiveParameterMasking.CopyKeywords(SensitiveParameterNameKeywords, paramName), IsParameterInfoValueMaskingEnabled);
+        internal SensitiveParameterMasking GetSensitiveParameterMasking() => _sensitiveParameterMasking.Validated;
 
-        // プレフィックスが変更されていなければ、コピー済みの配列をそのまま使う。
-        internal string[] GetNamespacePrefixes(string paramName)
-            => _namespacePrefixes.IsUnchanged
-                ? _namespacePrefixes.Validated
-                : CopyNamespacePrefixes(StackTraceExcludedNamespacePrefixes, paramName);
+        internal string[] GetNamespacePrefixes() => _namespacePrefixes.Validated;
 
-        // ハッシュ、メソッド名、理由が変更されていなければ、検証済みの指定をそのまま使う。
-        internal ValidationSuppression GetValidationSuppression(string paramName)
+        internal ValidationSuppression GetValidationSuppression()
         {
-            var hashes = _suppressedCommandTextHashes.IsUnchanged
-                ? _suppressedCommandTextHashes.Validated
-                : ValidationSuppression.CreateCommandTextHashes(ValidationSuppressedCommandTextHashes, paramName);
-            var methods = _suppressedCallerMethods.IsUnchanged
-                ? _suppressedCallerMethods.Validated
-                : ValidationSuppression.CreateCallerMethods(ValidationSuppressedCallerMethods, paramName);
-            var invalidParameterReasons = _suppressedParameterReasons.IsUnchanged
-                ? _suppressedParameterReasons.Validated
-                : ValidationSuppression.CreateParameterReasons(ValidationSuppressedParameterReasons, paramName);
-            var commandTextIssues = _suppressedCommandTextReasons.IsUnchanged
-                ? _suppressedCommandTextReasons.Validated
-                : ValidationSuppression.CreateCommandTextReasons(ValidationSuppressedCommandTextReasons, paramName);
+            var hashes = _suppressedCommandTextHashes.Validated;
+            var methods = _suppressedCallerMethods.Validated;
+            var invalidParameterReasons = _suppressedParameterReasons.Validated;
+            var commandTextIssues = _suppressedCommandTextReasons.Validated;
             return hashes.Count == 0 && methods.Count == 0 && invalidParameterReasons.Count == 0 && commandTextIssues.Count == 0
                 ? ValidationSuppression.Empty
                 : new(hashes, methods, invalidParameterReasons, commandTextIssues);
@@ -573,41 +517,20 @@ namespace DataAccessTracing
 
         // ---- ヘルパー ----
 
-        // コレクションの設定値 (Items) と、それを検証した値 (Validated) のキャッシュの組。
-        // DefaultOptions は設定時に組を作り、それ以外は Options のコピー時に構造体ごと引き継ぐ。
-        // Items が作成時の参照のままなら (元の参照に戻した場合も含む)、TracingContext 作成時に検証やコピーをせず Validated を使う。
-        // Validated は変更せず (変更時はオブジェクトや配列ごと置き換える)、TracingContext には参照を渡すだけで作成時点の値を保持できる。
-        private struct CollectionSetting<T, TValidated>
+        // コレクションの設定値 (Items) と、それを検証した値 (Validated) の組。設定時にコピー・検証して作り、Options のコピー時は構造体ごと引き継ぐ。
+        // Items は呼び出し元のコレクションを変更しても影響しないよう、コピーした配列の読み取り専用のラッパーにする。
+        private readonly struct CollectionSetting<T, TValidated>(T[] items, TValidated validated)
         {
-            private readonly IEnumerable<T> _source;
-
-            internal CollectionSetting(T[] items, TValidated validated)
-            {
-                _source = Array.AsReadOnly(items);
-                Items = _source;
-                Validated = validated;
-            }
-
-            internal IEnumerable<T> Items { get; set; }
-            internal TValidated Validated { get; set; }
-            internal readonly bool IsUnchanged => ReferenceEquals(Items, _source);
+            internal IEnumerable<T> Items { get; } = Array.AsReadOnly(items);
+            internal TValidated Validated { get; init; } = validated;
         }
 
-        // DefaultOptions の設定時に、コピー・検証済みの値で組を作り直す。
-        // 検証は呼び出し側で済ませ、検証エラーを凍結チェックより先に通知する。
-        private void SetForDefault<T, TValidated>(ref CollectionSetting<T, TValidated> setting, T[] items, TValidated validated,
+        // コピー・検証済みの値で組を作り直す。検証は呼び出し側で済ませ、検証エラーを凍結チェックより先に通知する。
+        private void SetCollection<T, TValidated>(ref CollectionSetting<T, TValidated> setting, T[] items, TValidated validated,
             [CallerMemberName] string propertyName = "")
         {
             ThrowIfDefaultFrozen(propertyName);
             setting = new(items, validated);
-        }
-
-        private static string[] CopyNamespacePrefixes(IEnumerable<string> prefixes, string paramName)
-        {
-            var copied = prefixes.ToArray();
-            if (Array.Exists(copied, prefix => prefix is null))
-                throw new ArgumentException("Namespace prefixes must not contain null.", paramName);
-            return copied;
         }
 
         private static void ThrowIfInvalidThreshold(TimeSpan value)

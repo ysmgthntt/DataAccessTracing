@@ -85,7 +85,7 @@ namespace DataAccessTracing
         /// <param name="innerDataSource">The data source to wrap. It is disposed with this instance.</param>
         /// <param name="options">The tracing settings to copy.</param>
         /// <exception cref="ArgumentNullException">The data source or options is null.</exception>
-        /// <exception cref="ArgumentException">The data source or options is invalid.</exception>
+        /// <exception cref="ArgumentException"><paramref name="innerDataSource"/> is a <see cref="TracingDataSource"/>.</exception>
         public TracingDataSource(DbDataSource innerDataSource, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(innerDataSource);
@@ -94,17 +94,8 @@ namespace DataAccessTracing
                 throw new ArgumentException($"{nameof(innerDataSource)} must not be {nameof(TracingDataSource)}.", nameof(innerDataSource));
             _innerDataSource = innerDataSource;
             _traceHandler = options.TraceHandler;
-            try
-            {
-                _contextStore = new TracingContextStore(_traceHandler, options);
-                _info = new(_contextStore.Current);
-            }
-            catch
-            {
-                // オプションが不正な場合。呼び出し元はインスタンスを受け取れず Dispose できないため、Dispose 漏れとして通知しない。
-                GC.SuppressFinalize(this);
-                throw;
-            }
+            _contextStore = new TracingContextStore(_traceHandler, options);
+            _info = new(_contextStore.Current);
         }
 
         internal TracingDataSource(DbDataSource innerDataSource, TracingProviderFactory factory)

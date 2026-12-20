@@ -67,7 +67,7 @@ namespace DataAccessTracing
         /// <param name="innerFactory">The provider factory to wrap.</param>
         /// <param name="options">The tracing settings to copy.</param>
         /// <exception cref="ArgumentNullException">The factory or options is null.</exception>
-        /// <exception cref="ArgumentException">The factory or options is invalid.</exception>
+        /// <exception cref="ArgumentException"><paramref name="innerFactory"/> is a <see cref="TracingProviderFactory"/>.</exception>
         public TracingProviderFactory(DbProviderFactory innerFactory, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(innerFactory);

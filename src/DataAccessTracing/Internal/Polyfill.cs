@@ -12,6 +12,14 @@ namespace System.Runtime.CompilerServices
 }
 #endif
 #if !NET
+namespace System.Runtime.CompilerServices
+{
+    // init アクセサーに必要。
+    internal static class IsExternalInit
+    {
+    }
+}
+
 namespace DataAccessTracing
 {
     internal static class StringBuilderExtensions
@@ -40,7 +48,7 @@ namespace DataAccessTracing
     }
 }
 #endif
-#if NET35 || NET45
+#if NETFRAMEWORK
 namespace DataAccessTracing
 {
     internal static class DictionaryExtensions

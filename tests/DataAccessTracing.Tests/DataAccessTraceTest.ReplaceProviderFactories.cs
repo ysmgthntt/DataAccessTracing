@@ -218,18 +218,18 @@ namespace DataAccessTracing.Tests
             defaults.SensitiveParameterNameKeywords = keywords;
             keywords.Add("other");
             Assert.Equal(new[] { "custom" }, defaults.SensitiveParameterNameKeywords);
-            var masking = defaults.GetSensitiveParameterMasking("options");
+            var masking = defaults.GetSensitiveParameterMasking();
             Assert.Equal(new[] { "custom" }, masking.Keywords);
             Assert.False(masking.IsParameterInfoValueMaskingEnabled);
-            Assert.Same(masking, defaults.GetSensitiveParameterMasking("options"));
+            Assert.Same(masking, defaults.GetSensitiveParameterMasking());
 
             defaults.IsParameterInfoValueMaskingEnabled = true;
-            masking = defaults.GetSensitiveParameterMasking("options");
+            masking = defaults.GetSensitiveParameterMasking();
             Assert.Equal(new[] { "custom" }, masking.Keywords);
             Assert.True(masking.IsParameterInfoValueMaskingEnabled);
 
             defaults.SensitiveParameterNameKeywords = [];
-            Assert.Empty(defaults.GetSensitiveParameterMasking("options").Keywords);
+            Assert.Empty(defaults.GetSensitiveParameterMasking().Keywords);
 
             var handler = new EmptyTraceHandler();
             defaults.TraceHandler = handler;

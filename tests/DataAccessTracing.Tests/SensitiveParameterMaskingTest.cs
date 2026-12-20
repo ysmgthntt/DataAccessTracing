@@ -298,12 +298,14 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FactoryOptionsRejectNullOrEmptyKeywords()
+        public void OptionsRejectNullOrEmptyKeywords()
         {
-            Assert.Throws<ArgumentException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance,
-                new DataAccessTracingOptions { SensitiveParameterNameKeywords = new string[] { null! } }));
-            Assert.Throws<ArgumentException>("options", () => new TracingProviderFactory(TestProviderFactory.Instance,
-                new DataAccessTracingOptions { SensitiveParameterNameKeywords = [""] }));
+            // 通常のインスタンスでも、設定時に検証する。
+            var options = new DataAccessTracingOptions();
+            var keywords = options.SensitiveParameterNameKeywords;
+            Assert.Throws<ArgumentException>("value", () => options.SensitiveParameterNameKeywords = new string[] { null! });
+            Assert.Throws<ArgumentException>("value", () => options.SensitiveParameterNameKeywords = [""]);
+            Assert.Same(keywords, options.SensitiveParameterNameKeywords);
         }
 
         [Fact]
@@ -329,7 +331,7 @@ namespace DataAccessTracing.Tests
         {
             var defaultMasking = TestHelper.GetDefaultOptionsSensitiveParameterMasking();
 
-            // 同じ内容でも、キーワードを設定し直した場合は作成時にコピーする。
+            // 同じ内容でも、キーワードを設定し直した場合は設定時にコピーする。
             var options = new DataAccessTracingOptions();
             options.SensitiveParameterNameKeywords = options.SensitiveParameterNameKeywords.ToList();
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);

@@ -98,10 +98,10 @@ namespace DataAccessTracing
         internal TracingContextStore(DataAccessTraceHandler traceHandler, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(options);
-            // プレフィックスとキーワードが DefaultOptions で設定した値から変更されていなければ、コピー済みの値の参照がそのまま返る。
-            var masking = options.GetSensitiveParameterMasking(nameof(options));
-            var prefixes = options.GetNamespacePrefixes(nameof(options));
-            var suppression = options.GetValidationSuppression(nameof(options));
+            // コレクションの設定は、オプションへの設定時に検証・コピー済みの値の参照が返る。
+            var masking = options.GetSensitiveParameterMasking();
+            var prefixes = options.GetNamespacePrefixes();
+            var suppression = options.GetValidationSuppression();
 #if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
             // リテラル違いの検出が無効な場合は、リテラルの値を覚えない。
             var literalVariationTracker = options.IsLiteralInsteadOfParameterDetectionEnabled ? new LiteralVariationTracker() : null;

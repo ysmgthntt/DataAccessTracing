@@ -31,11 +31,13 @@ namespace DataAccessTracing.Tests
             Assert.Same(defaults.SensitiveParameterNameKeywords, options.SensitiveParameterNameKeywords);
             Assert.Equal(defaults.IsParameterInfoValueMaskingEnabled, options.IsParameterInfoValueMaskingEnabled);
 
-            // 通常のオプションの変更は既定値に影響しない。キーワードはファクトリー作成時に検証する。
+            // 通常のオプションの変更は既定値に影響しない。
+            var defaultKeywords = defaults.SensitiveParameterNameKeywords;
             options.ParameterBindingMode = ParameterBindingMode.OraclePositional;
-            options.SensitiveParameterNameKeywords = [""];
+            options.SensitiveParameterNameKeywords = ["custom"];
             options.IsParameterInfoValueMaskingEnabled = !options.IsParameterInfoValueMaskingEnabled;
             Assert.Equal(ParameterBindingMode.Named, defaults.ParameterBindingMode);
+            Assert.Same(defaultKeywords, defaults.SensitiveParameterNameKeywords);
             Assert.NotEqual(options.IsParameterInfoValueMaskingEnabled, defaults.IsParameterInfoValueMaskingEnabled);
         }
 
