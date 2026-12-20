@@ -9,8 +9,13 @@ namespace DataAccessTracing.Diagnostics
     public sealed class ConnectionInfo : DbObjectInfo
     {
         /// <summary>
-        /// Gets the unique identifier of the connection.
+        /// Gets the identifier assigned each time the connection is opened.
         /// </summary>
+        /// <remarks>
+        /// A new value is assigned on every open, so it distinguishes each period from opening to closing of the same connection object.
+        /// It is <see cref="Guid.Empty"/> before the connection is first opened, and keeps the last value after the connection is closed.
+        /// To identify the connection object itself, use <see cref="DbObjectInfo.Id"/>, which does not change.
+        /// </remarks>
         public Guid ConnectionId { get; private set; }
 
         /// <summary>

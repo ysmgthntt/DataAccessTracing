@@ -9,7 +9,7 @@ namespace DataAccessTracing.Diagnostics
     public abstract class DbObjectInfo
     {
         /// <summary>
-        /// Gets the unique identifier of the object.
+        /// Gets the unique identifier of the object, assigned when the object is created.
         /// </summary>
         public Guid Id { get; }
 
