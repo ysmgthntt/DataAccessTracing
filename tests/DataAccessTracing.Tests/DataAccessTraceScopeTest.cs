@@ -34,9 +34,9 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void BeginScopeTest()
+        public void BeginTest()
         {
-            var scope = DataAccessTrace.BeginScope("Request");
+            var scope = DataAccessTraceScope.Begin("Request");
             Assert.Same(scope, DataAccessTraceScope.Current);
             Assert.Equal("Request", scope.Name);
             Assert.Null(scope.Parent);
@@ -50,15 +50,15 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void NameIsOptional()
         {
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             Assert.Null(scope.Name);
         }
 
         [Fact]
         public void NestedScopeTest()
         {
-            using var outer = DataAccessTrace.BeginScope("Outer");
-            using (var inner = DataAccessTrace.BeginScope("Inner"))
+            using var outer = DataAccessTraceScope.Begin("Outer");
+            using (var inner = DataAccessTraceScope.Begin("Inner"))
             {
                 Assert.Same(inner, DataAccessTraceScope.Current);
                 Assert.Same(outer, inner.Parent);
@@ -98,8 +98,8 @@ namespace DataAccessTracing.Tests
             // 破棄済みの外側が現在のスコープとして残るため、別のスレッドで実行する。
             RunInNewThread(() =>
             {
-                var outer = DataAccessTrace.BeginScope("Outer");
-                var inner = DataAccessTrace.BeginScope("Inner");
+                var outer = DataAccessTraceScope.Begin("Outer");
+                var inner = DataAccessTraceScope.Begin("Inner");
 
                 // 現在のスコープは内側のため、外側を破棄しても変わらない。
                 outer.Dispose();
@@ -116,12 +116,12 @@ namespace DataAccessTracing.Tests
 #if NET35
         public void NewThreadDoesNotInheritScope()
         {
-            using var outer = DataAccessTrace.BeginScope("Outer");
+            using var outer = DataAccessTraceScope.Begin("Outer");
             RunInNewThread(() =>
             {
                 // net35 では async がないため、スコープはスレッドごと。
                 Assert.Null(DataAccessTraceScope.Current);
-                using var inner = DataAccessTrace.BeginScope("Inner");
+                using var inner = DataAccessTraceScope.Begin("Inner");
                 Assert.Null(inner.Parent);
                 Assert.Same(inner, DataAccessTraceScope.Current);
             });
@@ -135,8 +135,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DisposeTwice()
         {
-            using var outer = DataAccessTrace.BeginScope("Outer");
-            var inner = DataAccessTrace.BeginScope("Inner");
+            using var outer = DataAccessTraceScope.Begin("Outer");
+            var inner = DataAccessTraceScope.Begin("Inner");
 
             inner.Dispose();
             inner.Dispose();
@@ -152,7 +152,7 @@ namespace DataAccessTracing.Tests
             Assert.Null(created.Parent);
             Assert.Null(DataAccessTraceScope.Current);
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             var createdInScope = DataAccessTraceScope.Create();
             Assert.Null(createdInScope.Parent);
             Assert.Same(scope, DataAccessTraceScope.Current);
@@ -175,7 +175,7 @@ namespace DataAccessTracing.Tests
             var created = DataAccessTraceScope.Create();
             ThreadScopeResolver.Run(created, () =>
             {
-                using (var scope = DataAccessTrace.BeginScope())
+                using (var scope = DataAccessTraceScope.Begin())
                 {
                     Assert.Same(scope, DataAccessTraceScope.Current);
                 }
@@ -193,7 +193,7 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task FlowsAcrossAwait()
         {
-            using (var scope = DataAccessTrace.BeginScope())
+            using (var scope = DataAccessTraceScope.Begin())
             {
                 await Task.Yield();
                 Assert.Same(scope, DataAccessTraceScope.Current);
@@ -213,7 +213,7 @@ namespace DataAccessTracing.Tests
             static async Task BeginWithoutDisposeAsync()
             {
                 await Task.Yield();
-                _ = DataAccessTrace.BeginScope();
+                _ = DataAccessTraceScope.Begin();
             }
 
             await BeginWithoutDisposeAsync();
@@ -227,7 +227,7 @@ namespace DataAccessTracing.Tests
 #if !NET35
         public async Task FlowsToChildTasks()
         {
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             var results = await Task.WhenAll(
                 Task.Run(() => DataAccessTraceScope.Current, TestContext.Current.CancellationToken),
                 Task.Run(async () =>
@@ -252,7 +252,7 @@ namespace DataAccessTracing.Tests
                 return DataAccessTraceScope.Current;
             }, TestContext.Current.CancellationToken);
 
-            using (DataAccessTrace.BeginScope())
+            using (DataAccessTraceScope.Begin())
             {
                 scopeBegun.SetResult(true);
                 Assert.Null(await sibling);
@@ -267,7 +267,7 @@ namespace DataAccessTracing.Tests
         public async Task DisposedScopeRemainsCurrentInStartedTask()
         {
             var scopeDisposed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var scope = DataAccessTrace.BeginScope();
+            var scope = DataAccessTraceScope.Begin();
             var task = Task.Run(async () =>
             {
                 await scopeDisposed.Task;
@@ -279,7 +279,7 @@ namespace DataAccessTracing.Tests
                 using var resolved = DataAccessTraceScope.Create("Resolved");
                 ThreadScopeResolver.Run(resolved, () =>
                 {
-                    using (DataAccessTrace.BeginScope("Nested"))
+                    using (DataAccessTraceScope.Begin("Nested"))
                     {
                     }
                     afterNested = DataAccessTraceScope.Current;
@@ -306,10 +306,10 @@ namespace DataAccessTracing.Tests
         {
             var childScopeBegun = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseChild = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var outer = DataAccessTrace.BeginScope("Outer");
+            using var outer = DataAccessTraceScope.Begin("Outer");
             var child = Task.Run(async () =>
             {
-                var inner = DataAccessTrace.BeginScope("Inner");
+                var inner = DataAccessTraceScope.Begin("Inner");
                 childScopeBegun.SetResult(true);
                 await releaseChild.Task;
                 var currentInChild = DataAccessTraceScope.Current;

@@ -6,7 +6,7 @@ using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
 {
-    // DataAccessTraceScope.Resolver はグローバルな設定のため、このテストでは設定せず、BeginScope だけを使う。
+    // DataAccessTraceScope.Resolver はグローバルな設定のため、このテストでは設定せず、Begin だけを使う。
     public partial class RepeatedQueryTest
     {
         private static TestTraceHandler CreateTraceHandler(Action<RepeatedQueryDetails> detected)
@@ -249,7 +249,7 @@ namespace DataAccessTracing.Tests
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 1);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
 
             for (int i = 0; i < 2; i++)
             {
@@ -269,7 +269,7 @@ namespace DataAccessTracing.Tests
             var context = new TracingContext(CreateTraceHandler((_) => Assert.Fail()));
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
 
             ExecuteScalar(connection, "SELECT A FROM T");
             ExecuteScalar(connection, "SELECT A FROM T");
@@ -324,7 +324,7 @@ namespace DataAccessTracing.Tests
             using var adapter = new TracingDataAdapter(innerAdapter, context) { InsertCommand = command };
             using var table = CreateTableWithAddedRows(2);
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             adapter.Update(table);
             Assert.Equal(2, readerCount);
             Assert.Empty(detected);
@@ -350,7 +350,7 @@ namespace DataAccessTracing.Tests
             adapter.RowUpdating += (_, e) => e.Command = replacement;
             using var table = CreateTableWithAddedRows(2);
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             adapter.Update(table);
             Assert.Equal(2, readerCount);
             Assert.Empty(detected);
@@ -370,7 +370,7 @@ namespace DataAccessTracing.Tests
             adapter.RowUpdated += (_, _) => adapter.InsertCommand = null;
             using var table = CreateTableWithAddedRows(1);
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             adapter.Update(table);
             Assert.Null(adapter.InsertCommand);
             Assert.Empty(detected);

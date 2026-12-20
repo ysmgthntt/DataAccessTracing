@@ -8,13 +8,13 @@ namespace DataAccessTracing.Diagnostics
     /// Represents a unit of data access, such as a web request or a batch job.
     /// </summary>
     /// <remarks>
-    /// Use <see cref="DataAccessTrace.BeginScope"/> to make a scope current for the enclosed code, including asynchronous code.
+    /// Use <see cref="Begin"/> to make a scope current for the enclosed code, including asynchronous code.
     /// When the start and end are separate events, use <see cref="Create"/> together with <see cref="Resolver"/>.
     /// </remarks>
     // 実験中
     internal sealed class DataAccessTraceScope : IDisposable
     {
-        internal DataAccessTraceScope(string? name, DataAccessTraceScope? parent)
+        private DataAccessTraceScope(string? name, DataAccessTraceScope? parent)
         {
             Name = name;
             Parent = parent;
@@ -30,7 +30,7 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         public string? Name { get; }
 
-        // BeginScope の時点で現在のスコープだったもの。Dispose で現在のスコープに戻す。
+        // Begin の時点で現在のスコープだったもの。Dispose で現在のスコープに戻す。
         internal DataAccessTraceScope? Parent { get; }
 
         // スコープ内で始めた処理 (Fire-and-forget など) は、破棄後も別のスレッドからこのスコープを参照するため volatile にする。
@@ -56,14 +56,14 @@ namespace DataAccessTracing.Diagnostics
         /// Gets the current scope.
         /// </summary>
         /// <remarks>
-        /// Returns the scope begun by <see cref="DataAccessTrace.BeginScope"/> in the current flow, even if it has been disposed.
+        /// Returns the scope begun by <see cref="Begin"/> in the current flow, even if it has been disposed.
         /// If there is none, returns the result of <see cref="Resolver"/>.
         /// </remarks>
         public static DataAccessTraceScope? Current
             => ScopeStorage.Current ?? Resolver?.Invoke();
 
         /// <summary>
-        /// Gets or sets the function that returns the current scope when no scope has been begun by <see cref="DataAccessTrace.BeginScope"/>.
+        /// Gets or sets the function that returns the current scope when no scope has been begun by <see cref="Begin"/>.
         /// </summary>
         /// <remarks>
         /// Use this with <see cref="Create"/> when a scope cannot enclose the code,
@@ -71,6 +71,22 @@ namespace DataAccessTracing.Diagnostics
         /// The function should return <see langword="null"/> when there is no scope, because an exception it throws propagates to the executing command.
         /// </remarks>
         public static Func<DataAccessTraceScope?>? Resolver { get; set; }
+
+        /// <summary>
+        /// Begins a scope and makes it current until it is disposed.
+        /// </summary>
+        /// <param name="name">The name of the scope.</param>
+        /// <returns>The begun scope. Dispose it to restore the previous current scope.</returns>
+        /// <remarks>
+        /// The scope flows to asynchronous code and tasks started within it, such as <c>using (DataAccessTraceScope.Begin(name)) await next(context);</c>.
+        /// On .NET Framework 3.5, the scope is current only on the calling thread.
+        /// </remarks>
+        public static DataAccessTraceScope Begin(string? name = null)
+        {
+            var scope = new DataAccessTraceScope(name, ScopeStorage.Current);
+            ScopeStorage.Current = scope;
+            return scope;
+        }
 
         /// <summary>
         /// Creates a scope without making it current.

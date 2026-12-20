@@ -27,7 +27,7 @@ namespace DataAccessTracing.Tests
             OpenExecuteClose();
             Assert.Empty(detected);
 
-            using (var scope = DataAccessTrace.BeginScope("Request"))
+            using (var scope = DataAccessTraceScope.Begin("Request"))
             {
                 OpenExecuteClose();
                 Assert.Empty(detected);
@@ -51,7 +51,7 @@ namespace DataAccessTracing.Tests
             Fill(connection, context, "SELECT A FROM T");
             Assert.Empty(detected);
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             Fill(connection, context, "SELECT A FROM T");
             Fill(connection, context, "SELECT A FROM T");
             Assert.Same(scope, Assert.Single(detected).Scope);
@@ -77,7 +77,7 @@ namespace DataAccessTracing.Tests
             Execute();
             Assert.Empty(detected);
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             Execute();
             Execute();
             var details = Assert.Single(detected);
@@ -96,7 +96,7 @@ namespace DataAccessTracing.Tests
 
             // スコープの中では接続単位で数えず、スコープの外ではスコープで数えた分を含めない。
             ExecuteScalar(connection, "SELECT A FROM T");
-            using (DataAccessTrace.BeginScope())
+            using (DataAccessTraceScope.Begin())
                 ExecuteScalar(connection, "SELECT A FROM T");
             Assert.Empty(detected);
 
@@ -115,7 +115,7 @@ namespace DataAccessTracing.Tests
             using var innerB = new TestConnection();
             using var connectionB = CreateConnection(innerB, new TracingContext(handler, repeatedQueryThreshold: 3));
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             ExecuteScalar(connectionA, "SELECT A FROM T");
             ExecuteScalar(connectionA, "SELECT A FROM T");
             Assert.Equal(2, Assert.Single(detected).ExecutionCount);
@@ -136,7 +136,7 @@ namespace DataAccessTracing.Tests
             using var innerB = new TestConnection();
             using var connectionB = CreateConnection(innerB, new TracingContext(handler, repeatedQueryThreshold: 2));
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             ExecuteScalar(connectionA, "SELECT A FROM T");
             ExecuteScalar(connectionA, "SELECT A FROM T");
             Assert.Empty(detected);
@@ -160,9 +160,9 @@ namespace DataAccessTracing.Tests
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
 
-            using var outer = DataAccessTrace.BeginScope("Outer");
+            using var outer = DataAccessTraceScope.Begin("Outer");
             ExecuteScalar(connection, "SELECT A FROM T");
-            using (var inner = DataAccessTrace.BeginScope("Inner"))
+            using (var inner = DataAccessTraceScope.Begin("Inner"))
             {
                 ExecuteScalar(connection, "SELECT A FROM T");
                 ExecuteScalar(connection, "SELECT A FROM T");
@@ -191,7 +191,7 @@ namespace DataAccessTracing.Tests
             var started = new TaskCompletionSource<bool>();
 
             Task task;
-            using (DataAccessTrace.BeginScope())
+            using (DataAccessTraceScope.Begin())
             {
                 // スコープの破棄後も、スコープを引き継いだ処理 (Fire-and-forget など) が続く場合。
                 task = Task.Run(async () =>
@@ -226,7 +226,7 @@ namespace DataAccessTracing.Tests
             var context = new TracingContext(traceHandler, repeatedQueryThreshold: 2);
             const int Count = 20;
 
-            using var scope = DataAccessTrace.BeginScope();
+            using var scope = DataAccessTraceScope.Begin();
             // 接続ごとには 1 回ずつのため、スコープで数えた場合だけ検出される。
             await Task.WhenAll(Enumerable.Range(0, Count).Select(_ => Task.Run(() =>
             {

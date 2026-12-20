@@ -302,24 +302,5 @@ namespace DataAccessTracing
                 DefaultOptions.StackTraceExcludedNamespacePrefixes = value;
             }
         }
-
-#if REPEATED_QUERY_DETECTION
-        /// <summary>
-        /// Begins a scope and makes it current until it is disposed.
-        /// </summary>
-        /// <param name="name">The name of the scope.</param>
-        /// <returns>The begun scope. Dispose it to restore the previous current scope.</returns>
-        /// <remarks>
-        /// The scope flows to asynchronous code and tasks started within it, such as <c>using (DataAccessTrace.BeginScope(name)) await next(context);</c>.
-        /// On .NET Framework 3.5, the scope is current only on the calling thread.
-        /// </remarks>
-        // 実験中
-        internal static DataAccessTraceScope BeginScope(string? name = null)
-        {
-            var scope = new DataAccessTraceScope(name, ScopeStorage.Current);
-            ScopeStorage.Current = scope;
-            return scope;
-        }
-#endif
     }
 }

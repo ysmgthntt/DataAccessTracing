@@ -258,7 +258,7 @@ namespace DataAccessTracing.Tests
             var context = new TracingContext(CreateTraceHandler((_) => Assert.Fail()), repeatedQueryThreshold: 3);
             using var innerConnection = new TestConnection();
             using var connection = CreateConnection(innerConnection, context);
-            var scope = DataAccessTrace.BeginScope();
+            var scope = DataAccessTraceScope.Begin();
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0", 1);
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0", 2);
             scope.Dispose();
