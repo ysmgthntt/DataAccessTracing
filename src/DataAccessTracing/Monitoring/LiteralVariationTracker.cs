@@ -13,41 +13,45 @@ namespace DataAccessTracing.Monitoring
 
         private readonly object _lock = new();
 
-        // 形ごとに最初に見たリテラルの値のキー。報告済みの形は null にする (以降は判定しない)。
+        // 形のキーごとに、最初に見たリテラルの値のキー。報告済みの形は null にする (以降は判定しない)。
         // 形では、リテラルを置き換えた ? と位置指定パラメーターの ? や、リテラルとパラメーターの IN リストを区別しない。
         // そのため、 A = 1 AND B = ? と A = ? AND B = 2 や、 IN (1, 2) と IN (@p1, @p2) のように別々のコードの形が一致すると、
         // それぞれのコードの値が変わらなくても通知し、その形は以降報告しないことがある。
         // 同じコードはリテラルとパラメーターを毎回同じ位置に出し、別々のコードの形が一致することはまれなため、位置を区別する形を別に作らず許容する。
-        private readonly Dictionary<string, long?> _literalsKeyByShape = new(StringComparer.Ordinal);
+        private readonly Dictionary<long, long?> _literalsKeyByShapeKey = new();
 
         // 形を初めて見たときは値のキーを覚える。覚えたキーと異なる値 (個数の違いを含む) のときに true を返し、その形は以降報告しない。通知はロックの外で行う。
-        // キーは、数えない形 (上限を超えた新しい形) と報告済みの形では作らない。
+        // 値のキーは、数えない形 (上限を超えた新しい形) と報告済みの形では作らない。
         internal bool TryReport(string shapeText, string[] literals)
         {
+            // 形のキーはどの実行でも必要で、ほかの状態によらず決まるため、ロックの外で作る。
+            long shapeKey = Hash(shapeText);
             lock (_lock)
             {
-                if (!_literalsKeyByShape.TryGetValue(shapeText, out long? firstKey))
+                if (!_literalsKeyByShapeKey.TryGetValue(shapeKey, out long? firstKey))
                 {
-                    if (_literalsKeyByShape.Count < Capacity)
-                        _literalsKeyByShape.Add(shapeText, GetLiteralsKey());
+                    if (_literalsKeyByShapeKey.Count < Capacity)
+                        _literalsKeyByShapeKey.Add(shapeKey, GetLiteralsKey());
                     return false;
                 }
                 if (firstKey is null || firstKey == GetLiteralsKey())
                     return false;
-                _literalsKeyByShape[shapeText] = null;
+                _literalsKeyByShapeKey[shapeKey] = null;
                 return true;
             }
 
-            // リテラルを「長さ:値」の形で並べ、 SHA-256 の先頭 8 バイトにする (N+1 問題の検出の値のキーと同じ方法)。
-            // 形を覚えている間ずっと持ち続けるため、長いリテラルや多数のリテラルでもメモリが増えず、埋め込まれた値が平文で残らないようにする。
-            // 衝突すると値の違いを見逃すが、誤って通知することはなく、まれなため許容する。
+            // リテラルは「長さ:値」の形で並べてからハッシュにする (N+1 問題の検出の値のキーと同じ方法)。
             long GetLiteralsKey()
             {
                 var sb = new StringBuilder();
                 foreach (string literal in literals)
                     sb.Append(literal.Length).Append(':').Append(literal);
-                return BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())), 0);
+                return Hash(sb.ToString());
             }
+
+            // 形を覚えている間ずっと持ち続けるため、長い形や多数のリテラルでもメモリが増えず、埋め込まれた値が平文で残らないよう、 SHA-256 の先頭 8 バイトにする。
+            // 値のキーが衝突すると値の違いを見逃し、形のキーが衝突すると別の形の値と比べて誤って通知することがあるが、どちらもまれなため許容する。
+            static long Hash(string text) => BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0);
         }
     }
 }
