@@ -127,6 +127,7 @@ namespace DataAccessTracing.Tests
             var details = Assert.Single(detected);
             Assert.Equal(3, details.ExecutionCount);
             Assert.Equal(2, details.DistinctParameterSetCount);
+            Assert.Equal("SELECT A FROM T WHERE Id IN (?)", details.CommandShape);
         }
 
         [Fact]

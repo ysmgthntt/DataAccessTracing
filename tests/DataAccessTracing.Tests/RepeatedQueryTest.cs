@@ -184,6 +184,7 @@ namespace DataAccessTracing.Tests
             var details = Assert.Single(detected);
             Assert.Equal(3, details.ExecutionCount);
             Assert.Equal("SELECT A FROM T WHERE Id = 3", details.ExecutionInfo.CommandText);
+            Assert.Equal("SELECT A FROM T WHERE Id = ?", details.CommandShape);
         }
 
         [Fact]
@@ -200,7 +201,9 @@ namespace DataAccessTracing.Tests
             Assert.Empty(detected);
 
             ExecuteScalar(connection, "GetItem 2", CommandType.StoredProcedure);
-            Assert.Equal("GetItem 2", Assert.Single(detected).ExecutionInfo.CommandText);
+            var details = Assert.Single(detected);
+            Assert.Equal("GetItem 2", details.ExecutionInfo.CommandText);
+            Assert.Equal("GetItem 2", details.CommandShape);
         }
 
         [Fact]

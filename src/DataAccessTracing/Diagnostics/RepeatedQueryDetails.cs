@@ -12,6 +12,16 @@
         public CommandExecutionInfo ExecutionInfo { get; }
 
         /// <summary>
+        /// Gets the command text with literals replaced by <c>?</c> and <c>IN</c> lists folded, by which the executions were counted.
+        /// </summary>
+        /// <remarks>
+        /// Unlike <see cref="CommandExecutionInfo.CommandText"/>, this usually does not contain literal values, and is the same for every execution of the same shape.
+        /// It is the command text as is for commands whose <see cref="System.Data.CommandType"/> is not <see cref="System.Data.CommandType.Text"/>, such as stored procedures,
+        /// and for command text with literals whose end depends on the SQL dialect, such as <c>'a\'b'</c>. In those cases, it may contain literal values.
+        /// </remarks>
+        public string CommandShape { get; }
+
+        /// <summary>
         /// Gets the number of executions of the same query, including this one.
         /// </summary>
         /// <remarks>
@@ -38,9 +48,10 @@
         /// </remarks>
         public DataAccessTraceScope? Scope { get; }
 
-        internal RepeatedQueryDetails(CommandExecutionInfo info, int executionCount, int distinctParameterSetCount, DataAccessTraceScope? scope)
+        internal RepeatedQueryDetails(CommandExecutionInfo info, string commandShape, int executionCount, int distinctParameterSetCount, DataAccessTraceScope? scope)
         {
             ExecutionInfo = info;
+            CommandShape = commandShape;
             ExecutionCount = executionCount;
             DistinctParameterSetCount = distinctParameterSetCount;
             Scope = scope;

@@ -342,7 +342,7 @@ namespace DataAccessTracing.Diagnostics
             // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
             string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
             if (counter.Increment(key, threshold, GetValueKey, out int count, out int distinctParameterSetCount))
-                _context.TraceHandler.OnRepeatedQueryDetected(new RepeatedQueryDetails(this, count, distinctParameterSetCount, scope));
+                _context.TraceHandler.OnRepeatedQueryDetected(new RepeatedQueryDetails(this, key, count, distinctParameterSetCount, scope));
 
             // 値の組み合わせを区別するキー。リテラルの数に続けて、リテラルと入力パラメーターの値を「長さ:値」の形で並べる。
             // 値にどんな文字が含まれても組み合わせが混ざらないよう、区切り文字ではなく長さで区切る。
