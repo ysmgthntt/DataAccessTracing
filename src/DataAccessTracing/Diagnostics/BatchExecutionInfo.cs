@@ -83,6 +83,7 @@ namespace DataAccessTracing.Diagnostics
         /// This property is populated when <see cref="DataAccessTraceHandler.OnBatchException"/>
         /// is invoked and cleared after the execution finishes. It is <see langword="null" />
         /// when execution succeeds.
+        /// To use the exception after the notification, such as from another thread, copy it in the handler.
         /// </remarks>
         public Exception? Exception { get; internal set; }
 

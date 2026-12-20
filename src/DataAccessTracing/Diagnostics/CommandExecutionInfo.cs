@@ -131,7 +131,8 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         /// <remarks>
         /// This property is populated only when <see cref="DataAccessTraceHandler.OnCommandException"/>
-        /// is invoked. It is <see langword="null" /> in other cases.
+        /// is invoked and is cleared after the execution finishes. It is <see langword="null" /> in other cases.
+        /// To use the exception after the notification, such as from another thread, copy it in the handler.
         /// </remarks>
         public Exception? Exception { get; internal set; }
 
