@@ -23,7 +23,7 @@ namespace DataAccessTracing
         TimeSpan longRunningTransactionThreshold = default,
         OpenConnectionCounter? openConnectionCounter = null,
         int repeatedQueryThreshold = 0,
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if UNPARAMETERIZED_QUERY_DETECTION
         LiteralVariationTracker? literalVariationTracker = null,
 #endif
         Func<IStopwatch>? stopwatchFactory = null,
@@ -57,7 +57,7 @@ namespace DataAccessTracing
         internal TimeSpan LongRunningTransactionThreshold { get; } = longRunningTransactionThreshold;
         internal OpenConnectionCounter? OpenConnectionCounter { get; } = openConnectionCounter;
         internal int RepeatedQueryThreshold { get; } = repeatedQueryThreshold;
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if UNPARAMETERIZED_QUERY_DETECTION
         // null の場合はリテラル違いの検出を行わない。
         internal LiteralVariationTracker? LiteralVariationTracker { get; } = literalVariationTracker;
 #endif
@@ -102,16 +102,16 @@ namespace DataAccessTracing
             var masking = options.GetSensitiveParameterMasking();
             var prefixes = options.GetNamespacePrefixes();
             var suppression = options.GetValidationSuppression();
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if UNPARAMETERIZED_QUERY_DETECTION
             // リテラル違いの検出が無効な場合は、リテラルの値を覚えない。
-            var literalVariationTracker = options.IsLiteralInsteadOfParameterDetectionEnabled ? new LiteralVariationTracker() : null;
+            var literalVariationTracker = options.IsUnparameterizedQueryDetectionEnabled ? new LiteralVariationTracker() : null;
 #endif
             _current = new TracingContext(traceHandler, options.ParameterBindingMode, masking,
                 options.IsParameterValidationEnabled, options.IsCommandTextValidationEnabled, suppression,
                 options.IsCallerMethodCaptureEnabled, prefixes, options.IsAsyncCallerMethodResolutionEnabled,
                 options.LongOpenConnectionThreshold, options.LongRunningTransactionThreshold, CreateOpenConnectionCounter(options.OpenConnectionCountThreshold),
                 options.RepeatedQueryThreshold
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if UNPARAMETERIZED_QUERY_DETECTION
                 , literalVariationTracker);
 #else
                 );

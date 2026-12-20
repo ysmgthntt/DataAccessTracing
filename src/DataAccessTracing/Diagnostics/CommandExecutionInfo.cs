@@ -232,7 +232,7 @@ namespace DataAccessTracing.Diagnostics
             }
         }
 
-#if REPEATED_QUERY_DETECTION || LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if REPEATED_QUERY_DETECTION || UNPARAMETERIZED_QUERY_DETECTION
         // N+1 問題の検出とリテラル違いの検出で共有し、 1 回の実行で 1 度だけ作る。
         private CommandShape Shape => field ??= CommandShape.Create(CommandText);
 #endif
@@ -260,13 +260,13 @@ namespace DataAccessTracing.Diagnostics
             if (_context.IsCommandTextValidationEnabled)
                 ValidateCommandText();
 #endif
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if UNPARAMETERIZED_QUERY_DETECTION
             // 検証とは独立した検出のため、検証で通知したかどうかにかかわらず検査する。
             // ストアドプロシージャ名などは SQL ではないため Text の場合だけとし、リテラルのない形は覚えない。
             if (_context.LiteralVariationTracker is { } tracker && CommandType == CommandType.Text
                 && Shape.Literals.Length > 0 && tracker.TryReport(Shape.Text, Shape.Literals))
             {
-                _context.TraceHandler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(this, Shape.Text));
+                _context.TraceHandler.OnUnparameterizedQueryDetected(new UnparameterizedQueryDetails(this, Shape.Text));
             }
 #endif
         }

@@ -53,13 +53,13 @@
     <IncludeExperimentalFeatures Condition="'$(IncludeExperimentalFeatures)' == ''">true</IncludeExperimentalFeatures>
     <IncludeCommandTextValidation Condition="'$(IncludeCommandTextValidation)' == ''">$(IncludeExperimentalFeatures)</IncludeCommandTextValidation>
     <IncludeRepeatedQueryDetection Condition="'$(IncludeRepeatedQueryDetection)' == ''">$(IncludeExperimentalFeatures)</IncludeRepeatedQueryDetection>
-    <IncludeLiteralInsteadOfParameterDetection Condition="'$(IncludeLiteralInsteadOfParameterDetection)' == ''">$(IncludeExperimentalFeatures)</IncludeLiteralInsteadOfParameterDetection>
+    <IncludeUnparameterizedQueryDetection Condition="'$(IncludeUnparameterizedQueryDetection)' == ''">$(IncludeExperimentalFeatures)</IncludeUnparameterizedQueryDetection>
   </PropertyGroup>
 
   <PropertyGroup>
     <DefineConstants Condition="'$(IncludeCommandTextValidation)' == 'true'">$(DefineConstants);COMMAND_TEXT_VALIDATION</DefineConstants>
     <DefineConstants Condition="'$(IncludeRepeatedQueryDetection)' == 'true'">$(DefineConstants);REPEATED_QUERY_DETECTION</DefineConstants>
-    <DefineConstants Condition="'$(IncludeLiteralInsteadOfParameterDetection)' == 'true'">$(DefineConstants);LITERAL_INSTEAD_OF_PARAMETER_DETECTION</DefineConstants>
+    <DefineConstants Condition="'$(IncludeUnparameterizedQueryDetection)' == 'true'">$(DefineConstants);UNPARAMETERIZED_QUERY_DETECTION</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

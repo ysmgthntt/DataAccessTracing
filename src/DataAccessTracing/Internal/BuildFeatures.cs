@@ -15,10 +15,10 @@
         internal const bool RepeatedQueryDetection = false;
 #endif
 
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
-        internal const bool LiteralInsteadOfParameterDetection = true;
+#if UNPARAMETERIZED_QUERY_DETECTION
+        internal const bool UnparameterizedQueryDetection = true;
 #else
-        internal const bool LiteralInsteadOfParameterDetection = false;
+        internal const bool UnparameterizedQueryDetection = false;
 #endif
     }
 }

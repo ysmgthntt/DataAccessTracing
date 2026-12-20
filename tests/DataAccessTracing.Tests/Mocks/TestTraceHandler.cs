@@ -60,7 +60,7 @@ namespace DataAccessTracing.Tests.Mocks
         public Action<RepeatedQueryDetails>? RepeatedQueryDetected;
         internal override void OnRepeatedQueryDetected(RepeatedQueryDetails details) => RepeatedQueryDetected!(details);
 
-        public Action<LiteralInsteadOfParameterDetails>? LiteralInsteadOfParameterDetected;
-        internal override void OnLiteralInsteadOfParameterDetected(LiteralInsteadOfParameterDetails details) => LiteralInsteadOfParameterDetected!(details);
+        public Action<UnparameterizedQueryDetails>? UnparameterizedQueryDetected;
+        internal override void OnUnparameterizedQueryDetected(UnparameterizedQueryDetails details) => UnparameterizedQueryDetected!(details);
     }
 }

@@ -35,7 +35,7 @@ namespace DataAccessTracing.Configuration
         // 実験中
         //private static readonly ConfigurationProperty s_repeatedQueryThreshold = CreateProperty("repeatedQueryThreshold", typeof(int));
         // 実験中
-        //private static readonly ConfigurationProperty s_isLiteralInsteadOfParameterDetectionEnabled = CreateProperty("isLiteralInsteadOfParameterDetectionEnabled", typeof(bool));
+        //private static readonly ConfigurationProperty s_isUnparameterizedQueryDetectionEnabled = CreateProperty("isUnparameterizedQueryDetectionEnabled", typeof(bool));
 
         private static readonly ConfigurationPropertyCollection s_properties = new()
         {
@@ -55,7 +55,7 @@ namespace DataAccessTracing.Configuration
             s_longRunningTransactionThreshold,
             s_openConnectionCountThreshold,
             //s_repeatedQueryThreshold,
-            //s_isLiteralInsteadOfParameterDetectionEnabled,
+            //s_isUnparameterizedQueryDetectionEnabled,
         };
 
         // 指定されていない属性は反映しないため、既定値は使わない (null を渡すと、値型では型の既定値になる)。
@@ -106,7 +106,7 @@ namespace DataAccessTracing.Configuration
             Apply<TimeSpan>(s_longRunningTransactionThreshold, value => options.LongRunningTransactionThreshold = value);
             Apply<int>(s_openConnectionCountThreshold, value => options.OpenConnectionCountThreshold = value);
             //Apply<int>(s_repeatedQueryThreshold, value => options.RepeatedQueryThreshold = value);
-            //Apply<bool>(s_isLiteralInsteadOfParameterDetectionEnabled, value => options.IsLiteralInsteadOfParameterDetectionEnabled = value);
+            //Apply<bool>(s_isUnparameterizedQueryDetectionEnabled, value => options.IsUnparameterizedQueryDetectionEnabled = value);
 
             void Apply<T>(ConfigurationProperty property, Action<T> setValue)
             {

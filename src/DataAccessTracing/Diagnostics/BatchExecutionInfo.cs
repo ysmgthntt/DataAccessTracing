@@ -111,7 +111,7 @@ namespace DataAccessTracing.Diagnostics
 #if COMMAND_TEXT_VALIDATION
                 || _context.IsCommandTextValidationEnabled
 #endif
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if UNPARAMETERIZED_QUERY_DETECTION
                 || _context.LiteralVariationTracker is not null
 #endif
                 )

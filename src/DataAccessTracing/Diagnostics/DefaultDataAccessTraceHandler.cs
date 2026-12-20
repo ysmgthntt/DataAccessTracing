@@ -198,14 +198,14 @@ namespace DataAccessTracing.Diagnostics
         }
 #endif
 
-#if LITERAL_INSTEAD_OF_PARAMETER_DETECTION
+#if UNPARAMETERIZED_QUERY_DETECTION
         /// <inheritdoc />
         // 実験中
-        internal override void OnLiteralInsteadOfParameterDetected(LiteralInsteadOfParameterDetails details)
+        internal override void OnUnparameterizedQueryDetected(UnparameterizedQueryDetails details)
         {
             // 実行をまたぐ検出で、意図して値を埋め込んでいる場合もあるため、 ThrowOnValidationFailure にかかわらず例外にしない。
             var info = details.ExecutionInfo;
-            Trace.WriteLine($"Literal instead of parameter detected{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
+            Trace.WriteLine($"Unparameterized query detected{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
         }
 #endif
 

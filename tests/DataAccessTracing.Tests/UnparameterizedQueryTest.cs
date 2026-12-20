@@ -5,10 +5,10 @@ using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
 {
-    public class LiteralInsteadOfParameterTest
+    public class UnparameterizedQueryTest
     {
         private static TracingContext CreateContext(List<CommandExecutionInfo> detected, LiteralVariationTracker? tracker = null)
-            => new(new TestTraceHandler { LiteralInsteadOfParameterDetected = details => detected.Add(details.ExecutionInfo) },
+            => new(new TestTraceHandler { UnparameterizedQueryDetected = details => detected.Add(details.ExecutionInfo) },
                 literalVariationTracker: tracker ?? new());
 
         private static CommandExecutionInfo CreateInfo(TracingContext context, string commandText, CommandType commandType = CommandType.Text)
@@ -53,8 +53,8 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void DetailsHaveCommandShapeWithoutLiterals()
         {
-            var detected = new List<LiteralInsteadOfParameterDetails>();
-            var context = new TracingContext(new TestTraceHandler { LiteralInsteadOfParameterDetected = detected.Add },
+            var detected = new List<UnparameterizedQueryDetails>();
+            var context = new TracingContext(new TestTraceHandler { UnparameterizedQueryDetected = detected.Add },
                 literalVariationTracker: new());
 
             Execute(context, "SELECT A FROM T WHERE Name = 'a' AND B IN (1, 2)");
@@ -147,7 +147,7 @@ namespace DataAccessTracing.Tests
         public void NotReportedWhenDetectionIsDisabled()
         {
             var detected = new List<CommandExecutionInfo>();
-            var handler = new TestTraceHandler { LiteralInsteadOfParameterDetected = details => detected.Add(details.ExecutionInfo) };
+            var handler = new TestTraceHandler { UnparameterizedQueryDetected = details => detected.Add(details.ExecutionInfo) };
             var store = new TracingContextStore(handler, new DataAccessTracingOptions());
             Assert.Null(store.Current.LiteralVariationTracker);
 
@@ -162,7 +162,7 @@ namespace DataAccessTracing.Tests
             var detected = new List<CommandExecutionInfo>();
             var handler = new TestTraceHandler
             {
-                LiteralInsteadOfParameterDetected = details => detected.Add(details.ExecutionInfo),
+                UnparameterizedQueryDetected = details => detected.Add(details.ExecutionInfo),
                 CommandTextIssueDetected = _ => { },
             };
             var store = new TracingContextStore(handler, new DataAccessTracingOptions { IsCommandTextValidationEnabled = true });
@@ -177,8 +177,8 @@ namespace DataAccessTracing.Tests
         public void ReportedWhenCommandTextValidationIsDisabled()
         {
             var detected = new List<CommandExecutionInfo>();
-            var handler = new TestTraceHandler { LiteralInsteadOfParameterDetected = details => detected.Add(details.ExecutionInfo) };
-            var store = new TracingContextStore(handler, new DataAccessTracingOptions { IsLiteralInsteadOfParameterDetectionEnabled = true });
+            var handler = new TestTraceHandler { UnparameterizedQueryDetected = details => detected.Add(details.ExecutionInfo) };
+            var store = new TracingContextStore(handler, new DataAccessTracingOptions { IsUnparameterizedQueryDetectionEnabled = true });
             Assert.False(store.Current.IsCommandTextValidationEnabled);
 
             Execute(store.Current, "SELECT A FROM T WHERE Id = 1");
@@ -190,8 +190,8 @@ namespace DataAccessTracing.Tests
         public void TrackerIsSharedAcrossParameterValidationCopies()
         {
             var detected = new List<CommandExecutionInfo>();
-            var handler = new TestTraceHandler { LiteralInsteadOfParameterDetected = details => detected.Add(details.ExecutionInfo) };
-            var store = new TracingContextStore(handler, new DataAccessTracingOptions { IsLiteralInsteadOfParameterDetectionEnabled = true });
+            var handler = new TestTraceHandler { UnparameterizedQueryDetected = details => detected.Add(details.ExecutionInfo) };
+            var store = new TracingContextStore(handler, new DataAccessTracingOptions { IsUnparameterizedQueryDetectionEnabled = true });
             var tracker = Assert.IsType<LiteralVariationTracker>(store.Current.LiteralVariationTracker);
 
             Execute(store.Current, "SELECT A FROM T WHERE Id = 1");
@@ -208,7 +208,7 @@ namespace DataAccessTracing.Tests
             var events = new List<string>();
             var handler = new TestTraceHandler
             {
-                LiteralInsteadOfParameterDetected = _ => events.Add("Literal"),
+                UnparameterizedQueryDetected = _ => events.Add("Literal"),
                 CommandTextIssueDetected = details => events.Add(details.Reason.ToString()),
             };
             var context = new TracingContext(handler, isCommandTextValidationEnabled: true, literalVariationTracker: new());
@@ -226,13 +226,13 @@ namespace DataAccessTracing.Tests
             var events = new List<string>();
             var handler = new TestTraceHandler
             {
-                LiteralInsteadOfParameterDetected = _ => events.Add("Literal"),
+                UnparameterizedQueryDetected = _ => events.Add("Literal"),
                 CommandTextIssueDetected = details => events.Add(details.Reason.ToString()),
             };
             var store = new TracingContextStore(handler, new DataAccessTracingOptions
             {
                 IsCommandTextValidationEnabled = true,
-                IsLiteralInsteadOfParameterDetectionEnabled = true,
+                IsUnparameterizedQueryDetectionEnabled = true,
                 ValidationSuppressedCommandTextReasons = Enum.GetValues(typeof(CommandTextIssue)).Cast<CommandTextIssue>().ToArray(),
             });
 
@@ -280,7 +280,7 @@ namespace DataAccessTracing.Tests
             {
                 CommandExecuting = _ => { },
                 CommandExecuted = _ => { },
-                LiteralInsteadOfParameterDetected = details => detected.Add(details.ExecutionInfo),
+                UnparameterizedQueryDetected = details => detected.Add(details.ExecutionInfo),
             };
             using var inner = new TestBatch();
             using var batch = new TracingBatch(inner, new TracingContext(handler, literalVariationTracker: new()), null);

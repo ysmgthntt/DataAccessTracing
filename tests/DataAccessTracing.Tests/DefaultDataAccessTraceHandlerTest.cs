@@ -383,14 +383,14 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void OnLiteralInsteadOfParameterDetectedWritesTraceWithoutThrowing()
+        public void OnUnparameterizedQueryDetectedWritesTraceWithoutThrowing()
         {
             // 検証の例外が有効でも、リテラル違いの検出では例外にしない。
             var handler = new DefaultDataAccessTraceHandler { ThrowOnValidationFailure = true };
             var context = new TracingContext(handler, literalVariationTracker: new());
             var connection = new ConnectionInfo(context, new TestStopwatch());
             var connectionId = connection.Open(null);
-            var callerMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnLiteralInsteadOfParameterDetectedWritesTraceWithoutThrowing))!;
+            var callerMethod = typeof(DefaultDataAccessTraceHandlerTest).GetMethod(nameof(OnUnparameterizedQueryDetectedWritesTraceWithoutThrowing))!;
             CommandExecutionInfo CreateInfo(string commandText)
                 => new(new CommandInfo(context), connection, null, commandText, CommandType.Text, new TestParameterCollection(),
                     "ExecuteScalar", callerMethod, context, new TestStopwatch());
@@ -401,21 +401,21 @@ namespace DataAccessTracing.Tests
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Literal instead of parameter detected, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}, "
-                + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnLiteralInsteadOfParameterDetectedWritesTraceWithoutThrowing)}{nl}"
+            Assert.Equal($"Unparameterized query detected, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}, "
+                + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnUnparameterizedQueryDetectedWritesTraceWithoutThrowing)}{nl}"
                 + "SELECT A FROM T WHERE Id = 2", message);
         }
 
         [Fact]
-        public void OnLiteralInsteadOfParameterDetectedWritesBatchId()
+        public void OnUnparameterizedQueryDetectedWritesBatchId()
         {
             var handler = new DefaultDataAccessTraceHandler();
             var batchExecutionId = Guid.NewGuid();
             var info = CreateExecutionInfo(new TracingContext(handler), "SELECT 1", batchExecutionId);
-            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnLiteralInsteadOfParameterDetected(new LiteralInsteadOfParameterDetails(info, "SELECT ?"))));
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnUnparameterizedQueryDetected(new UnparameterizedQueryDetails(info, "SELECT ?"))));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Literal instead of parameter detected, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}SELECT 1", message);
+            Assert.Equal($"Unparameterized query detected, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}SELECT 1", message);
         }
 
 #if LIBRARY_NET

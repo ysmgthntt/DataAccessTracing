@@ -63,7 +63,7 @@ namespace DataAccessTracing
             LongRunningTransactionThreshold = source.LongRunningTransactionThreshold;
             OpenConnectionCountThreshold = source.OpenConnectionCountThreshold;
             RepeatedQueryThreshold = source.RepeatedQueryThreshold;
-            IsLiteralInsteadOfParameterDetectionEnabled = source.IsLiteralInsteadOfParameterDetectionEnabled;
+            IsUnparameterizedQueryDetectionEnabled = source.IsUnparameterizedQueryDetectionEnabled;
         }
 
         private DataAccessTracingOptions(DataAccessTraceHandler traceHandler)
@@ -98,7 +98,7 @@ namespace DataAccessTracing
             LongRunningTransactionThreshold = TimeSpan.Zero;
             OpenConnectionCountThreshold = 0;
             RepeatedQueryThreshold = 0;
-            IsLiteralInsteadOfParameterDetectionEnabled = false;
+            IsUnparameterizedQueryDetectionEnabled = false;
 
             _isDefault = true;
         }
@@ -481,13 +481,13 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// The default is <see langword="false"/>. When enabled, a command text whose shape, with literals replaced by placeholders, matches an earlier command
-        /// but whose literal values differ, such as <c>WHERE Id = 1</c> and then <c>WHERE Id = 2</c>, is reported by <see cref="DataAccessTraceHandler.OnLiteralInsteadOfParameterDetected"/>.
+        /// but whose literal values differ, such as <c>WHERE Id = 1</c> and then <c>WHERE Id = 2</c>, is reported by <see cref="DataAccessTraceHandler.OnUnparameterizedQueryDetected"/>.
         /// This works independently of <see cref="IsCommandTextValidationEnabled"/>, and is not affected by <see cref="ValidationSuppressedCommandTextHashes"/>
         /// or <see cref="ValidationSuppressedCallerMethods"/>. Stored procedure calls are not checked.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         // 実験中
-        internal bool IsLiteralInsteadOfParameterDetectionEnabled
+        internal bool IsUnparameterizedQueryDetectionEnabled
         {
             get;
             set

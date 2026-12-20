@@ -5,7 +5,7 @@
     /// </summary>
     // 実験中
     // 以前の実行のリテラルの値は機密情報を含むことがあるため、持たない。
-    internal sealed class LiteralInsteadOfParameterDetails
+    internal sealed class UnparameterizedQueryDetails
     {
         /// <summary>
         /// Gets information about the command execution whose literal values differ from the first execution of the same shape.
@@ -21,7 +21,7 @@
         /// </remarks>
         public string CommandShape { get; }
 
-        internal LiteralInsteadOfParameterDetails(CommandExecutionInfo info, string commandShape)
+        internal UnparameterizedQueryDetails(CommandExecutionInfo info, string commandShape)
         {
             ExecutionInfo = info;
             CommandShape = commandShape;

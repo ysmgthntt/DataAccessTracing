@@ -181,27 +181,27 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void LiteralInsteadOfParameterDetectionIsDisabledByDefault()
+        public void UnparameterizedQueryDetectionIsDisabledByDefault()
         {
-            Assert.False(DataAccessTrace.DefaultOptions.IsLiteralInsteadOfParameterDetectionEnabled);
-            Assert.False(new DataAccessTracingOptions().IsLiteralInsteadOfParameterDetectionEnabled);
+            Assert.False(DataAccessTrace.DefaultOptions.IsUnparameterizedQueryDetectionEnabled);
+            Assert.False(new DataAccessTracingOptions().IsUnparameterizedQueryDetectionEnabled);
             Assert.Null(new TracingProviderFactory(TestProviderFactory.Instance).ContextStore.Current.LiteralVariationTracker);
         }
 
         [Fact]
-        public void LiteralInsteadOfParameterDetectionIsCopiedWhenFactoryIsCreated()
+        public void UnparameterizedQueryDetectionIsCopiedWhenFactoryIsCreated()
         {
-            var options = new DataAccessTracingOptions { IsLiteralInsteadOfParameterDetectionEnabled = true };
-            Assert.True(new DataAccessTracingOptions(options).IsLiteralInsteadOfParameterDetectionEnabled);
+            var options = new DataAccessTracingOptions { IsUnparameterizedQueryDetectionEnabled = true };
+            Assert.True(new DataAccessTracingOptions(options).IsUnparameterizedQueryDetectionEnabled);
 
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
-            options.IsLiteralInsteadOfParameterDetectionEnabled = false;
+            options.IsUnparameterizedQueryDetectionEnabled = false;
             var tracker = Assert.IsType<LiteralVariationTracker>(factory.ContextStore.Current.LiteralVariationTracker);
             // パラメーター検証の切り替えで TracingContext が作り直されても、同じトラッカーが引き継がれる。
             factory.IsParameterValidationEnabled = !factory.IsParameterValidationEnabled;
             Assert.Same(tracker, factory.ContextStore.Current.LiteralVariationTracker);
             // 既定値には影響しない。
-            Assert.False(DataAccessTrace.DefaultOptions.IsLiteralInsteadOfParameterDetectionEnabled);
+            Assert.False(DataAccessTrace.DefaultOptions.IsUnparameterizedQueryDetectionEnabled);
         }
     }
 }
