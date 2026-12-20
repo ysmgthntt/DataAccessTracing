@@ -482,6 +482,7 @@ namespace DataAccessTracing
         /// <remarks>
         /// The default is <see langword="false"/>. When enabled, a command text whose shape, with literals replaced by placeholders, matches an earlier command
         /// but whose literal values differ, such as <c>WHERE Id = 1</c> and then <c>WHERE Id = 2</c>, is reported by <see cref="DataAccessTraceHandler.OnUnparameterizedQueryDetected"/>.
+        /// Commands that pass some values as parameters are also reported. Not being reported does not mean that a command is safe from SQL injection.
         /// Literal values are compared as written in the command text, so <c>2</c> and <c>2.0</c> are different values.
         /// Commands are tracked per tracing provider factory instance or independently created data source, not process-wide,
         /// for up to 10,000 command shapes; shapes first seen after the limit is reached are not checked.
