@@ -59,15 +59,16 @@ namespace DataAccessTracing.Formatting
             if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
                 yield break;
 
-            var allTokens = SqlTokenizer.Tokenize(commandText);
+            List<SqlToken> tokens = SqlTokenizer.Tokenize(commandText);
 
             // 方言によって字句の区切りが変わる場合は、文字列やコメントの中を条件と誤認しないよう検証しない。
+            // コメント自体も検査するため、空白とコメントを取り除く前の字句を使う。
             // 入れ子のコメント (/* /* */ */) は、 PostgreSQL や SQL Server では入れ子になるが、 MySQL や Oracle では最初の */ で終わる。
             // 単独の # は MySQL では行末までのコメントになる (PostgreSQL では演算子)。 #T (SQL Server の一時テーブル) は 1 つの語になるため該当しない。
-            for (int i = 0; i < allTokens.Count; i++)
+            for (int i = 0; i < tokens.Count; i++)
             {
-                var token = allTokens[i];
-                if (SqlTokenizer.IsAmbiguousLiteral(commandText, allTokens, i))
+                var token = tokens[i];
+                if (SqlTokenizer.IsAmbiguousLiteral(commandText, tokens, i))
                     yield break;
                 if (token.Kind == SqlTokenKind.Comment && commandText[token.Start] == '/'
                     && commandText.IndexOf("/*", token.Start + 2, token.Length - 2, StringComparison.Ordinal) >= 0)
@@ -77,9 +78,7 @@ namespace DataAccessTracing.Formatting
             }
 
             // 空白とコメントは条件の判定に関係しないため除く。 <> や小数のように複数の字句からなるものは、位置が隣接しているかで判定する。
-            var tokens = allTokens
-                .Where(token => token.Kind is not (SqlTokenKind.Whitespace or SqlTokenKind.Comment))
-                .ToList();
+            tokens.RemoveAll(static token => token.Kind is SqlTokenKind.Whitespace or SqlTokenKind.Comment);
 
             var validator = new CommandTextValidator(commandText, tokens, bindingMode);
             foreach (var reason in validator.FindConditionProblems())
@@ -98,22 +97,30 @@ namespace DataAccessTracing.Formatting
 
         private bool Is(int index, SqlTokenKind kind) => index >= 0 && index < _tokens.Count && _tokens[index].Kind == kind;
 
-        // : の直後の語 (:and、 :end、 :null など) は名前付きパラメーターの名前のため、キーワードとみなさない。
         private bool IsWord(int index, string word)
-            => Is(index, SqlTokenKind.Word) && _tokens[index].Length == word.Length
-                && string.Compare(_commandText, _tokens[index].Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0
-                && !(IsSymbol(index - 1, ':') && FollowsWithoutSpace(index));
+            => Is(index, SqlTokenKind.Word) && MatchesWord(index, _tokens[index], word);
 
-        // words のいずれかの語か。字句ごとに何度も呼ぶため、呼ぶたびにクロージャーとデリゲートを作る Array.Exists とラムダではなく、ループで判定する。
+        // 字句ごとに何度も呼ぶため、呼び出しのたびにクロージャーとデリゲートを作る Array.Exists とラムダは使わず、ループで判定する。
+        // 候補の語ごとに同じ処理を繰り返さないよう、字句の種類の確認と取得はループの前に済ませる。
         private bool IsAnyWord(int index, string[] words)
         {
+            if (!Is(index, SqlTokenKind.Word))
+                return false;
+
+            SqlToken token = _tokens[index];
             foreach (var word in words)
             {
-                if (IsWord(index, word))
+                if (MatchesWord(index, token, word))
                     return true;
             }
             return false;
         }
+
+        // : の直後の語 (:and、 :end、 :null など) は名前付きパラメーターの名前のため、キーワードとみなさない。
+        private bool MatchesWord(int index, SqlToken token, string word)
+            => token.Length == word.Length
+                && string.Compare(_commandText, token.Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0
+                && !(IsSymbol(index - 1, ':') && FollowsWithoutSpace(index));
 
         // Other は 1 文字ずつの字句になる。
         private bool IsSymbol(int index, char symbol) => Is(index, SqlTokenKind.Other) && _commandText[_tokens[index].Start] == symbol;
