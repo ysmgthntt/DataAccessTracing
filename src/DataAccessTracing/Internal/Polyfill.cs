@@ -32,18 +32,20 @@ namespace DataAccessTracing
 
     internal static class SHA256Extensions
     {
+        // 作成は重い (.NET Framework では 1 回あたり数十 μs かかり、ハッシュの計算よりはるかに長い) ため、使い回す。
+        // 複数のスレッドから同時には使えないため、スレッドごとに持つ。スレッドが終わると回収されるため、破棄しない。
+        [field: ThreadStatic]
+        private static System.Security.Cryptography.SHA256 Instance
+#if NETFRAMEWORK
+            // SHA256.Create() が返す SHA256Managed は、 .NET Framework 4.8 より前では FIPS が有効な環境で例外になるため、 OS の実装を使う。
+            => field ??= new System.Security.Cryptography.SHA256CryptoServiceProvider();
+#else
+            => field ??= System.Security.Cryptography.SHA256.Create();
+#endif
+
         extension(System.Security.Cryptography.SHA256)
         {
-            public static byte[] HashData(byte[] source)
-            {
-#if NETFRAMEWORK
-                // SHA256.Create() が返す SHA256Managed は、 .NET Framework 4.8 より前では FIPS が有効な環境で例外になるため、 OS の実装を使う。
-                using var sha256 = new System.Security.Cryptography.SHA256CryptoServiceProvider();
-#else
-                using var sha256 = System.Security.Cryptography.SHA256.Create();
-#endif
-                return sha256.ComputeHash(source);
-            }
+            public static byte[] HashData(byte[] source) => Instance.ComputeHash(source);
         }
     }
 }
