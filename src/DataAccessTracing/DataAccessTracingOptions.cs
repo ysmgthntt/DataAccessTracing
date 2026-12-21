@@ -110,6 +110,11 @@ namespace DataAccessTracing
         /// <summary>
         /// Gets or sets the trace handler used by the tracing object.
         /// </summary>
+        /// <remarks>
+        /// The handler instance is not copied. Options and tracing objects that receive it, including new options that start with the values of
+        /// <see cref="DataAccessTrace.DefaultOptions"/>, share the same instance, so changing its properties, such as
+        /// <see cref="DefaultDataAccessTraceHandler.ThrowOnValidationFailure"/>, affects all of them. To use different settings, assign a new instance.
+        /// </remarks>
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public DataAccessTraceHandler TraceHandler
@@ -282,7 +287,7 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentException">The value contains an undefined reason.</exception>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
-        // ValidationSuppressedCommandTextReasons に合わせて一旦隠す。
+        // 実験中 (ValidationSuppressedCommandTextReasons に合わせて一旦隠す)
         internal IEnumerable<InvalidParameterReason> ValidationSuppressedParameterReasons
         {
             get => _suppressedParameterReasons.Items;

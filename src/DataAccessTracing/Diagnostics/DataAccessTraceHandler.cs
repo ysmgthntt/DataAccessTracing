@@ -57,6 +57,10 @@ namespace DataAccessTracing.Diagnostics
         /// Called immediately before a database command is executed.
         /// </summary>
         /// <param name="info">Information about the command execution.</param>
+        /// <remarks>
+        /// If this method, or a validation or detection method called after it such as <see cref="OnInvalidParameterDetected"/>, throws an exception,
+        /// the command is not executed, and neither <see cref="OnCommandExecuted"/> nor <see cref="OnCommandException"/> is called.
+        /// </remarks>
         protected virtual void OnCommandExecuting(CommandExecutionInfo info)
         {
         }
@@ -77,6 +81,8 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         /// <param name="info">Information about the command execution.</param>
         /// <remarks>
+        /// When a batch fails, the default implementation of <c>OnBatchException</c> calls this method only for the first command,
+        /// because the failed command cannot be identified. <see cref="CommandExecutionInfo.IsInBatch"/> is <see langword="true"/> in that case.
         /// Exceptions thrown by this method are ignored so that the original exception is propagated.
         /// </remarks>
         protected virtual void OnCommandException(CommandExecutionInfo info)
@@ -101,6 +107,8 @@ namespace DataAccessTracing.Diagnostics
         /// <remarks>
         /// The default implementation calls <see cref="OnCommandExecuting"/> for each command.
         /// Override this method to handle the batch as a whole instead.
+        /// As with <see cref="OnCommandExecuting"/>, if an exception is thrown before the execution, the batch is not executed,
+        /// and neither <see cref="OnBatchExecuted"/> nor <see cref="OnBatchException"/> is called.
         /// </remarks>
         protected virtual void OnBatchExecuting(BatchExecutionInfo info)
         {
