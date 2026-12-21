@@ -54,7 +54,8 @@ namespace DataAccessTracing.Formatting
                     return new CommandShape(commandText, s_noLiterals);
             }
 
-            var text = new StringBuilder(commandText.Length);
+            // @p0 のような数字を含む名前や位置指定の ? があっても置換が必要とは限らないため、最初の置換時に作る。
+            StringBuilder? text = null;
             var literals = new List<string>();
 
             // コマンドテキストのうち、 text に写し終えた位置。
@@ -78,7 +79,7 @@ namespace DataAccessTracing.Formatting
                 }
             }
 
-            return copiedEnd == 0
+            return text is null
                 ? new CommandShape(commandText, s_noLiterals)
                 : new CommandShape(
                     text.Append(commandText, copiedEnd, commandText.Length - copiedEnd).ToString(),
@@ -200,6 +201,7 @@ namespace DataAccessTracing.Formatting
             void Replace(int first, int end, string replacement)
             {
                 int start = tokens[first].Start;
+                text ??= new StringBuilder(commandText.Length);
                 text.Append(commandText, copiedEnd, start - copiedEnd).Append(replacement);
                 copiedEnd = tokens[end - 1].Start + tokens[end - 1].Length;
             }
