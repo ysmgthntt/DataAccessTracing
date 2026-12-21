@@ -15,6 +15,11 @@ namespace DataAccessTracing.Diagnostics
     /// <summary>
     /// Provides information about a database command execution.
     /// </summary>
+    /// <remarks>
+    /// Read what you need during the notifications. After the execution completes, <see cref="Exception"/> is cleared and the parameters are released,
+    /// so <see cref="GetParameters"/> and the expanded command text include parameter values only if they were captured during the execution,
+    /// such as by expanding the command text.
+    /// </remarks>
     public sealed class CommandExecutionInfo
     {
         /// <summary>

@@ -80,6 +80,7 @@ namespace DataAccessTracing.Diagnostics
         /// <remarks>
         /// The scope flows to asynchronous code and tasks started within it, such as <c>using (DataAccessTraceScope.Begin(name)) await next(context);</c>.
         /// On .NET Framework 3.5, the scope is current only on the calling thread.
+        /// When scopes are nested, queries are counted only in the innermost scope.
         /// </remarks>
         public static DataAccessTraceScope Begin(string? name = null)
         {
