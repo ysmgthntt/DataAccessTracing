@@ -374,7 +374,7 @@ namespace DataAccessTracing.Diagnostics
                                 AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
                         }
                     }
-                    return BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())), 0);
+                    return HashKey.Compute(sb.ToString());
 
                     void AppendPart(string part) => sb.Append(part.Length).Append(':').Append(part);
                 }

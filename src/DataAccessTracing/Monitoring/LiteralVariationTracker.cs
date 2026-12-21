@@ -1,6 +1,6 @@
 ﻿#if UNPARAMETERIZED_QUERY_DETECTION
-using System.Security.Cryptography;
 using System.Text;
+using DataAccessTracing.Internal;
 
 namespace DataAccessTracing.Monitoring
 {
@@ -25,8 +25,10 @@ namespace DataAccessTracing.Monitoring
         // 値のキーは、数えない形 (上限を超えた新しい形) と報告済みの形では作らない。
         internal bool TryReport(string shapeText, string[] literals)
         {
+            // 形を覚えている間ずっと持ち続けるため、長い形や多数のリテラルでもメモリが増えず、埋め込まれた値が平文で残らないよう、キーは SHA-256 の先頭 8 バイトにする。
+            // 値のキーが衝突すると値の違いを見逃し、形のキーが衝突すると別の形の値と比べて誤って通知することがあるが、どちらもまれなため許容する。
             // 形のキーはどの実行でも必要で、ほかの状態によらず決まるため、ロックの外で作る。
-            long shapeKey = Hash(shapeText);
+            long shapeKey = HashKey.Compute(shapeText);
             lock (_lock)
             {
                 // 覚えている形は報告済みなら、まだない形は上限に達していれば、値のキーを作らずに終える。
@@ -39,7 +41,7 @@ namespace DataAccessTracing.Monitoring
             var sb = new StringBuilder();
             foreach (string literal in literals)
                 sb.Append(literal.Length).Append(':').Append(literal);
-            long literalsKey = Hash(sb.ToString());
+            long literalsKey = HashKey.Compute(sb.ToString());
 
             // キーを作っている間に、ほかの実行で形を覚えたり報告済みになったり上限に達したりしていることがあるため、改めて確認する。
             lock (_lock)
@@ -55,10 +57,6 @@ namespace DataAccessTracing.Monitoring
                 _literalsKeyByShapeKey[shapeKey] = null;
                 return true;
             }
-
-            // 形を覚えている間ずっと持ち続けるため、長い形や多数のリテラルでもメモリが増えず、埋め込まれた値が平文で残らないよう、 SHA-256 の先頭 8 バイトにする。
-            // 値のキーが衝突すると値の違いを見逃し、形のキーが衝突すると別の形の値と比べて誤って通知することがあるが、どちらもまれなため許容する。
-            static long Hash(string text) => BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0);
         }
     }
 }
