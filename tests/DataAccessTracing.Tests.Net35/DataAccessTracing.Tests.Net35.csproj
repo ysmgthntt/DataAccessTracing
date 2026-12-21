@@ -61,7 +61,7 @@
     <Compile Include="..\DataAccessTracing.Tests\Polyfill.cs" Link="Polyfill.cs" />
     <Compile Include="..\DataAccessTracing.Tests\RepeatedQueryTest.cs" Link="RepeatedQueryTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\RepeatedQueryTest.Scope.cs" Link="RepeatedQueryTest.Scope.cs" />
-    <Compile Include="..\DataAccessTracing.Tests\RepeatedQueryTest.DistinctParameterSetCount.cs" Link="RepeatedQueryTest.DistinctParameterSetCount.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\RepeatedQueryTest.DistinctValueSetCount.cs" Link="RepeatedQueryTest.DistinctValueSetCount.cs" />
     <Compile Include="..\DataAccessTracing.Tests\RuntimeEnvironmentTest.cs" Link="RuntimeEnvironmentTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SensitiveParameterMaskingTest.cs" Link="SensitiveParameterMaskingTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.cs" Link="SqlServerTest.cs" />

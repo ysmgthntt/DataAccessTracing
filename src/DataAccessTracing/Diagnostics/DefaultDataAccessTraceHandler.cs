@@ -197,7 +197,7 @@ namespace DataAccessTracing.Diagnostics
             var info = details.ExecutionInfo;
             var scope = details.Scope;
             string scopeText = scope is null ? "" : scope.Name is null ? $", Scope: {scope.Id}" : $", Scope: {scope.Name} ({scope.Id})";
-            Trace.WriteLine($"Repeated query detected Count: {details.ExecutionCount}, Distinct Parameter Sets: {details.DistinctParameterSetCount}{scopeText}{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
+            Trace.WriteLine($"Repeated query detected Count: {details.ExecutionCount}, Distinct Value Sets: {details.DistinctValueSetCount}{scopeText}{FormatConnectionId(info)}, Execution Id: {info.ExecutionId}{FormatCaller(info)}{Environment.NewLine}{info.CommandText}");
         }
 #endif
 

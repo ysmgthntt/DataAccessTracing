@@ -23,11 +23,11 @@ namespace DataAccessTracing.Monitoring
 
         // 回数を加え、通知が必要な場合は true を返す。通知はロックの外で行う。
         // 閾値の異なるコンテキストのクエリを同じスコープで数えても通知が 1 回になるよう、形ごとに通知済みかを持ち、閾値以上で初めて数えたときに通知する。
-        // distinctParameterSetCount は通知する場合だけ値の組み合わせの数を設定し、それ以外は 0 にする。
+        // distinctValueSetCount は通知する場合だけ値の組み合わせの数を設定し、それ以外は 0 にする。
         // 上限に達して数えられない形は、count も 0 にして false を返す。
-        internal bool Increment(string key, int threshold, Func<long> getValueKey, out int count, out int distinctParameterSetCount)
+        internal bool Increment(string key, int threshold, Func<long> getValueKey, out int count, out int distinctValueSetCount)
         {
-            distinctParameterSetCount = 0;
+            distinctValueSetCount = 0;
 
             // 値のキーは書式化の手間がかかるため、数えない形 (上限を超えた新しい形) と通知済みの形では作らない。
             lock (_entries)
@@ -65,7 +65,7 @@ namespace DataAccessTracing.Monitoring
                 valueKeys.Add(valueKey);
                 if (count < threshold)
                     return false;
-                distinctParameterSetCount = valueKeys.Count;
+                distinctValueSetCount = valueKeys.Count;
                 entry.ValueKeys = null;
                 return true;
             }

@@ -350,7 +350,7 @@ namespace DataAccessTracing.Tests
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedQueryDetected(new RepeatedQueryDetails(info, info.CommandText, 5, 2, scope))));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Repeated query detected Count: 5, Distinct Parameter Sets: 2, Scope: Request ({scope.Id}), Execution Id: {info.ExecutionId}, "
+            Assert.Equal($"Repeated query detected Count: 5, Distinct Value Sets: 2, Scope: Request ({scope.Id}), Execution Id: {info.ExecutionId}, "
                 + $"Caller: {typeof(DefaultDataAccessTraceHandlerTest).FullName}.{nameof(OnRepeatedQueryDetectedWritesScopeAndCaller)}{nl}"
                 + "SELECT A FROM T WHERE A = @a", message);
         }
@@ -367,7 +367,7 @@ namespace DataAccessTracing.Tests
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedQueryDetected(new RepeatedQueryDetails(info, info.CommandText, 3, 1, null))));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Repeated query detected Count: 3, Distinct Parameter Sets: 1, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
+            Assert.Equal($"Repeated query detected Count: 3, Distinct Value Sets: 1, Connection Id: {connectionId}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
         }
 
         [Fact]
@@ -379,7 +379,7 @@ namespace DataAccessTracing.Tests
             var message = Assert.Single(CaptureMessages(info.ExecutionId, () => handler.OnRepeatedQueryDetected(new RepeatedQueryDetails(info, info.CommandText, 2, 2, scope))));
 
             var nl = Environment.NewLine;
-            Assert.Equal($"Repeated query detected Count: 2, Distinct Parameter Sets: 2, Scope: {scope.Id}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
+            Assert.Equal($"Repeated query detected Count: 2, Distinct Value Sets: 2, Scope: {scope.Id}, Execution Id: {info.ExecutionId}{nl}SELECT 1", message);
         }
 
         [Fact]

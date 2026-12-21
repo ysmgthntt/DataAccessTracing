@@ -30,15 +30,16 @@
         public int ExecutionCount { get; }
 
         /// <summary>
-        /// Gets the number of distinct combinations of parameter values among the counted executions, including this one.
+        /// Gets the number of distinct combinations of values among the counted executions, including this one.
         /// </summary>
         /// <remarks>
         /// Values include input parameter values and literals embedded in the command text.
-        /// This value ranges from 1 to <see cref="ExecutionCount"/>.
+        /// This value ranges from 1 to <see cref="ExecutionCount"/>: it equals <see cref="ExecutionCount"/> when every execution uses different values,
+        /// as in an N+1 query problem, and is 1 when the same values are queried again.
         /// The count is approximate: values are compared in order as formatted strings (binary values by their first 32 bytes and length),
         /// so values split differently across multiple IN lists or named parameters added in a different order may be miscounted.
         /// </remarks>
-        public int DistinctParameterSetCount { get; }
+        public int DistinctValueSetCount { get; }
 
         /// <summary>
         /// Gets the scope in which the executions were counted.
@@ -48,12 +49,12 @@
         /// </remarks>
         public DataAccessTraceScope? Scope { get; }
 
-        internal RepeatedQueryDetails(CommandExecutionInfo info, string commandShape, int executionCount, int distinctParameterSetCount, DataAccessTraceScope? scope)
+        internal RepeatedQueryDetails(CommandExecutionInfo info, string commandShape, int executionCount, int distinctValueSetCount, DataAccessTraceScope? scope)
         {
             ExecutionInfo = info;
             CommandShape = commandShape;
             ExecutionCount = executionCount;
-            DistinctParameterSetCount = distinctParameterSetCount;
+            DistinctValueSetCount = distinctValueSetCount;
             Scope = scope;
         }
     }

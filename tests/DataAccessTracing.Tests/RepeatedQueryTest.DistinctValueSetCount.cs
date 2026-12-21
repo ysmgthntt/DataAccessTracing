@@ -37,7 +37,7 @@ namespace DataAccessTracing.Tests
         // ---- 値の組み合わせの数 ----
 
         [Fact]
-        public void DistinctParameterSetCountEqualsExecutionCountWhenAllValuesDiffer()
+        public void DistinctValueSetCountEqualsExecutionCountWhenAllValuesDiffer()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
@@ -49,11 +49,11 @@ namespace DataAccessTracing.Tests
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 3);
             var details = Assert.Single(detected);
             Assert.Equal(3, details.ExecutionCount);
-            Assert.Equal(3, details.DistinctParameterSetCount);
+            Assert.Equal(3, details.DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountIsOneForSameValues()
+        public void DistinctValueSetCountIsOneForSameValues()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
@@ -65,11 +65,11 @@ namespace DataAccessTracing.Tests
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 1);
             var details = Assert.Single(detected);
             Assert.Equal(3, details.ExecutionCount);
-            Assert.Equal(1, details.DistinctParameterSetCount);
+            Assert.Equal(1, details.DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountIsOneWithoutValues()
+        public void DistinctValueSetCountIsOneWithoutValues()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -78,11 +78,11 @@ namespace DataAccessTracing.Tests
 
             ExecuteScalar(connection, "SELECT A FROM T");
             ExecuteScalar(connection, "SELECT A FROM T");
-            Assert.Equal(1, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(1, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountCountsMixedValues()
+        public void DistinctValueSetCountCountsMixedValues()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 4);
@@ -95,11 +95,11 @@ namespace DataAccessTracing.Tests
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE Id = @p0", 2);
             var details = Assert.Single(detected);
             Assert.Equal(4, details.ExecutionCount);
-            Assert.Equal(2, details.DistinctParameterSetCount);
+            Assert.Equal(2, details.DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountCountsLiterals()
+        public void DistinctValueSetCountCountsLiterals()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
@@ -109,11 +109,11 @@ namespace DataAccessTracing.Tests
             ExecuteScalar(connection, "SELECT A FROM T WHERE Id = 1");
             ExecuteScalar(connection, "SELECT A FROM T WHERE Id = 2");
             ExecuteScalar(connection, "SELECT A FROM T WHERE Id = 1");
-            Assert.Equal(2, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(2, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountDistinguishesInListLengths()
+        public void DistinctValueSetCountDistinguishesInListLengths()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
@@ -126,12 +126,12 @@ namespace DataAccessTracing.Tests
             ExecuteScalar(connection, "SELECT A FROM T WHERE Id IN (1, 2)");
             var details = Assert.Single(detected);
             Assert.Equal(3, details.ExecutionCount);
-            Assert.Equal(2, details.DistinctParameterSetCount);
+            Assert.Equal(2, details.DistinctValueSetCount);
             Assert.Equal("SELECT A FROM T WHERE Id IN (?)", details.CommandShape);
         }
 
         [Fact]
-        public void DistinctParameterSetCountSeparatesValues()
+        public void DistinctValueSetCountSeparatesValues()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -141,11 +141,11 @@ namespace DataAccessTracing.Tests
             // 値をつなげると同じ文字列になる組み合わせも区別する。
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0 AND Y = @p1", 1, 23);
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = @p0 AND Y = @p1", 12, 3);
-            Assert.Equal(2, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(2, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountSeparatesLiteralsAndParameters()
+        public void DistinctValueSetCountSeparatesLiteralsAndParameters()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -154,17 +154,17 @@ namespace DataAccessTracing.Tests
 
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 1 AND Y = @p0", 23);
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 12 AND Y = @p0", 3);
-            Assert.Equal(2, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(2, Assert.Single(detected).DistinctValueSetCount);
 
             // IN リストはリテラルとパラメーターのどちらも同じ形に畳むため、リテラルとパラメーターの境目が違っても区別する。
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 1 AND Y IN (2, @p0)", 3);
             ExecuteScalarWithValues(connection, "SELECT A FROM T WHERE X = 1 AND Y IN (@p0, @p1)", 2, 3);
             Assert.Equal(2, detected.Count);
-            Assert.Equal(2, detected[1].DistinctParameterSetCount);
+            Assert.Equal(2, detected[1].DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountIgnoresOutputParameters()
+        public void DistinctValueSetCountIgnoresOutputParameters()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -180,11 +180,11 @@ namespace DataAccessTracing.Tests
                     AddParameter(command, "@r", i, direction: ParameterDirection.ReturnValue);
                 });
             }
-            Assert.Equal(1, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(1, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountCountsInputOutputParameters()
+        public void DistinctValueSetCountCountsInputOutputParameters()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -193,11 +193,11 @@ namespace DataAccessTracing.Tests
 
             for (int i = 0; i < 2; i++)
                 ExecuteScalar(connection, "SELECT @p0 = A FROM T WHERE Id = @p0", command => AddParameter(command, "@p0", i, direction: ParameterDirection.InputOutput));
-            Assert.Equal(2, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(2, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountUsesRawValueOfSensitiveParameter()
+        public void DistinctValueSetCountUsesRawValueOfSensitiveParameter()
         {
             var detected = new List<RepeatedQueryDetails>();
             var masking = new SensitiveParameterMasking(SensitiveParameterMasking.DefaultKeywords, true);
@@ -208,11 +208,11 @@ namespace DataAccessTracing.Tests
             // マスキングは表示のためのもので、数えるときは元の値を使う。
             ExecuteScalar(connection, "SELECT A FROM T WHERE Password = @Password", command => AddParameter(command, "@Password", "a"));
             ExecuteScalar(connection, "SELECT A FROM T WHERE Password = @Password", command => AddParameter(command, "@Password", "b"));
-            Assert.Equal(2, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(2, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountCountsStoredProcedureParameters()
+        public void DistinctValueSetCountCountsStoredProcedureParameters()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
@@ -224,7 +224,7 @@ namespace DataAccessTracing.Tests
             ExecuteScalar(connection, "GetItem", command => AddParameter(command, "@Id", 2), CommandType.StoredProcedure);
             var details = Assert.Single(detected);
             Assert.Equal(3, details.ExecutionCount);
-            Assert.Equal(2, details.DistinctParameterSetCount);
+            Assert.Equal(2, details.DistinctValueSetCount);
         }
 
         [Fact]
@@ -234,10 +234,10 @@ namespace DataAccessTracing.Tests
             int valueKeyCount = 0;
             long GetValueKey() => ++valueKeyCount;
 
-            Assert.False(counter.Increment("SELECT A FROM T", 2, GetValueKey, out _, out int distinctParameterSetCount));
-            Assert.Equal(0, distinctParameterSetCount);
-            Assert.True(counter.Increment("SELECT A FROM T", 2, GetValueKey, out _, out distinctParameterSetCount));
-            Assert.Equal(2, distinctParameterSetCount);
+            Assert.False(counter.Increment("SELECT A FROM T", 2, GetValueKey, out _, out int distinctValueSetCount));
+            Assert.Equal(0, distinctValueSetCount);
+            Assert.True(counter.Increment("SELECT A FROM T", 2, GetValueKey, out _, out distinctValueSetCount));
+            Assert.Equal(2, distinctValueSetCount);
 
             var entries = counter.GetPrivateFieldValue<IDictionary>("_entries");
             Assert.NotNull(entries);
@@ -246,9 +246,9 @@ namespace DataAccessTracing.Tests
             Assert.Null(entry.GetType().GetProperty("ValueKeys", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(entry, null));
 
             // 通知後は数えるだけで、値のキーを作らない。
-            Assert.False(counter.Increment("SELECT A FROM T", 2, GetValueKey, out int count, out distinctParameterSetCount));
+            Assert.False(counter.Increment("SELECT A FROM T", 2, GetValueKey, out int count, out distinctValueSetCount));
             Assert.Equal(3, count);
-            Assert.Equal(0, distinctParameterSetCount);
+            Assert.Equal(0, distinctValueSetCount);
             Assert.Equal(2, valueKeyCount);
         }
 
@@ -281,9 +281,9 @@ namespace DataAccessTracing.Tests
                 counter.Increment($"SELECT {i} FROM T", 2, () => 0, out _, out _);
 
             int valueKeyCount = 0;
-            Assert.False(counter.Increment("SELECT A FROM T", 2, () => ++valueKeyCount, out int count, out int distinctParameterSetCount));
+            Assert.False(counter.Increment("SELECT A FROM T", 2, () => ++valueKeyCount, out int count, out int distinctValueSetCount));
             Assert.Equal(0, count);
-            Assert.Equal(0, distinctParameterSetCount);
+            Assert.Equal(0, distinctValueSetCount);
             Assert.Equal(0, valueKeyCount);
         }
 
@@ -296,17 +296,17 @@ namespace DataAccessTracing.Tests
             // 値のキーを作る間に、同じ形を数えた場合 (書式化で利用者のコードが同じスコープのクエリを実行した場合など)。
             bool outerNotified = counter.Increment("SELECT A FROM T", 1, () =>
             {
-                if (counter.Increment("SELECT A FROM T", 1, () => 1, out int innerCount, out int innerDistinctParameterSetCount))
+                if (counter.Increment("SELECT A FROM T", 1, () => 1, out int innerCount, out int innerDistinctValueSetCount))
                 {
                     notificationCount++;
-                    Assert.True(innerDistinctParameterSetCount <= innerCount);
+                    Assert.True(innerDistinctValueSetCount <= innerCount);
                 }
                 return 2;
-            }, out int count, out int distinctParameterSetCount);
+            }, out int count, out int distinctValueSetCount);
             if (outerNotified)
             {
                 notificationCount++;
-                Assert.True(distinctParameterSetCount <= count);
+                Assert.True(distinctValueSetCount <= count);
             }
 
             Assert.Equal(1, notificationCount);
@@ -324,13 +324,13 @@ namespace DataAccessTracing.Tests
             {
                 counter.Increment("SELECT B FROM T", 2, () => 0, out _, out _);
                 return 0;
-            }, out int count, out int distinctParameterSetCount));
+            }, out int count, out int distinctValueSetCount));
             Assert.Equal(0, count);
-            Assert.Equal(0, distinctParameterSetCount);
+            Assert.Equal(0, distinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountCountsValueThatFailsToFormatAsOneCombination()
+        public void DistinctValueSetCountCountsValueThatFailsToFormatAsOneCombination()
         {
             // マスキングされるパラメーター (展開では書式化しない) と、されないパラメーターの両方を確かめる。
             foreach (var name in new[] { "@Password", "@p0" })
@@ -351,7 +351,7 @@ namespace DataAccessTracing.Tests
                 ExecuteScalar(connection, commandText, command => AddParameter(command, name, new FormatFailingValue(), DbType.Object));
                 var details = Assert.Single(detected);
                 Assert.Equal(4, details.ExecutionCount);
-                Assert.Equal(2, details.DistinctParameterSetCount);
+                Assert.Equal(2, details.DistinctValueSetCount);
             }
         }
 
@@ -361,7 +361,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void DistinctParameterSetCountIsNotConfusedByEmbeddedSeparators()
+        public void DistinctValueSetCountIsNotConfusedByEmbeddedSeparators()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -379,11 +379,11 @@ namespace DataAccessTracing.Tests
                 AddParameter(command, "@p0", "a", DbType.Object);
                 AddParameter(command, "@p1", "b\0c", DbType.Object);
             });
-            Assert.Equal(2, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(2, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountTreatsNullAndDBNullAsSameValue()
+        public void DistinctValueSetCountTreatsNullAndDBNullAsSameValue()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -392,11 +392,11 @@ namespace DataAccessTracing.Tests
 
             ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", null, DbType.Int32));
             ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", DBNull.Value, DbType.Int32));
-            Assert.Equal(1, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(1, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountComparesArrayElements()
+        public void DistinctValueSetCountComparesArrayElements()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 3);
@@ -406,11 +406,11 @@ namespace DataAccessTracing.Tests
             ExecuteScalar(connection, "SELECT A FROM T WHERE X = ANY(@p0)", command => AddParameter(command, "@p0", new[] { 1, 2 }, DbType.Object));
             ExecuteScalar(connection, "SELECT A FROM T WHERE X = ANY(@p0)", command => AddParameter(command, "@p0", new[] { 1, 2 }, DbType.Object));
             ExecuteScalar(connection, "SELECT A FROM T WHERE X = ANY(@p0)", command => AddParameter(command, "@p0", new[] { 2, 1 }, DbType.Object));
-            Assert.Equal(2, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(2, Assert.Single(detected).DistinctValueSetCount);
         }
 
         [Fact]
-        public void DistinctParameterSetCountComparesOnlyBinaryPrefix()
+        public void DistinctValueSetCountComparesOnlyBinaryPrefix()
         {
             var detected = new List<RepeatedQueryDetails>();
             var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
@@ -423,7 +423,7 @@ namespace DataAccessTracing.Tests
             bytes2[35] = 1;
             ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", bytes1, DbType.Binary));
             ExecuteScalar(connection, "SELECT A FROM T WHERE X = @p0", command => AddParameter(command, "@p0", bytes2, DbType.Binary));
-            Assert.Equal(1, Assert.Single(detected).DistinctParameterSetCount);
+            Assert.Equal(1, Assert.Single(detected).DistinctValueSetCount);
         }
     }
 }

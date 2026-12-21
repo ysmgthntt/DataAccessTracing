@@ -42,7 +42,7 @@ var factory = new TracingProviderFactory(SqlClientFactory.Instance, options);
 
 Detection is disabled by default (`0`); otherwise, the threshold must be `2` or greater. Only queries (`ExecuteReader`, `ExecuteScalar`, and data adapter fills) are counted; `ExecuteNonQuery` and batches are not. Queries are counted by command text with literals replaced by placeholders and `IN` lists folded, so queries that differ only in embedded values or in the number of list items are counted as the same query.
 
-When the count reaches the threshold, the trace handler is notified once through `OnRepeatedQueryDetected`, before the command is executed. `RepeatedQueryDetails.DistinctParameterSetCount` contains the approximate number of distinct combinations of parameter values, which helps tell a query executed for different items from the same query executed again with the same values.
+When the count reaches the threshold, the trace handler is notified once through `OnRepeatedQueryDetected`, before the command is executed. `RepeatedQueryDetails.DistinctValueSetCount` contains the approximate number of distinct combinations of values, including parameter values and literals embedded in the command text, which helps tell a query executed for different items from the same query executed again with the same values.
 
 By default, queries are counted per open connection, from when the connection is opened until it is closed. To count queries across connections, such as within a web request, begin a `DataAccessTraceScope`:
 
@@ -84,7 +84,7 @@ The scope flows to asynchronous code started within it. Commands without a conne
 
 - `docs-repeated-command` ブランチの LongRunningTransactionThreshold の下書き（befa1fe）: 現在の README.md の「Connection and Transaction Detection」にすでに反映済み。
 - 下書きにあった「値を埋め込んだコマンドは別のコマンドとして数える」: 現在はリテラルを正規化して同じクエリとして数えるため、逆の記述になっている（上の文案で置き換え済み）。
-- 閾値の異なるコンテキストの扱い、`ValidationSuppressed*` が適用されないこと、`DistinctParameterSetCount` が概算である理由、破棄後のスコープの扱いなどの細かい仕様は、XML ドキュメントコメントに記載済み。
+- 閾値の異なるコンテキストの扱い、`ValidationSuppressed*` が適用されないこと、`DistinctValueSetCount` が概算である理由、破棄後のスコープの扱いなどの細かい仕様は、XML ドキュメントコメントに記載済み。
 - 数える形の上限（`RepeatedQueryCounter.Capacity` = 10,000 件）は XML ドキュメントコメントにも書いていない。公開時に、UnparameterizedQuery と同様に書くかを検討する。
 
 ## パラメーター化されていないクエリの検出（UnparameterizedQuery）
