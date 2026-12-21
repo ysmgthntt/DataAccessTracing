@@ -57,7 +57,9 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         /// <remarks>
         /// Returns the scope begun by <see cref="Begin"/> in the current flow, even if it has been disposed.
-        /// If there is none, returns the result of <see cref="Resolver"/>.
+        /// If there is none, returns the result of <see cref="Resolver"/>, or <see langword="null"/> if <see cref="Resolver"/> is not set.
+        /// While this property returns <see langword="null"/>, such as when a scope created by <see cref="Create"/> is not returned by <see cref="Resolver"/>,
+        /// queries are counted per connection instead.
         /// </remarks>
         public static DataAccessTraceScope? Current
             => ScopeStorage.Current ?? Resolver?.Invoke();
