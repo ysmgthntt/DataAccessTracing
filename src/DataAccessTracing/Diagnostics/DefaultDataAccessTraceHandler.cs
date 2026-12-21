@@ -8,10 +8,13 @@ namespace DataAccessTracing.Diagnostics
     /// that outputs tracing information using <see cref="System.Diagnostics.Trace.WriteLine(string)"/>.
     /// </summary>
     /// <remarks>
-    /// <see cref="DataAccessTraceHandler.OnCommandExecuting(CommandExecutionInfo)"/> writes the command text
-    /// with parameter values expanded to <see cref="System.Diagnostics.Trace"/>. If this may expose sensitive
-    /// or personal information, override that method as needed to customize its handling.
+    /// <see cref="DataAccessTraceHandler.OnCommandExecuting(CommandExecutionInfo)"/> writes the command text with parameter values expanded, and
+    /// <see cref="DataAccessTraceHandler.OnUnusedObjectDetected(DbObjectInfo)"/> writes the command text of an unused command, to <see cref="System.Diagnostics.Trace"/>.
+    /// Parameter values whose names match <see cref="DataAccessTracingOptions.SensitiveParameterNameKeywords"/> are masked in the expanded command text.
+    /// If the output may still expose sensitive or personal information, override those methods as needed to customize their handling.
     /// </remarks>
+    // 実験中の機能を公開するときは、コマンドテキストを出力する OnRepeatedQueryDetected、 OnUnparameterizedQueryDetected、
+    // OnCommandException / OnBatchException (TraceCommandExceptions が true の場合) も remarks に追記する。
     public class DefaultDataAccessTraceHandler : DataAccessTraceHandler
     {
 #if NETFRAMEWORK
