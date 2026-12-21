@@ -178,7 +178,7 @@ namespace DataAccessTracing
                 var info = CreateExecutionInfo(command);
                 try
                 {
-                    _adapter._traceHandler.NotifyCommandExecuting(info);
+                    info.TraceHandler.NotifyCommandExecuting(info);
                     _pending = info;
                     _pendingRow = e.Row;
                 }
@@ -200,12 +200,12 @@ namespace DataAccessTracing
                 {
                     if (e.Errors is not null)
                     {
-                        _adapter._traceHandler.NotifyCommandException(info, e.Errors);
+                        info.TraceHandler.NotifyCommandException(info, e.Errors);
                     }
                     else
                     {
                         info.RecordsAffected = e.RecordsAffected;
-                        _adapter._traceHandler.NotifyCommandExecuted(info);
+                        info.TraceHandler.NotifyCommandExecuted(info);
                     }
                 }
                 finally
@@ -267,10 +267,10 @@ namespace DataAccessTracing
                 }
                 catch (Exception ex)
                 {
-                    _traceHandler.NotifyCommandException(info, ex);
+                    info.TraceHandler.NotifyCommandException(info, ex);
                     throw;
                 }
-                _traceHandler.NotifyCommandExecuted(info);
+                info.TraceHandler.NotifyCommandExecuted(info);
                 return result;
             }
             else

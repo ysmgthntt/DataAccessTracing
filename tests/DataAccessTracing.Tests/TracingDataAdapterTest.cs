@@ -10,6 +10,14 @@ namespace DataAccessTracing.Tests
 #pragma warning restore CS9113
 #endif
     {
+        // 実行の通知の種類を記録する。アダプターとコマンドで別のハンドラーを使うテストで、どちらに届いたかを確かめる。
+        private static TestTraceHandler CreateRecordingHandler(List<string> events) => new()
+        {
+            CommandExecuting = _ => events.Add("Executing"),
+            CommandExecuted = _ => events.Add("Executed"),
+            CommandException = _ => events.Add("Exception"),
+        };
+
         [Fact]
         public void PropertiesAndOperationsAreForwarded()
         {

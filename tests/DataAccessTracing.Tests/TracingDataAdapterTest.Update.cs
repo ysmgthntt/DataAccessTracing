@@ -344,6 +344,35 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void UpdateDataSetNotifiesHandlerOfAssignedTracingCommand()
+        {
+            // アダプターとコマンドのハンドラーが異なる場合も、 1 回の実行の通知はコマンドのハンドラーにそろって届く。
+            var commandEvents = new List<string>();
+            var adapterEvents = new List<string>();
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
+            using var tracingCommand = new TracingCommand(command, CreateRecordingHandler(commandEvents));
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(CreateRecordingHandler(adapterEvents)))
+            {
+                InsertCommand = tracingCommand,
+                ContinueUpdateOnError = true,
+            };
+            using var dataSet = new DataSet();
+            var table = dataSet.Tables.Add("Table");
+            table.Columns.Add("Value", typeof(string));
+            table.Rows.Add("first");
+
+            Assert.Equal(1, adapter.Update(dataSet));
+            command.ThrowException = new InvalidOperationException("update failed");
+            table.Rows.Add("second");
+            Assert.Equal(0, adapter.Update(dataSet));
+
+            Assert.Equal(new[] { "Executing", "Executed", "Executing", "Exception" }, commandEvents);
+            Assert.Empty(adapterEvents);
+        }
+
+        [Fact]
         public void UpdateDataSetDoesNotTraceSkippedRow()
         {
             int started = 0;

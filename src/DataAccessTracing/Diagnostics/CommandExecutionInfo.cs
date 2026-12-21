@@ -394,6 +394,10 @@ namespace DataAccessTracing.Diagnostics
         // InvalidParameterException のメッセージで、重複の検出と同じ比較方法を使うため。
         internal StringComparer ParameterNameComparer => _context.ParameterNameComparer;
 
+        // 実行の通知先。検証や検出の通知と同じく、この実行情報を作った設定のハンドラーとする。
+        // DataAdapter から実行するコマンドのように、実行する側とコマンドでハンドラーが異なる場合も、 1 回の実行の通知が 1 つのハンドラーにそろう。
+        internal DataAccessTraceHandler TraceHandler => _context.TraceHandler;
+
         internal void Dispose()
         {
             _parameterCollection = null;

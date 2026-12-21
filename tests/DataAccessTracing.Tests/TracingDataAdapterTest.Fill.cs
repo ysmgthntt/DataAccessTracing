@@ -622,5 +622,28 @@ namespace DataAccessTracing.Tests
             Assert.Same(error, Assert.Throws<NotSupportedException>(() => adapter.Fill(dataSet)));
             Assert.Equal(1, exceptionCount);
         }
+
+        [Fact]
+        public void FillNotifiesHandlerOfSelectCommand()
+        {
+            // アダプターとコマンドのハンドラーが異なる場合も、 1 回の実行の通知はコマンドのハンドラーにそろって届く。
+            var commandEvents = new List<string>();
+            var adapterEvents = new List<string>();
+            using var connection = new TestConnection(true);
+            using var command = new TestCommand { Connection = connection };
+            using var tracingCommand = new TracingCommand(command, CreateRecordingHandler(commandEvents));
+            using var inner = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(inner, new TracingContext(CreateRecordingHandler(adapterEvents))) { SelectCommand = tracingCommand };
+            using DataTable source = CreateFillSource();
+            command.ExecuteReaderDataTable = source;
+            using var dataSet = new DataSet();
+
+            adapter.Fill(dataSet);
+            command.ThrowException = new InvalidOperationException("fill failed");
+            Assert.Throws<InvalidOperationException>(() => adapter.Fill(dataSet));
+
+            Assert.Equal(new[] { "Executing", "Executed", "Executing", "Exception" }, commandEvents);
+            Assert.Empty(adapterEvents);
+        }
     }
 }
