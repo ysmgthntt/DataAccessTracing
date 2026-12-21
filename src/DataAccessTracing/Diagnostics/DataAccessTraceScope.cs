@@ -35,6 +35,10 @@ namespace DataAccessTracing.Diagnostics
 
         // スコープ内で始めた処理 (Fire-and-forget など) は、破棄後も別のスレッドからこのスコープを参照するため volatile にする。
         private volatile bool _isDisposed;
+        // 意図して公開していない。破棄済みでも Name と Id は正しく、ログの相関などにはそのまま使えるため、利用者が破棄済みかを判定して使い分ける場面がない。
+        // Current が破棄済みのスコープを返すのは、破棄後も動いている処理 (Fire-and-forget など) を、外側のスコープや接続単位で数えないためである。
+        // 破棄済みなら null を返すようにすると、ログの相関が途切れるうえ、 null のときは接続単位で数えるという Current の説明とも合わなくなる。
+        // 必要になれば、後から公開しても互換性は壊れない。
         internal bool IsDisposed => _isDisposed;
 
         private RepeatedQueryCounter? _repeatedQueryCounter;
