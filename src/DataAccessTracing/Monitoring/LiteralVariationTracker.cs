@@ -29,25 +29,31 @@ namespace DataAccessTracing.Monitoring
             long shapeKey = Hash(shapeText);
             lock (_lock)
             {
+                // 覚えている形は報告済みなら、まだない形は上限に達していれば、値のキーを作らずに終える。
+                if (_literalsKeyByShapeKey.TryGetValue(shapeKey, out long? firstKey) ? firstKey is null : _literalsKeyByShapeKey.Count >= Capacity)
+                    return false;
+            }
+
+            // 値のキーは固定のリテラルを持つ形でも毎回作るため、ファクトリーなどの全コマンドで共有するロックを長く持たないよう、ロックの外で作る。
+            // リテラルは「長さ:値」の形で並べてからハッシュにする (N+1 問題の検出の値のキーと同じ方法)。
+            var sb = new StringBuilder();
+            foreach (string literal in literals)
+                sb.Append(literal.Length).Append(':').Append(literal);
+            long literalsKey = Hash(sb.ToString());
+
+            // キーを作っている間に、ほかの実行で形を覚えたり報告済みになったり上限に達したりしていることがあるため、改めて確認する。
+            lock (_lock)
+            {
                 if (!_literalsKeyByShapeKey.TryGetValue(shapeKey, out long? firstKey))
                 {
                     if (_literalsKeyByShapeKey.Count < Capacity)
-                        _literalsKeyByShapeKey.Add(shapeKey, GetLiteralsKey());
+                        _literalsKeyByShapeKey.Add(shapeKey, literalsKey);
                     return false;
                 }
-                if (firstKey is null || firstKey == GetLiteralsKey())
+                if (firstKey is null || firstKey == literalsKey)
                     return false;
                 _literalsKeyByShapeKey[shapeKey] = null;
                 return true;
-            }
-
-            // リテラルは「長さ:値」の形で並べてからハッシュにする (N+1 問題の検出の値のキーと同じ方法)。
-            long GetLiteralsKey()
-            {
-                var sb = new StringBuilder();
-                foreach (string literal in literals)
-                    sb.Append(literal.Length).Append(':').Append(literal);
-                return Hash(sb.ToString());
             }
 
             // 形を覚えている間ずっと持ち続けるため、長い形や多数のリテラルでもメモリが増えず、埋め込まれた値が平文で残らないよう、 SHA-256 の先頭 8 バイトにする。
