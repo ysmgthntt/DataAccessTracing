@@ -30,13 +30,13 @@ namespace DataAccessTracing.Formatting
                 // MERGE は結合ヒント (LEFT MERGE JOIN) の場合を除く。 SET NOCOUNT ON の ON は、結合の ON ではなく次の文の一部。
                 bool IsStatementEnd(int index)
                     => Is(index, SqlTokenKind.Semicolon)
-                        || (Array.Exists(s_statementStartWords, word => IsWord(index, word)) && !IsWord(index + 1, "JOIN"))
+                        || (IsAnyWord(index, s_statementStartWords) && !IsWord(index + 1, "JOIN"))
                         || IsOnOfSetNocountOn(index);
 
                 // JOIN の前の語から外部結合か。 SQL Server の結合ヒント (LEFT HASH JOIN、 LEFT OUTER MERGE JOIN など) は飛ばす。
                 bool IsOuterJoin(int index)
                 {
-                    if (Array.Exists(s_joinHintWords, word => IsWord(index, word)))
+                    if (IsAnyWord(index, s_joinHintWords))
                         index--;
                     return IsWord(index, "LEFT") || IsWord(index, "RIGHT") || IsWord(index, "FULL") || IsWord(index, "OUTER");
                 }

@@ -104,6 +104,17 @@ namespace DataAccessTracing.Formatting
                 && string.Compare(_commandText, _tokens[index].Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0
                 && !(IsSymbol(index - 1, ':') && FollowsWithoutSpace(index));
 
+        // words のいずれかの語か。字句ごとに何度も呼ぶため、呼ぶたびにクロージャーとデリゲートを作る Array.Exists とラムダではなく、ループで判定する。
+        private bool IsAnyWord(int index, string[] words)
+        {
+            foreach (var word in words)
+            {
+                if (IsWord(index, word))
+                    return true;
+            }
+            return false;
+        }
+
         // Other は 1 文字ずつの字句になる。
         private bool IsSymbol(int index, char symbol) => Is(index, SqlTokenKind.Other) && _commandText[_tokens[index].Start] == symbol;
 
@@ -188,9 +199,9 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
-        private bool IsConditionClauseWord(int index) => Array.Exists(s_conditionClauseWords, word => IsWord(index, word));
+        private bool IsConditionClauseWord(int index) => IsAnyWord(index, s_conditionClauseWords);
 
-        private bool IsOtherClauseWord(int index) => Array.Exists(s_otherClauseWords, word => IsWord(index, word)) && !IsFromOfDistinctFrom(index);
+        private bool IsOtherClauseWord(int index) => IsAnyWord(index, s_otherClauseWords) && !IsFromOfDistinctFrom(index);
 
         // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
         private bool IsFromOfDistinctFrom(int index) => IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT");

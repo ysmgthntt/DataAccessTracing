@@ -31,7 +31,7 @@ namespace DataAccessTracing.Formatting
 
             // IS [NOT] DISTINCT FROM の FROM と、結合ヒントの MERGE (LEFT MERGE JOIN) は、 SET 句の終わりではない。
             bool IsSetClauseEndWord(int index)
-                => Array.Exists(s_setClauseEndWords, word => IsWord(index, word))
+                => IsAnyWord(index, s_setClauseEndWords)
                     && !IsFromOfDistinctFrom(index)
                     && !IsMergeJoinHint(index);
 

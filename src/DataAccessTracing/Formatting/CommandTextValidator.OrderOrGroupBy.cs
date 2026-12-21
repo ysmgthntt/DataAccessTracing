@@ -17,7 +17,7 @@ namespace DataAccessTracing.Formatting
                 => index >= _tokens.Count
                     || _tokens[index].Kind is SqlTokenKind.Comma or SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
                     || IsWord(index, "ASC") || IsWord(index, "DESC") || IsWord(index, "NULLS") || IsWord(index, "COLLATE")
-                    || Array.Exists(s_orderOrGroupByEndWords, word => IsWord(index, word));
+                    || IsAnyWord(index, s_orderOrGroupByEndWords);
 
             bool IsStandaloneStringLiteralItem(int index)
             {
@@ -72,7 +72,7 @@ namespace DataAccessTracing.Formatting
                             int itemIndex = IsWord(i - 1, "GROUP") && (IsWord(i + 1, "ALL") || IsWord(i + 1, "DISTINCT")) ? i + 2 : i + 1;
                             level = new OrderOrGroupByLevel(isInClause: true, itemIndex: itemIndex);
                         }
-                        else if (level.IsInClause && i != level.ItemIndex && !IsSymbol(i - 1, '.') && Array.Exists(s_orderOrGroupByEndWords, word => IsWord(i, word)))
+                        else if (level.IsInClause && i != level.ItemIndex && !IsSymbol(i - 1, '.') && IsAnyWord(i, s_orderOrGroupByEndWords))
                         {
                             level = new OrderOrGroupByLevel();
                         }

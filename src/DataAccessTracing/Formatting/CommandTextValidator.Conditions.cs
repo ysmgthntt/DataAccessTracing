@@ -67,7 +67,7 @@ namespace DataAccessTracing.Formatting
                 => index >= _tokens.Count || _tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
                     || IsWord(index, "AND") || IsWord(index, "OR")
                     || IsConditionClauseWord(index) || IsOtherClauseWord(index)
-                    || Array.Exists(s_joinModifierWords, word => IsWord(index, word));
+                    || IsAnyWord(index, s_joinModifierWords);
 
             // 文字列は照合順序によって比較の結果が変わるため ('a' = 'A' など)、同じ文字列同士の場合だけ比較できるものとする。
             // Oracle では '' が NULL になり '' = '' は真にならないが、そう書くこと自体が誤りのため検出する。
@@ -141,7 +141,7 @@ namespace DataAccessTracing.Formatting
                 bool IsJoinWithoutOn(int joinIndex)
                 {
                     for (int index = joinIndex - 1;
-                        Array.Exists(s_joinModifierWords, word => IsWord(index, word)) || Array.Exists(s_joinHintWords, word => IsWord(index, word));
+                        IsAnyWord(index, s_joinModifierWords) || IsAnyWord(index, s_joinHintWords);
                         index--)
                     {
                         if (IsWord(index, "CROSS") || IsWord(index, "NATURAL"))
