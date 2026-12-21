@@ -47,17 +47,44 @@ namespace DataAccessTracing.Formatting
         {
             var sortedParameters = _parameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToArray();
 
+            // 名前ごとに記号で始まるかを判定し、パラメーターが始まり得る文字 (名前の先頭の記号と、記号を付けずに登録した名前の前の @ と :) を集める。
+            // その文字の位置でだけ照合し、間の文字はまとめて写す (位置ごとにすべての名前と比べると、パラメーターの数に比例して遅くなるため)。
+            // 大文字と小文字を区別しない比較で一致する文字 (記号でも Ⓐ と ⓐ などがある) も加える。
+            var hasPrefix = new bool[sortedParameters.Length];
+            var startCharacters = new List<char>();
+            for (int i = 0; i < sortedParameters.Length; i++)
+            {
+                string name = sortedParameters[i].ParameterName;
+                if (string.IsNullOrEmpty(name))
+                    continue;
+                hasPrefix[i] = name[0] == '$' || !IsIdentifierCharacter(name[0]);
+                if (hasPrefix[i])
+                {
+                    AddStartCharacter(name[0]);
+                    AddStartCharacter(char.ToUpperInvariant(name[0]));
+                    AddStartCharacter(char.ToLowerInvariant(name[0]));
+                }
+                else
+                {
+                    AddStartCharacter('@');
+                    AddStartCharacter(':');
+                }
+            }
+            var startCharacterArray = startCharacters.ToArray();
+
             var found = new bool[sortedParameters.Length];
             var values = new string?[sortedParameters.Length];
             var sb = new StringBuilder(_commandText.Length);
-            for (int position = 0; position < _commandText.Length;)
+            // コマンドテキストのうち、 sb に写し終えた位置。
+            int copiedEnd = 0;
+            for (int position = 0; (position = _commandText.IndexOfAny(startCharacterArray, position)) >= 0;)
             {
                 int match = -1;
                 int length = 0;
                 for (int i = 0; i < sortedParameters.Length; i++)
                 {
                     string name = sortedParameters[i].ParameterName;
-                    if (!string.IsNullOrEmpty(name) && (length = GetParameterLengthAt(position, name)) > 0)
+                    if (!string.IsNullOrEmpty(name) && (length = GetParameterLengthAt(position, name, hasPrefix[i])) > 0)
                     {
                         match = i;
                         break;
@@ -66,26 +93,21 @@ namespace DataAccessTracing.Formatting
 
                 if (match < 0)
                 {
-                    sb.Append(_commandText[position++]);
+                    position++;
                     continue;
                 }
 
+                // 出力パラメーターは値を持たないため、名前を置き換えずに残す。
                 var parameter = sortedParameters[match];
                 if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
                 {
-                    if (!found[match])
-                    {
-                        values[match] = FormatParameterValue(parameter);
-                    }
-                    sb.Append(values[match]);
-                }
-                else
-                {
-                    sb.Append(_commandText, position, length);
+                    sb.Append(_commandText, copiedEnd, position - copiedEnd).Append(values[match] ??= FormatParameterValue(parameter));
+                    copiedEnd = position + length;
                 }
                 found[match] = true;
                 position += length;
             }
+            sb.Append(_commandText, copiedEnd, _commandText.Length - copiedEnd);
 
             if (_context.IsParameterValidationEnabled)
             {
@@ -98,6 +120,13 @@ namespace DataAccessTracing.Formatting
 
             var sql = sb.ToString();
             return sql;
+
+            // 重複を除く (IndexOfAny は文字が少ないほど速いため)。
+            void AddStartCharacter(char character)
+            {
+                if (!startCharacters.Contains(character))
+                    startCharacters.Add(character);
+            }
         }
 
         // position にパラメーターがあれば、コマンドテキスト上の長さを返す。なければ 0 を返す。
@@ -108,10 +137,9 @@ namespace DataAccessTracing.Formatting
         // 直後に識別子の文字が続く場合は別の語 (@id に対する @idx など)。
         // 記号は SELECT@id のように識別子の直後にも書けるため、直前が同じ記号の場合 (@@ROWCOUNT や x::int など) だけを別の語とする。
         // ただし $ は識別子の文字でもあるため、直前が識別子の文字の場合 ($id に対する total$id など) を別の語とする。
-        private int GetParameterLengthAt(int position, string name)
+        private int GetParameterLengthAt(int position, string name, bool hasPrefix)
         {
             char prefix = _commandText[position];
-            bool hasPrefix = name[0] == '$' || !IsIdentifierCharacter(name[0]);
             if (!hasPrefix && prefix is not ('@' or ':'))
                 return 0;
 
@@ -140,20 +168,19 @@ namespace DataAccessTracing.Formatting
         {
             var sb = new StringBuilder(_commandText.Length);
             int parameterIndex = 0;
-            foreach (char character in _commandText)
+            // コマンドテキストのうち、 sb に写し終えた位置。 ? の間の文字はまとめて写す。
+            int copiedEnd = 0;
+            for (int position = _commandText.IndexOf('?'); position >= 0 && parameterIndex < _parameters.Count; position = _commandText.IndexOf('?', position + 1))
             {
-                if (character != '?' || parameterIndex >= _parameters.Count)
-                {
-                    sb.Append(character);
-                    continue;
-                }
-
+                // 出力パラメーターは値を持たないため、 ? を置き換えずに残す。
                 var parameter = _parameters[parameterIndex++];
                 if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
-                    sb.Append(FormatParameterValue(parameter));
-                else
-                    sb.Append(character);
+                {
+                    sb.Append(_commandText, copiedEnd, position - copiedEnd).Append(FormatParameterValue(parameter));
+                    copiedEnd = position + 1;
+                }
             }
+            sb.Append(_commandText, copiedEnd, _commandText.Length - copiedEnd);
 
             SetMissingPositionalParameters(parameterIndex);
 
