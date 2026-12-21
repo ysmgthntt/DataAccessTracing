@@ -95,6 +95,9 @@ namespace DataAccessTracing
                     return null;
 
                 // 呼び出し元の取得は、トレースする場合だけ行う。このメソッドのフレームは、このアセンブリのものとして読み飛ばされる。
+                // 呼び出し元は、アダプターの設定で開始時に 1 回だけ取得し、すべての行で使う。コマンドの設定が異なっても、コマンドの設定では取得しない。
+                // RowUpdating の中で取得すると、内部のアダプターの OnRowUpdating (Npgsql など System. 以外の名前空間) が呼び出し元になってしまう。
+                // 開始時にコマンドごとの設定で取得することもできない。 CommandBuilder が作るコマンドは、 RowUpdating で初めて設定されるため。
                 return new RowUpdateTracer(this, CallerMethodResolver.GetCallerMethod(2, _context), updating, updated);
             }
         }
