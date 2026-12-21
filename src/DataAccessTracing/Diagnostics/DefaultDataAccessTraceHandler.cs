@@ -50,6 +50,19 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public bool ThrowOnValidationFailure { get; set; } = true;
 
+#if COMMAND_TEXT_VALIDATION
+        /// <summary>
+        /// Gets or sets a value indicating whether an exception is thrown when a command text issue is detected.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="CommandTextIssueException"/> is thrown only when both this property and <see cref="ThrowOnValidationFailure"/> are <see langword="true"/>.
+        /// Set this to <see langword="false"/> to only write command text issues to <see cref="System.Diagnostics.Trace"/> while invalid parameters still throw,
+        /// such as when trying command text validation on existing code. The default is <see langword="true"/>.
+        /// </remarks>
+        // 実験中
+        internal bool ThrowOnCommandTextIssue { get; set; } = true;
+#endif
+
         /// <inheritdoc />
         protected internal override void OnConnectionOpened(ConnectionInfo info)
         {
@@ -184,7 +197,7 @@ namespace DataAccessTracing.Diagnostics
         {
             var info = details.ExecutionInfo;
             Trace.WriteLine($"Command text issue detected: {details.Reason}, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}{FormatBatchId(info.BatchExecutionId)}{Environment.NewLine}{CommandTextIssueException.CreateMessage(details)}");
-            if (ThrowOnValidationFailure)
+            if (ThrowOnValidationFailure && ThrowOnCommandTextIssue)
                 throw new CommandTextIssueException(details);
         }
 #endif

@@ -13,12 +13,17 @@ namespace DataAccessTracing.Configuration
         // 復活させるときは、27bce78 の DataAccessTracingSectionTest にある isCommandExceptionTraceEnabled のテストも、 traceCommandExceptions に名前を変えて戻す。
         //private static readonly ConfigurationProperty s_traceCommandExceptions = new("traceCommandExceptions", typeof(bool), null, ConfigurationPropertyOptions.None);
         private static readonly ConfigurationProperty s_throwOnValidationFailure = new("throwOnValidationFailure", typeof(bool), null, ConfigurationPropertyOptions.None);
+        // 実験中
+        // 復活させるときは、 DataAccessTracingSectionTest に throwOnCommandTextIssue のテストを追加する。コマンドテキスト検証を除外したビルドでは、属性を受け付けるが反映しない。
+        //private static readonly ConfigurationProperty s_throwOnCommandTextIssue = new("throwOnCommandTextIssue", typeof(bool), null, ConfigurationPropertyOptions.None);
 
         private static readonly ConfigurationPropertyCollection s_properties = new()
         {
             // 実験中
             //s_traceCommandExceptions,
             s_throwOnValidationFailure,
+            // 実験中
+            //s_throwOnCommandTextIssue,
         };
 
         protected override ConfigurationPropertyCollection Properties => s_properties;
@@ -30,6 +35,11 @@ namespace DataAccessTracing.Configuration
             //    handler.TraceCommandExceptions = (bool)this[s_traceCommandExceptions];
             if (ElementInformation.Properties[s_throwOnValidationFailure.Name].ValueOrigin != PropertyValueOrigin.Default)
                 handler.ThrowOnValidationFailure = (bool)this[s_throwOnValidationFailure];
+            // 実験中
+            //#if COMMAND_TEXT_VALIDATION
+            //if (ElementInformation.Properties[s_throwOnCommandTextIssue.Name].ValueOrigin != PropertyValueOrigin.Default)
+            //    handler.ThrowOnCommandTextIssue = (bool)this[s_throwOnCommandTextIssue];
+            //#endif
         }
     }
 }

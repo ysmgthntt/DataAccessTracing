@@ -295,6 +295,7 @@ namespace DataAccessTracing.Tests
         {
             var handler = new DefaultDataAccessTraceHandler();
             Assert.True(handler.ThrowOnValidationFailure);
+            Assert.True(handler.ThrowOnCommandTextIssue);
 
             var info = CreateExecutionInfo(new TracingContext(handler, isCommandTextValidationEnabled: true), "DELETE FROM T");
             CommandTextIssueException? exception = null;
@@ -320,6 +321,26 @@ namespace DataAccessTracing.Tests
             var nl = Environment.NewLine;
             Assert.Equal($"Command text issue detected: MissingWhereClause, CommandText hash: {info.CommandTextHash}, Execution Id: {info.ExecutionId}, Batch Id: {batchExecutionId}{nl}"
                 + $"An UPDATE or DELETE statement has no WHERE clause. (CommandText hash: {info.CommandTextHash})", message);
+        }
+
+        [Fact]
+        public void OnCommandTextIssueDetectedWritesTraceWithoutThrowingWhenCommandTextIssueThrowDisabled()
+        {
+            var handler = new DefaultDataAccessTraceHandler { ThrowOnCommandTextIssue = false };
+            var info = CreateExecutionInfo(new TracingContext(handler, isCommandTextValidationEnabled: true), "DELETE FROM T");
+            var message = Assert.Single(CaptureMessages(info.ExecutionId, () => info.Begin()));
+
+            Assert.StartsWith("Command text issue detected: MissingWhereClause, ", message);
+        }
+
+        [Fact]
+        public void OnInvalidParameterDetectedThrowsWhenCommandTextIssueThrowDisabled()
+        {
+            // コマンドテキスト検証だけを警告にしても、パラメーター検証は例外のままにする。
+            var handler = new DefaultDataAccessTraceHandler { ThrowOnCommandTextIssue = false };
+            var info = CreateExecutionInfo(new TracingContext(handler, isParameterValidationEnabled: true), "SELECT 1");
+
+            Assert.Single(CaptureMessages(info.ExecutionId, () => Assert.Throws<InvalidParameterException>(() => info.Begin())));
         }
 
         [Fact]
