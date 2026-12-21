@@ -130,7 +130,7 @@ SELECT * FROM Orders WHERE CustomerId = 1
 SELECT * FROM Orders WHERE CustomerId = 2
 ```
 
-Commands that pass some values as parameters are also detected when their other literal values differ. Each command shape is reported once through `OnUnparameterizedQueryDetected`. The default handler writes the details to `System.Diagnostics.Trace`, and does not throw an exception even when `ThrowOnValidationFailure` is `true`, because values may be embedded intentionally.
+All command executions are checked, including `ExecuteNonQuery` (such as `INSERT`, `UPDATE`, and `DELETE`) and batches. Commands that pass some values as parameters are also detected when their other literal values differ. Each command shape is reported once through `OnUnparameterizedQueryDetected`. The default handler writes the details to `System.Diagnostics.Trace`, and does not throw an exception even when `ThrowOnValidationFailure` is `true`, because values may be embedded intentionally.
 
 > [!IMPORTANT]
 > Not being detected does not mean that a query is safe from SQL injection. Only literal values that differ between executions are detected, so queries executed only once, or queries whose shape is changed by the embedded text, are not detected. Pass values from user input as parameters.
