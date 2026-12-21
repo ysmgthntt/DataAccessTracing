@@ -298,7 +298,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void ReportedEvenWhenAllCommandTextReasonsAreSuppressed()
+        public void ReportedEvenWhenAllCommandTextIssuesAreSuppressed()
         {
             var events = new List<string>();
             var handler = new TestTraceHandler
@@ -310,7 +310,7 @@ namespace DataAccessTracing.Tests
             {
                 IsCommandTextValidationEnabled = true,
                 IsUnparameterizedQueryDetectionEnabled = true,
-                ValidationSuppressedCommandTextReasons = Enum.GetValues(typeof(CommandTextIssue)).Cast<CommandTextIssue>().ToArray(),
+                ValidationSuppressedCommandTextIssues = Enum.GetValues(typeof(CommandTextIssue)).Cast<CommandTextIssue>().ToArray(),
             });
 
             Execute(store.Current, "SELECT A FROM T WHERE Id = 1 AND 1 = 1");

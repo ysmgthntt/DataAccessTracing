@@ -50,7 +50,7 @@
         /// <remarks>
         /// AND is evaluated before OR, so the condition may not mean what was intended. Add parentheses to make the order clear.
         /// The AND of <c>BETWEEN ... AND</c> is not counted.
-        /// If this rule is not used, add it to <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextReasons"/>.
+        /// If this rule is not used, add it to <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextIssues"/>.
         /// </remarks>
         MixedAndOrWithoutParentheses,
 

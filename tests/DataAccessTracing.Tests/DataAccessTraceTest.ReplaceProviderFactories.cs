@@ -144,7 +144,7 @@ namespace DataAccessTracing.Tests
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextHashes = ["e004ebd5b5532a4b"]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedCallerMethods = ["MyApp.Repository.Get"]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedParameterReasons = [InvalidParameterReason.MissingInCommandText]);
-            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextReasons = [CommandTextIssue.MixedAndOrWithoutParentheses]);
+            Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextIssues = [CommandTextIssue.MixedAndOrWithoutParentheses]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.ParameterBindingMode = ParameterBindingMode.Named);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.SensitiveParameterNameKeywords = ["custom"]);
             Assert.Throws<InvalidOperationException>(() => DataAccessTrace.DefaultOptions.IsParameterInfoValueMaskingEnabled = true);

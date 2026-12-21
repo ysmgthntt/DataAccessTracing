@@ -174,7 +174,7 @@ namespace DataAccessTracing.Configuration
                 }
             }
             options.ValidationSuppressedParameterReasons = invalidParameterReasons.ToArray();
-            options.ValidationSuppressedCommandTextReasons = commandTextIssues.ToArray();
+            options.ValidationSuppressedCommandTextIssues = commandTextIssues.ToArray();
         }
     }
 }

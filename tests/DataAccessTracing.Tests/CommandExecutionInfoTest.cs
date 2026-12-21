@@ -16,13 +16,13 @@ namespace DataAccessTracing.Tests
             string executionMethodName, DataAccessTraceHandler traceHandler, bool isParameterValidationEnabled, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
             bool isCommandTextValidationEnabled = false, string[]? validationSuppressedCommandTextHashes = null,
             string[]? validationSuppressedCallerMethods = null, InvalidParameterReason[]? validationSuppressedParameterReasons = null,
-            CommandTextIssue[]? validationSuppressedCommandTextReasons = null, MethodBase? callerMethod = null)
+            CommandTextIssue[]? validationSuppressedCommandTextIssues = null, MethodBase? callerMethod = null)
         {
             var suppression = new ValidationSuppression(
                 ValidationSuppression.CreateCommandTextHashes(validationSuppressedCommandTextHashes ?? [], "hashes"),
                 ValidationSuppression.CreateCallerMethods(validationSuppressedCallerMethods ?? [], "methods"),
                 ValidationSuppression.CreateParameterReasons(validationSuppressedParameterReasons ?? [], "invalidParameterReasons"),
-                ValidationSuppression.CreateCommandTextReasons(validationSuppressedCommandTextReasons ?? [], "commandTextIssues"));
+                ValidationSuppression.CreateCommandTextIssues(validationSuppressedCommandTextIssues ?? [], "commandTextIssues"));
             var context = new TracingContext(traceHandler, bindingMode, isParameterValidationEnabled: isParameterValidationEnabled,
                 isCommandTextValidationEnabled: isCommandTextValidationEnabled, validationSuppression: suppression);
             return new(new CommandInfo(context), null, null, commandText, commandType, parameters, executionMethodName, callerMethod, context, SystemStopwatch.Factory());

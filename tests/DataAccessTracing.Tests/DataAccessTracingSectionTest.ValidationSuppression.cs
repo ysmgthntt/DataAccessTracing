@@ -35,7 +35,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(new[] { "E004EBD5B5532A4B:missingincommandtext", "e004ebd5b5532a4b:DuplicateParameterName" }, options.ValidationSuppressedCommandTextHashes);
             Assert.Equal(new[] { "MyApp.Repository.Get", "MyApp.Repository.get", "MyApp.Repository.Get:mixedandorwithoutparentheses" }, options.ValidationSuppressedCallerMethods);
             Assert.Equal(new[] { InvalidParameterReason.MissingInCommandText, InvalidParameterReason.DuplicateParameterName }, options.ValidationSuppressedParameterReasons);
-            Assert.Empty(options.ValidationSuppressedCommandTextReasons);
+            Assert.Empty(options.ValidationSuppressedCommandTextIssues);
         }
 
         [Fact]
@@ -68,7 +68,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(new[] { "e004ebd5b5532a4b", "99f70e2831090acd:MissingInCommandText" }, inherited.ValidationSuppressedCommandTextHashes);
             Assert.Equal(new[] { "MyApp.Repository.Get", "MyApp.Repository.Find:MixedAndOrWithoutParentheses" }, inherited.ValidationSuppressedCallerMethods);
             Assert.Equal(new[] { InvalidParameterReason.MissingInCommandText }, inherited.ValidationSuppressedParameterReasons);
-            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, inherited.ValidationSuppressedCommandTextReasons);
+            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, inherited.ValidationSuppressedCommandTextIssues);
 
             // <remove> で親の項目を削除し、<add> で追加できる (ハッシュと理由は大文字・小文字を区別しない)。
             var modified = ApplyInheritedSection("""
@@ -111,7 +111,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(new[] { "1111222233334444" }, modified.ValidationSuppressedCommandTextHashes);
             Assert.Equal(new[] { "MyApp.Repository.Save" }, modified.ValidationSuppressedCallerMethods);
             Assert.Equal(new[] { InvalidParameterReason.DuplicateParameterName }, modified.ValidationSuppressedParameterReasons);
-            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, modified.ValidationSuppressedCommandTextReasons);
+            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, modified.ValidationSuppressedCommandTextIssues);
 
             // <clear /> のみなら空の一覧になる。
             var cleared = ApplyInheritedSection("""
@@ -140,7 +140,7 @@ namespace DataAccessTracing.Tests
 
             Assert.Empty(cleared.ValidationSuppressedCommandTextHashes);
             Assert.Empty(cleared.ValidationSuppressedParameterReasons);
-            Assert.Empty(cleared.ValidationSuppressedCommandTextReasons);
+            Assert.Empty(cleared.ValidationSuppressedCommandTextIssues);
         }
 
         [Fact]
@@ -154,7 +154,7 @@ namespace DataAccessTracing.Tests
                     ValidationSuppressedCommandTextHashes = ["e004ebd5b5532a4b"],
                     ValidationSuppressedCallerMethods = ["MyApp.Repository.Get"],
                     ValidationSuppressedParameterReasons = [InvalidParameterReason.MissingInCommandText],
-                    ValidationSuppressedCommandTextReasons = [CommandTextIssue.MixedAndOrWithoutParentheses],
+                    ValidationSuppressedCommandTextIssues = [CommandTextIssue.MixedAndOrWithoutParentheses],
                 };
                 section.ApplyTo(options);
                 return options;
@@ -162,7 +162,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(new[] { "e004ebd5b5532a4b" }, preserved.ValidationSuppressedCommandTextHashes);
             Assert.Equal(new[] { "MyApp.Repository.Get" }, preserved.ValidationSuppressedCallerMethods);
             Assert.Equal(new[] { InvalidParameterReason.MissingInCommandText }, preserved.ValidationSuppressedParameterReasons);
-            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, preserved.ValidationSuppressedCommandTextReasons);
+            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, preserved.ValidationSuppressedCommandTextIssues);
 
             var emptied = LoadSection("""
                 <dataAccessTracing>
@@ -179,7 +179,7 @@ namespace DataAccessTracing.Tests
                     ValidationSuppressedCommandTextHashes = ["e004ebd5b5532a4b"],
                     ValidationSuppressedCallerMethods = ["MyApp.Repository.Get"],
                     ValidationSuppressedParameterReasons = [InvalidParameterReason.MissingInCommandText],
-                    ValidationSuppressedCommandTextReasons = [CommandTextIssue.MixedAndOrWithoutParentheses],
+                    ValidationSuppressedCommandTextIssues = [CommandTextIssue.MixedAndOrWithoutParentheses],
                 };
                 section.ApplyTo(options);
                 return options;
@@ -187,7 +187,7 @@ namespace DataAccessTracing.Tests
             Assert.Empty(emptied.ValidationSuppressedCommandTextHashes);
             Assert.Empty(emptied.ValidationSuppressedCallerMethods);
             Assert.Empty(emptied.ValidationSuppressedParameterReasons);
-            Assert.Empty(emptied.ValidationSuppressedCommandTextReasons);
+            Assert.Empty(emptied.ValidationSuppressedCommandTextIssues);
         }
 
         [Fact]

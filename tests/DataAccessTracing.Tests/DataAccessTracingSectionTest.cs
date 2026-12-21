@@ -150,7 +150,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(new[] { "e004ebd5b5532a4b", "99f70e2831090acd:MissingInCommandText" }, options.ValidationSuppressedCommandTextHashes);
             Assert.Equal(new[] { "MyApp.Repository.Get", "MyApp.Repository.Find:MixedAndOrWithoutParentheses" }, options.ValidationSuppressedCallerMethods);
             Assert.Equal(new[] { InvalidParameterReason.MissingInCommandText }, options.ValidationSuppressedParameterReasons);
-            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, options.ValidationSuppressedCommandTextReasons);
+            Assert.Equal(new[] { CommandTextIssue.MixedAndOrWithoutParentheses }, options.ValidationSuppressedCommandTextIssues);
             Assert.False(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(new[] { "System.", "MyCompany.Data." }, options.StackTraceExcludedNamespacePrefixes);
             Assert.True(options.IsAsyncCallerMethodResolutionEnabled);
@@ -175,7 +175,7 @@ namespace DataAccessTracing.Tests
             Assert.Empty(options.ValidationSuppressedCommandTextHashes);
             Assert.Empty(options.ValidationSuppressedCallerMethods);
             Assert.Empty(options.ValidationSuppressedParameterReasons);
-            Assert.Empty(options.ValidationSuppressedCommandTextReasons);
+            Assert.Empty(options.ValidationSuppressedCommandTextIssues);
             Assert.True(options.IsCallerMethodCaptureEnabled);
             Assert.Equal(initial.StackTraceExcludedNamespacePrefixes, options.StackTraceExcludedNamespacePrefixes);
             Assert.False(options.IsAsyncCallerMethodResolutionEnabled);

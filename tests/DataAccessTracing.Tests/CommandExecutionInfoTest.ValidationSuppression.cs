@@ -72,12 +72,12 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextReasons()
+        public void ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextIssues()
         {
             // 最初に見つかる AlwaysTrueCondition を抑止しても、後の MixedAndOrWithoutParentheses は通知する。
             const string sql = "SELECT A FROM T WHERE 1 = 1 AND B = 2 OR C = 3";
             var info = CreateCommandExecutionInfo(sql, CommandType.Text, [],
-                nameof(ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextReasons), new DefaultDataAccessTraceHandler(), false,
+                nameof(ValidationSuppressedCommandTextHashWithReasonDoesNotSkipOtherCommandTextIssues), new DefaultDataAccessTraceHandler(), false,
                 isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: [$"{HashOf(sql)}:AlwaysTrueCondition"]);
 
             var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
@@ -212,7 +212,7 @@ namespace DataAccessTracing.Tests
             static CommandExecutionInfo CreateCommandTextInfo(params CommandTextIssue[] reasons)
                 => CreateCommandExecutionInfo(sql, CommandType.Text, [],
                     nameof(ValidationSuppressedReasonSuppressesOnlyThatReason), new DefaultDataAccessTraceHandler(), false,
-                    isCommandTextValidationEnabled: true, validationSuppressedCommandTextReasons: reasons);
+                    isCommandTextValidationEnabled: true, validationSuppressedCommandTextIssues: reasons);
 
             var commandTextEx = Assert.Throws<CommandTextIssueException>(() => CreateCommandTextInfo(CommandTextIssue.AlwaysTrueCondition).Begin());
             Assert.Equal(CommandTextIssue.MixedAndOrWithoutParentheses, commandTextEx.Reason);

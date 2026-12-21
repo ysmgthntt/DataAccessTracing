@@ -160,8 +160,8 @@ namespace DataAccessTracing.Tests
         {
             Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedParameterReasons);
             Assert.Empty(new DataAccessTracingOptions().ValidationSuppressedParameterReasons);
-            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextReasons);
-            Assert.Empty(new DataAccessTracingOptions().ValidationSuppressedCommandTextReasons);
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextIssues);
+            Assert.Empty(new DataAccessTracingOptions().ValidationSuppressedCommandTextIssues);
         }
 
         [Fact]
@@ -179,24 +179,24 @@ namespace DataAccessTracing.Tests
                 CommandTextIssueDetected = commandTextIssues.Add,
             };
             var parameterReasons = new[] { InvalidParameterReason.MissingInCommandText };
-            var commandTextReasons = new[] { CommandTextIssue.AlwaysTrueCondition };
+            var suppressedIssues = new[] { CommandTextIssue.AlwaysTrueCondition };
             var options = new DataAccessTracingOptions
             {
                 TraceHandler = handler,
                 IsParameterValidationEnabled = true,
                 IsCommandTextValidationEnabled = true,
                 ValidationSuppressedParameterReasons = parameterReasons,
-                ValidationSuppressedCommandTextReasons = commandTextReasons,
+                ValidationSuppressedCommandTextIssues = suppressedIssues,
             };
             var copied = new DataAccessTracingOptions(options);
             Assert.Equal(parameterReasons, copied.ValidationSuppressedParameterReasons);
-            Assert.Equal(commandTextReasons, copied.ValidationSuppressedCommandTextReasons);
+            Assert.Equal(suppressedIssues, copied.ValidationSuppressedCommandTextIssues);
 
             var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
             parameterReasons[0] = InvalidParameterReason.DuplicateParameterName;
-            commandTextReasons[0] = CommandTextIssue.MixedAndOrWithoutParentheses;
+            suppressedIssues[0] = CommandTextIssue.MixedAndOrWithoutParentheses;
             options.ValidationSuppressedParameterReasons = [];
-            options.ValidationSuppressedCommandTextReasons = [];
+            options.ValidationSuppressedCommandTextIssues = [];
             using var connection = factory.CreateConnection()!;
             connection.ConnectionString = "test";
             connection.Open();
@@ -208,7 +208,7 @@ namespace DataAccessTracing.Tests
             Assert.Empty(commandTextIssues);
             // 既定値には影響しない。
             Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedParameterReasons);
-            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextReasons);
+            Assert.Empty(DataAccessTrace.DefaultOptions.ValidationSuppressedCommandTextIssues);
         }
 
         [Fact]
@@ -217,22 +217,22 @@ namespace DataAccessTracing.Tests
             // 通常のインスタンスでも、設定時に検証する。
             static DataAccessTracingOptions CreateOptionsWithParameterReasons(params InvalidParameterReason[] reasons)
                 => new() { ValidationSuppressedParameterReasons = reasons };
-            static DataAccessTracingOptions CreateOptionsWithCommandTextReasons(params CommandTextIssue[] reasons)
-                => new() { ValidationSuppressedCommandTextReasons = reasons };
+            static DataAccessTracingOptions CreateOptionsWithCommandTextIssues(params CommandTextIssue[] reasons)
+                => new() { ValidationSuppressedCommandTextIssues = reasons };
 
             CreateOptionsWithParameterReasons(InvalidParameterReason.MissingInCommandText, InvalidParameterReason.DuplicateParameterName);
-            CreateOptionsWithCommandTextReasons(CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.MixedAndOrWithoutParentheses);
+            CreateOptionsWithCommandTextIssues(CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.MixedAndOrWithoutParentheses);
             Assert.Throws<ArgumentException>("value", () => CreateOptionsWithParameterReasons((InvalidParameterReason)999));
-            Assert.Throws<ArgumentException>("value", () => CreateOptionsWithCommandTextReasons((CommandTextIssue)999));
+            Assert.Throws<ArgumentException>("value", () => CreateOptionsWithCommandTextIssues((CommandTextIssue)999));
 
             var options = new DataAccessTracingOptions();
             var parameterReasons = options.ValidationSuppressedParameterReasons;
             Assert.Throws<ArgumentNullException>("value", () => options.ValidationSuppressedParameterReasons = null!);
             Assert.Same(parameterReasons, options.ValidationSuppressedParameterReasons);
 
-            var commandTextReasons = options.ValidationSuppressedCommandTextReasons;
-            Assert.Throws<ArgumentNullException>("value", () => options.ValidationSuppressedCommandTextReasons = null!);
-            Assert.Same(commandTextReasons, options.ValidationSuppressedCommandTextReasons);
+            var commandTextIssues = options.ValidationSuppressedCommandTextIssues;
+            Assert.Throws<ArgumentNullException>("value", () => options.ValidationSuppressedCommandTextIssues = null!);
+            Assert.Same(commandTextIssues, options.ValidationSuppressedCommandTextIssues);
         }
     }
 }

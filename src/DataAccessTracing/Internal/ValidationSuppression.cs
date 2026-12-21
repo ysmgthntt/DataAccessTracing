@@ -20,7 +20,7 @@ namespace DataAccessTracing.Internal
 
         internal static ValidationSuppression Empty { get; } = new([], [], [], []);
 
-        internal bool AreAllCommandTextReasonsSuppressed { get; } =
+        internal bool AreAllCommandTextIssuesSuppressed { get; } =
             Array.TrueForAll(s_commandTextIssues, commandTextIssues.Contains);
 
         internal bool IsReasonSuppressed(InvalidParameterReason reason)
@@ -79,7 +79,7 @@ namespace DataAccessTracing.Internal
         internal static HashSet<InvalidParameterReason> CreateParameterReasons(IEnumerable<InvalidParameterReason> values, string paramName)
             => CreateEnumReasons(values, paramName);
 
-        internal static HashSet<CommandTextIssue> CreateCommandTextReasons(IEnumerable<CommandTextIssue> values, string paramName)
+        internal static HashSet<CommandTextIssue> CreateCommandTextIssues(IEnumerable<CommandTextIssue> values, string paramName)
             => CreateEnumReasons(values, paramName);
 
         internal static bool TryParseInvalidParameterReason(string text, out InvalidParameterReason reason)
