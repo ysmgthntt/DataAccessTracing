@@ -16,7 +16,7 @@ namespace DataAccessTracing.Monitoring
 
         // 形のキーごとに、最初に見たリテラルの値のキー。報告済みの形は null にする (以降は判定しない)。
         // 形では、リテラルを置き換えた ? と位置指定パラメーターの ? や、リテラルとパラメーターの IN リストを区別しない。
-        // そのため、 A = 1 AND B = ? と A = ? AND B = 2 や、 IN (1, 2) と IN (@p1, @p2) のように別々のコードの形が一致すると、
+        // そのため、 A = 1 AND B = ? と A = ? AND B = 2 や、 IN (1, 2) AND Active = 1 と IN (@p1, @p2) AND Active = 1 のように別々のコードの形が一致すると、
         // それぞれのコードの値が変わらなくても通知し、その形は以降報告しないことがある。
         // 同じコードはリテラルとパラメーターを毎回同じ位置に出し、別々のコードの形が一致することはまれなため、位置を区別する形を別に作らず許容する。
         private readonly Dictionary<long, long?> _literalsKeyByShapeKey = new();
