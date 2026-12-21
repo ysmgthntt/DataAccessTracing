@@ -11,7 +11,7 @@ internal の実験中の機能は README.md に書かない（`docs/ai/readme.md
 ### 公開時の作業
 
 - `RepeatedQueryThreshold`・`OnRepeatedQueryDetected`・`RepeatedQueryDetails`・`DataAccessTraceScope` の `// 実験中` を外して public（`OnRepeatedQueryDetected` は `protected internal virtual`、既定のハンドラーは `protected internal override`）にする。
-- `DefaultOptionsElement` の `repeatedQueryThreshold` のコメントアウトを戻す。
+- `DefaultOptionsElement` の `repeatedQueryThreshold` のコメントアウトを戻し、`DataAccessTracingSectionTest` に属性のテストを追加する（現在はテストがない）。
 - csproj の `IncludeRepeatedQueryDetection`（`IncludeExperimentalFeatures` に連動）と `REPEATED_QUERY_DETECTION` の扱いを決める。無効時に型だけ残している `DataAccessTraceScope` の空のクラスも合わせて見直す。
 - 下記の文案を README.md に反映する。Features は `src/DataAccessTracing/README.md` にも同じ変更を入れる。
 
@@ -92,7 +92,7 @@ The scope flows to asynchronous code started within it. Commands without a conne
 ### 公開時の作業
 
 - `IsUnparameterizedQueryDetectionEnabled`・`OnUnparameterizedQueryDetected`・`UnparameterizedQueryDetails` の `// 実験中` を外して public（`OnUnparameterizedQueryDetected` は `protected internal virtual`、既定のハンドラーは `protected internal override`）にする。
-- `DefaultOptionsElement` の `isUnparameterizedQueryDetectionEnabled` のコメントアウトを戻す。
+- `DefaultOptionsElement` の `isUnparameterizedQueryDetectionEnabled` のコメントアウトを戻し、`DataAccessTracingSectionTest` に属性のテストを追加する（現在はテストがない）。
 - csproj の `IncludeUnparameterizedQueryDetection`（`IncludeExperimentalFeatures` に連動）と `UNPARAMETERIZED_QUERY_DETECTION` の扱いを決める。
 - 下記の文案を README.md に反映する。Features は `src/DataAccessTracing/README.md` にも同じ変更を入れる。
 

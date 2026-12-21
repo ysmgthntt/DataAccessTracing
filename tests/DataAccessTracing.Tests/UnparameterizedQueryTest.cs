@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using System.Data.Common;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
@@ -201,6 +202,82 @@ namespace DataAccessTracing.Tests
             Execute(store.Current, "SELECT A FROM T WHERE Id = 2");
             Assert.Single(detected);
         }
+
+        private static DataAccessTracingOptions CreateDetectionOptions(List<string> detected)
+            => new()
+            {
+                TraceHandler = new TestTraceHandler
+                {
+                    ConnectionOpened = _ => { },
+                    ConnectionClosed = _ => { },
+                    CommandExecuting = _ => { },
+                    CommandExecuted = _ => { },
+                    UnparameterizedQueryDetected = details => detected.Add(details.ExecutionInfo.CommandText),
+                },
+                IsUnparameterizedQueryDetectionEnabled = true,
+            };
+
+        [Fact]
+        public void TrackerIsSharedWithinFactoryAndIndependentBetweenFactories()
+        {
+            var detected = new List<string>();
+            var options = CreateDetectionOptions(detected);
+            var factory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+            var otherFactory = new TracingProviderFactory(TestProviderFactory.Instance, options);
+
+            ExecuteOnNewConnection(factory, "SELECT A FROM T WHERE Id = 1");
+            // 別のファクトリーとは、覚えた値を共有しない。
+            ExecuteOnNewConnection(otherFactory, "SELECT A FROM T WHERE Id = 2");
+            Assert.Empty(detected);
+
+            // 同じファクトリーから作成した接続の間では共有する。
+            ExecuteOnNewConnection(factory, "SELECT A FROM T WHERE Id = 2");
+            Assert.Equal(new[] { "SELECT A FROM T WHERE Id = 2" }, detected);
+
+            static void ExecuteOnNewConnection(DbProviderFactory factory, string commandText)
+            {
+                using DbConnection connection = factory.CreateConnection()!;
+                connection.ConnectionString = "test";
+                connection.Open();
+                using DbCommand command = connection.CreateCommand();
+                command.CommandText = commandText;
+                // TestCommand の CommandType の既定値は Text ではないため、明示する。
+                command.CommandType = CommandType.Text;
+                command.ExecuteNonQuery();
+            }
+        }
+
+#if LIBRARY_NET
+        [Fact]
+        public void TrackerIsSharedWithinDataSourceAndIndependentBetweenDataSources()
+        {
+            var detected = new List<string>();
+            var options = CreateDetectionOptions(detected);
+            using var inner = new TestDataSource();
+            using var otherInner = new TestDataSource();
+            using var dataSource = new TracingDataSource(inner, options);
+            using var otherDataSource = new TracingDataSource(otherInner, options);
+
+            ExecuteOnDataSource(dataSource, "SELECT A FROM T WHERE Id = 1");
+            // 別のデータソースとは、覚えた値を共有しない。
+            ExecuteOnDataSource(otherDataSource, "SELECT A FROM T WHERE Id = 2");
+            Assert.Empty(detected);
+
+            // 同じデータソースから作成したバッチの間では共有する。
+            ExecuteOnDataSource(dataSource, "SELECT A FROM T WHERE Id = 2");
+            Assert.Equal(new[] { "SELECT A FROM T WHERE Id = 2" }, detected);
+
+            // データソースが作成する TestCommand は接続を持たず実行できないため、バッチで実行する。
+            static void ExecuteOnDataSource(DbDataSource dataSource, string commandText)
+            {
+                using DbBatch batch = dataSource.CreateBatch();
+                DbBatchCommand command = batch.CreateBatchCommand();
+                command.CommandText = commandText;
+                batch.BatchCommands.Add(command);
+                batch.ExecuteNonQuery();
+            }
+        }
+#endif
 
         [Fact]
         public void ReportedEvenWhenCommandTextValidationReportsAnotherReason()
