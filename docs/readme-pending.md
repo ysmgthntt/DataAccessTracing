@@ -159,3 +159,9 @@ Command shapes are tracked **per `TracingProviderFactory` or `TracingDataSource`
 - Configuration File: 属性名は「プロパティ名の先頭を小文字にしたもの」という既存の説明で足りる（`isUnparameterizedQueryDetectionEnabled`）。
 - Exception Handling: 例外は投げないため、追記しない。
 - 文字列での比較（`2` と `2.0`）や上限 10,000 件などの細かい仕様は、XML ドキュメントコメントに記載済み。
+
+## 公開時に検討すること（API レビュー、2026-12-21）
+
+- 「検証」と「検出」の違いを表にまとめる（1 回の実行で判定するか、`ValidationSuppressed*` が効くか、既定のハンドラーで例外になるか）。今は機能ごとの文章と XML コメントに散らばっている。
+- コマンドテキスト検証の公開に合わせて、`DefaultDataAccessTraceHandler.ThrowOnCommandTextIssue` を紹介する（既存のコードで試すときに、パラメーター検証は例外のまま、コマンドテキスト検証だけをログで眺められる）。構成ファイルの `throwOnCommandTextIssue` 属性も、Default Trace Handler の表に加える。
+- 設定と集計の有効範囲の表は載せない（細かい仕様のため、XML コメントに任せる）。
