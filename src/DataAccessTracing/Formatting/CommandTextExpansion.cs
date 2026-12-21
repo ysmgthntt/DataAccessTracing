@@ -45,7 +45,10 @@ namespace DataAccessTracing.Formatting
         [SuppressMessage("Style", "IDE0028")]
         private string ExpandNamed()
         {
-            var sortedParameters = _parameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToArray();
+            // 長い名前を優先して照合する。パラメーターが 1 個なら並べ替えの割り当てを省く。
+            ParameterInfo[] sortedParameters = _parameters.Count == 1
+                ? _parameters.ToArray()
+                : _parameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToArray();
 
             // 名前ごとに記号で始まるかを判定し、パラメーターが始まり得る文字 (名前の先頭の記号と、記号を付けずに登録した名前の前の @ と :) を集める。
             // その文字の位置でだけ照合し、間の文字はまとめて写す (位置ごとにすべての名前と比べると、パラメーターの数に比例して遅くなるため)。
