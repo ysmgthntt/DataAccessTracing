@@ -1,4 +1,5 @@
-﻿using System.Data;
+﻿using System.Collections;
+using System.Data;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Formatting;
 using DataAccessTracing.Monitoring;
@@ -348,6 +349,53 @@ namespace DataAccessTracing.Tests
 
             var defaultOptionsFactory = new TracingProviderFactory(TestProviderFactory.Instance, DataAccessTrace.DefaultOptions);
             Assert.Same(TestHelper.GetDefaultOptionsSensitiveParameterMasking(), defaultOptionsFactory.ContextStore.Current.SensitiveParameterMasking);
+        }
+
+        private static IDictionary GetCachedResults(SensitiveParameterMasking masking)
+            => masking.GetPrivateFieldValue<IDictionary>("_results")!;
+
+        [Fact]
+        public void IsSensitiveCachesResultPerName()
+        {
+            var masking = new SensitiveParameterMasking(["password"], false);
+
+            // 1 回目は判定して結果をキャッシュし、 2 回目はキャッシュから返す。
+            Assert.True(masking.IsSensitive("@Password"));
+            Assert.True(masking.IsSensitive("@Password"));
+            Assert.False(masking.IsSensitive("@UserName"));
+            Assert.False(masking.IsSensitive("@UserName"));
+
+            var results = GetCachedResults(masking);
+            Assert.Equal(2, results.Count);
+            Assert.True(results["@Password"] is true);
+            Assert.True(results["@UserName"] is false);
+        }
+
+        [Fact]
+        public void IsSensitiveJudgesNamesAfterCapacityIsReached()
+        {
+            var masking = new SensitiveParameterMasking(["password"], false);
+            for (int i = 0; i < SensitiveParameterMasking.Capacity; i++)
+                masking.IsSensitive($"@p{i}");
+
+            // 上限に達した後の名前はキャッシュせず、毎回判定する。
+            Assert.True(masking.IsSensitive("@Password"));
+            Assert.True(masking.IsSensitive("@Password"));
+            Assert.False(masking.IsSensitive("@UserName"));
+
+            var results = GetCachedResults(masking);
+            Assert.Equal(SensitiveParameterMasking.Capacity, results.Count);
+            Assert.False(results.Contains("@Password"));
+        }
+
+        [Fact]
+        public void IsSensitiveDoesNotCacheWithoutKeywords()
+        {
+            var masking = new SensitiveParameterMasking([], false);
+
+            // キーワードがなければ常に機密ではないため、キャッシュしない。
+            Assert.False(masking.IsSensitive("@Password"));
+            Assert.Empty(GetCachedResults(masking));
         }
     }
 }
