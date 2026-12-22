@@ -195,15 +195,28 @@ namespace DataAccessTracing
             return _innerReader.NextResultAsync(cancellationToken);
         }
 
-        public override async Task<bool> ReadAsync(CancellationToken cancellationToken)
+        public override Task<bool> ReadAsync(CancellationToken cancellationToken)
         {
             _info.Used();
-            if (await _innerReader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
+            Task<bool> readTask = _innerReader.ReadAsync(cancellationToken);
+            // バッファ内の行は同期的に完了することが多いため、その場合はステートマシンを経由せずに返す。
+            if (readTask.Status != TaskStatus.RanToCompletion)
+                return AwaitReadAsync(readTask);
+
+            if (readTask.Result)
                 _rowCount++;
-                return true;
+            return readTask;
+
+            // 同期完了時にクロージャを割り当てないよう、readTask はキャプチャせずに引数で受け取る。
+            async Task<bool> AwaitReadAsync(Task<bool> pendingTask)
+            {
+                if (await pendingTask.ConfigureAwait(false))
+                {
+                    _rowCount++;
+                    return true;
+                }
+                return false;
             }
-            return false;
         }
 
 #if !NETFRAMEWORK

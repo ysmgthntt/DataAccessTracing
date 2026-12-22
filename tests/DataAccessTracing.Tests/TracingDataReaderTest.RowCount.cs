@@ -104,5 +104,67 @@ namespace DataAccessTracing.Tests
 #else
         public void RowCountAsync() { }
 #endif
+
+#if !NET35
+        // 未完了の Task を返す ReadAsync を呼び出し、complete で完了させた Task を assert で確認する。
+        private static async Task CheckPendingReadAsync(int expectedRowCount, Action<TaskCompletionSource<bool>> complete, Func<Task<bool>, Task> assert)
+        {
+            using DataTable table = CreateReaderTable(1, "test");
+            var closed = new List<DataReaderInfo>();
+            var context = new TracingContext(new TestTraceHandler { DataReaderClosed = closed.Add });
+            var source = new TaskCompletionSource<bool>();
+            using var innerReader = new TestDataReader(table.CreateDataReader(), null, CommandBehavior.Default) { ReadAsyncFactory = () => source.Task };
+
+            using (var reader = new TracingDataReader(innerReader, context, null, Guid.NewGuid(), null, CommandBehavior.Default, null))
+            {
+                Task<bool> readTask = reader.ReadAsync(TestContext.Current.CancellationToken);
+                Assert.False(readTask.IsCompleted);
+                complete(source);
+                await assert(readTask);
+            }
+
+            Assert.Equal(expectedRowCount, Assert.Single(closed).RowCount);
+        }
+#endif
+
+        [Fact]
+#if !NET35
+        public Task PendingReadAsyncCountsRow()
+            => CheckPendingReadAsync(1, source => source.SetResult(true), async readTask => Assert.True(await readTask));
+#else
+        public void PendingReadAsyncCountsRow() { }
+#endif
+
+        [Fact]
+#if !NET35
+        public Task PendingReadAsyncDoesNotCountEndOfRows()
+            => CheckPendingReadAsync(0, source => source.SetResult(false), async readTask => Assert.False(await readTask));
+#else
+        public void PendingReadAsyncDoesNotCountEndOfRows() { }
+#endif
+
+        [Fact]
+#if !NET35
+        public Task PendingReadAsyncPropagatesException()
+        {
+            var exception = new InvalidOperationException("test");
+            return CheckPendingReadAsync(0, source => source.SetException(exception),
+                async readTask => Assert.Same(exception, await Assert.ThrowsAsync<InvalidOperationException>(() => readTask)));
+        }
+#else
+        public void PendingReadAsyncPropagatesException() { }
+#endif
+
+        [Fact]
+#if !NET35
+        public Task PendingReadAsyncPropagatesCancellation()
+            => CheckPendingReadAsync(0, source => source.SetCanceled(), async readTask =>
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => readTask);
+                Assert.True(readTask.IsCanceled);
+            });
+#else
+        public void PendingReadAsyncPropagatesCancellation() { }
+#endif
     }
 }

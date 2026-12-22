@@ -64,6 +64,14 @@ namespace DataAccessTracing.Tests.Mocks
         protected override DbDataReader GetDbDataReader(int ordinal)
             => NestedReaderFactory is null ? base.GetDbDataReader(ordinal) : NestedReaderFactory(ordinal);
 
+#if !NET35
+        // ReadAsync で返す Task。null の場合は既定の動作 (Read を呼び出し、完了済みの Task を返す) となる。
+        public Func<Task<bool>>? ReadAsyncFactory { get; set; }
+
+        public override Task<bool> ReadAsync(CancellationToken cancellationToken)
+            => ReadAsyncFactory is null ? base.ReadAsync(cancellationToken) : ReadAsyncFactory();
+#endif
+
         // Dispose 時に throw する例外。破棄の失敗を確認するテストで使用する。
         public Exception? DisposeException { get; set; }
 
