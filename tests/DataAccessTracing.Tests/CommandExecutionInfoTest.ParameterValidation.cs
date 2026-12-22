@@ -246,5 +246,29 @@ namespace DataAccessTracing.Tests
                 Assert.Equal(2, invalidCount);
             }
         }
+
+        // パラメーターが多い場合 (9 個以上) は、重複の検出方法が総当たりから HashSet に切り替わる。
+        [Fact]
+        public void ParameterValidationDetectsDuplicateAmongManyParameters()
+        {
+            string[] names = ["@a", "@b", "@c", "@d", "@e", "@f", "@g", "@h", "@i"];
+            var parameters = new TestParameterCollection();
+            foreach (string name in names)
+                parameters.Add(new TestParameter { ParameterName = name, Value = 1, DbType = DbType.Int32 });
+            string sql = "SELECT " + string.Join(", ", names) + ", @A";
+
+            CreateInfo(ParameterBindingMode.Named).Begin();
+
+            parameters.Add(new TestParameter { ParameterName = "@A", Value = 2, DbType = DbType.Int32 });
+            CreateInfo(ParameterBindingMode.NamedCaseSensitive).Begin();
+
+            var ex = Assert.Throws<InvalidParameterException>(() => CreateInfo(ParameterBindingMode.Named).Begin());
+            Assert.Equal(InvalidParameterReason.DuplicateParameterName, ex.Reason);
+            Assert.Equal(new[] { "@a", "@A" }, ex.InvalidParameters.Select(p => p.ParameterName).ToArray());
+
+            CommandExecutionInfo CreateInfo(ParameterBindingMode bindingMode)
+                => CreateCommandExecutionInfo(sql, CommandType.Text, parameters,
+                    nameof(ParameterValidationDetectsDuplicateAmongManyParameters), new DefaultDataAccessTraceHandler(), true, bindingMode);
+        }
     }
 }

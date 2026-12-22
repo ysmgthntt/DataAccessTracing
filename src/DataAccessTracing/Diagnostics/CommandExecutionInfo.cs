@@ -171,12 +171,13 @@ namespace DataAccessTracing.Diagnostics
             _isQuery = isQuery;
         }
 
+        private static readonly ParameterInfo[] s_emptyParameters = [];
+
         // 展開と検証で同じパラメーターの一覧を使うために保存する。展開時点の値のため、 GetParameters では実行終了後にだけ使う。
         // 値の書式化で例外が発生しても一覧が残るよう、展開結果とは別に、展開の前に保存する。
-        private List<ParameterInfo>? _expansionParameters;
+        private ParameterInfo[]? _expansionParameters;
 
-        [SuppressMessage("Style", "IDE0028"), SuppressMessage("Style", "IDE0306")]
-        private List<ParameterInfo> ExpansionParameters => _expansionParameters ??= new(EnumerateParameters());
+        private ParameterInfo[] ExpansionParameters => _expansionParameters ??= CreateParameters();
 
         private CommandTextExpansion Expansion => field ??= new(CommandText, CommandType, ExpansionParameters, _context);
 
@@ -215,26 +216,29 @@ namespace DataAccessTracing.Diagnostics
         /// Sensitive values are masked only when <see cref="DataAccessTracingOptions.IsParameterInfoValueMaskingEnabled"/> is enabled.
         /// Otherwise values may contain sensitive or personal information; handle them with care.
         /// </remarks>
-        [SuppressMessage("Style", "IDE0305")]
         public IEnumerable<ParameterInfo> GetParameters()
             // 実行中は呼んだ時点の値で確定させる。遅延評価にすると、列挙するまでに値が変わったり、実行終了後に空になったりする。
             // 実行終了後はパラメーターを参照できないため、展開時に保存した一覧を返す (検証の例外を catch した後などに取得できるように)。
             => _parameterCollection is null && _expansionParameters is not null
-                ? _expansionParameters.ToArray()
-                : EnumerateParameters().ToArray();
+                ? (_expansionParameters.Length == 0 ? s_emptyParameters : (ParameterInfo[])_expansionParameters.Clone())
+                : CreateParameters();
 
-        private IEnumerable<ParameterInfo> EnumerateParameters()
+        private ParameterInfo[] CreateParameters()
         {
-            if (_parameterCollection is null)
-                yield break;
+            if (_parameterCollection is not { Count: > 0 } collection)
+                return s_emptyParameters;
+            var parameters = new ParameterInfo[collection.Count];
             var masking = _context.SensitiveParameterMasking;
-            foreach (DbParameter parameter in _parameterCollection)
+            bool maskValues = masking.IsParameterInfoValueMaskingEnabled;
+            int index = 0;
+            foreach (DbParameter parameter in collection)
             {
-                if (masking.IsParameterInfoValueMaskingEnabled && masking.IsSensitive(parameter.ParameterName))
-                    yield return new ParameterInfo(parameter.ParameterName, SensitiveParameterMasking.MaskedValue, parameter.DbType, parameter.Direction, true);
-                else
-                    yield return new ParameterInfo(parameter.ParameterName, parameter.Value, parameter.DbType, parameter.Direction);
+                string name = parameter.ParameterName;
+                parameters[index++] = maskValues && masking.IsSensitive(name)
+                    ? new ParameterInfo(name, SensitiveParameterMasking.MaskedValue, parameter.DbType, parameter.Direction, true)
+                    : new ParameterInfo(name, parameter.Value, parameter.DbType, parameter.Direction);
             }
+            return parameters;
         }
 
 #if REPEATED_QUERY_DETECTION || UNPARAMETERIZED_QUERY_DETECTION
@@ -311,14 +315,16 @@ namespace DataAccessTracing.Diagnostics
             bool isNamed = _context.ParameterBindingMode is ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive;
             if (checkDuplicate && (CommandType == CommandType.StoredProcedure || isNamed))
             {
-                var duplicatedParams = ExpansionParameters
-                    .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
-                    .Where(g => g.Count() > 1)
-                    .SelectMany(g => g)
-                    .ToArray();
+                ParameterInfo[] parameters = ExpansionParameters;
                 // 通知しない場合は、検出しなかった場合と同じく、続けてコマンドテキストにないパラメーターを検証する。
-                if (duplicatedParams.Length > 0 && !IsSuppressed(InvalidParameterReason.DuplicateParameterName))
+                if (HasDuplicateParameterName(parameters, _context.ParameterNameComparer)
+                    && !IsSuppressed(InvalidParameterReason.DuplicateParameterName))
                 {
+                    var duplicatedParams = parameters
+                        .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
+                        .Where(g => g.Count() > 1)
+                        .SelectMany(g => g)
+                        .ToArray();
                     var details = new InvalidParameterDetails(this, duplicatedParams, InvalidParameterReason.DuplicateParameterName);
                     _context.TraceHandler.OnInvalidParameterDetected(details);
                     return;
@@ -329,6 +335,37 @@ namespace DataAccessTracing.Diagnostics
             {
                 var details = new InvalidParameterDetails(this, Expansion.MissingParameters.ToArray(), InvalidParameterReason.MissingInCommandText);
                 _context.TraceHandler.OnInvalidParameterDetected(details);
+            }
+
+            static bool HasDuplicateParameterName(ParameterInfo[] parameters, StringComparer comparer)
+            {
+                // 少数なら、 HashSet を割り当てるより総当たりで比較するほうが速い (計測では 4 ～ 12 個で逆転する)。
+                const int LinearThreshold = 8;
+
+                if (parameters.Length <= 1)
+                    return false;
+
+                if (parameters.Length <= LinearThreshold)
+                {
+                    for (int i = 0; i < parameters.Length - 1; i++)
+                    {
+                        string name = parameters[i].ParameterName;
+                        for (int j = i + 1; j < parameters.Length; j++)
+                        {
+                            if (comparer.Equals(name, parameters[j].ParameterName))
+                                return true;
+                        }
+                    }
+                    return false;
+                }
+
+                var seen = new HashSet<string>(comparer);
+                foreach (ParameterInfo parameter in parameters)
+                {
+                    if (!seen.Add(parameter.ParameterName))
+                        return true;
+                }
+                return false;
             }
         }
 

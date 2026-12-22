@@ -16,7 +16,7 @@ namespace DataAccessTracing.Benchmarks
 
         private string _namedCommandText = "";
         private string _positionalCommandText = "";
-        private List<ParameterInfo> _parameters = [];
+        private ParameterInfo[] _parameters = [];
 
         [Params(1, 10, 50)]
         public int ParameterCount { get; set; }
@@ -27,12 +27,12 @@ namespace DataAccessTracing.Benchmarks
             var columns = string.Join(", ", Enumerable.Range(0, 20).Select(i => $"T.Column{i}"));
             var named = new StringBuilder($"SELECT {columns} FROM Table1 T WHERE 1 = 1");
             var positional = new StringBuilder(named.ToString());
-            _parameters = [];
+            _parameters = new ParameterInfo[ParameterCount];
             for (int i = 0; i < ParameterCount; i++)
             {
                 named.Append($" AND T.Column{i % 20} = @param{i}");
                 positional.Append($" AND T.Column{i % 20} = ?");
-                _parameters.Add(new ParameterInfo($"@param{i}", i, DbType.Int32, ParameterDirection.Input));
+                _parameters[i] = new ParameterInfo($"@param{i}", i, DbType.Int32, ParameterDirection.Input);
             }
             _namedCommandText = named.ToString();
             _positionalCommandText = positional.ToString();

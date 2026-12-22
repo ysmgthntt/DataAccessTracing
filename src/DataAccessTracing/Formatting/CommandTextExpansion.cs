@@ -22,17 +22,17 @@ namespace DataAccessTracing.Formatting
 
         private readonly CommandType _commandType;
 
-        private readonly List<ParameterInfo> _parameters;
+        private readonly ParameterInfo[] _parameters;
 
         private readonly TracingContext _context;
 
-        internal CommandTextExpansion(string commandText, CommandType commandType, List<ParameterInfo> parameters, TracingContext context)
+        internal CommandTextExpansion(string commandText, CommandType commandType, ParameterInfo[] parameters, TracingContext context)
         {
             _commandText = commandText;
             _commandType = commandType;
             _parameters = parameters;
             _context = context;
-            Text = _parameters.Count == 0 ? commandText
+            Text = _parameters.Length == 0 ? commandText
                 : commandType == CommandType.StoredProcedure ? FormatStoredProcedure()
                 : context.ParameterBindingMode switch
                 {
@@ -46,7 +46,7 @@ namespace DataAccessTracing.Formatting
 
         private string ExpandNamed()
         {
-            int count = _parameters.Count;
+            int count = _parameters.Length;
             bool ignoreCase = _context.ParameterNameComparison == StringComparison.OrdinalIgnoreCase;
 
             // パラメーターが始まり得る文字の位置でだけ照合し、間の文字はまとめて写す。
@@ -293,7 +293,7 @@ namespace DataAccessTracing.Formatting
             int parameterIndex = 0;
             // コマンドテキストのうち、 sb に写し終えた位置。 ? の間の文字はまとめて写す。
             int copiedEnd = 0;
-            for (int position = _commandText.IndexOf('?'); position >= 0 && parameterIndex < _parameters.Count; position = _commandText.IndexOf('?', position + 1))
+            for (int position = _commandText.IndexOf('?'); position >= 0 && parameterIndex < _parameters.Length; position = _commandText.IndexOf('?', position + 1))
             {
                 // 出力パラメーターは値を持たないため、 ? を置き換えずに残す。
                 var parameter = _parameters[parameterIndex++];
@@ -337,7 +337,7 @@ namespace DataAccessTracing.Formatting
 
                 string name = _commandText.Substring(start + 1, end - start - 1);
                 string? value;
-                if (parameterIndex < _parameters.Count)
+                if (parameterIndex < _parameters.Length)
                 {
                     var parameter = _parameters[parameterIndex++];
                     value = parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput
@@ -368,8 +368,13 @@ namespace DataAccessTracing.Formatting
         // 位置指定では、プレースホルダーに対応しなかった残りのパラメーターを、コマンドテキストにないものとして記録する。
         private void SetMissingPositionalParameters(int usedCount)
         {
-            if (_context.IsParameterValidationEnabled && usedCount < _parameters.Count)
-                MissingParameters = _parameters.GetRange(usedCount, _parameters.Count - usedCount);
+            if (_context.IsParameterValidationEnabled && usedCount < _parameters.Length)
+            {
+                var missing = new List<ParameterInfo>(_parameters.Length - usedCount);
+                for (int i = usedCount; i < _parameters.Length; i++)
+                    missing.Add(_parameters[i]);
+                MissingParameters = missing;
+            }
         }
 
         private string FormatStoredProcedure()
