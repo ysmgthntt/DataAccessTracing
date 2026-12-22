@@ -450,14 +450,18 @@ namespace DataAccessTracing.Formatting
         private static string FormatBinary(byte[] bytes)
         {
             const int MaxBinaryDisplayLength = 32;
+            const string HexChars = "0123456789ABCDEF";
 
-            var length = Math.Min(bytes.Length, MaxBinaryDisplayLength);
+            int length = Math.Min(bytes.Length, MaxBinaryDisplayLength);
             var sb = new StringBuilder(2 + length * 2 + 32);
             sb.Append("0x");
             for (int i = 0; i < length; i++)
-                sb.Append(bytes[i].ToString("X2", CultureInfo.InvariantCulture));
+            {
+                byte b = bytes[i];
+                sb.Append(HexChars[b >> 4]).Append(HexChars[b & 0xF]);
+            }
             if (bytes.Length > MaxBinaryDisplayLength)
-                sb.Append("...").Append("/*").Append(bytes.Length.ToString(CultureInfo.InvariantCulture)).Append(" bytes*/");
+                sb.Append(".../*").Append(bytes.Length.ToString(CultureInfo.InvariantCulture)).Append(" bytes*/");
             return sb.ToString();
         }
 
