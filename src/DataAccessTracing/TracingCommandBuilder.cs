@@ -23,40 +23,28 @@ namespace DataAccessTracing
             _info = new(context);
         }
 
-        private Action<DbParameter, DataRow, StatementType, bool>? _applyParameterInfo;
-
         protected override void ApplyParameterInfo(DbParameter parameter, DataRow row, StatementType statementType, bool whereClause)
         {
             SetDataAdapter();
-            _applyParameterInfo ??= CreateInnerBuilderMethodDelegate<Action<DbParameter, DataRow, StatementType, bool>>();
-            _applyParameterInfo(parameter, row, statementType, whereClause);
+            ApplyInnerParameterInfo(_innerBuilder, parameter, row, statementType, whereClause);
         }
-
-        private Func<int, string>? _getParameterNameByOrdinal;
 
         protected override string GetParameterName(int parameterOrdinal)
         {
             SetDataAdapter();
-            _getParameterNameByOrdinal ??= CreateInnerBuilderMethodDelegate<Func<int, string>>([typeof(int)]);
-            return _getParameterNameByOrdinal(parameterOrdinal);
+            return GetInnerParameterName(_innerBuilder, parameterOrdinal);
         }
-
-        private Func<string, string>? _getParameterNameByName;
 
         protected override string GetParameterName(string parameterName)
         {
             SetDataAdapter();
-            _getParameterNameByName ??= CreateInnerBuilderMethodDelegate<Func<string, string>>([typeof(string)]);
-            return _getParameterNameByName(parameterName);
+            return GetInnerParameterName(_innerBuilder, parameterName);
         }
-
-        private Func<int, string>? _getParameterPlaceholder;
 
         protected override string GetParameterPlaceholder(int parameterOrdinal)
         {
             SetDataAdapter();
-            _getParameterPlaceholder ??= CreateInnerBuilderMethodDelegate<Func<int, string>>();
-            return _getParameterPlaceholder(parameterOrdinal);
+            return GetInnerParameterPlaceholder(_innerBuilder, parameterOrdinal);
         }
 
         protected override void SetRowUpdatingHandler(DbDataAdapter adapter)
@@ -111,18 +99,13 @@ namespace DataAccessTracing
             set => _innerBuilder.ConflictOption = value;
         }
 
-        private Func<DbCommand, DataTable>? _getSchemaTable;
-
         protected override DataTable GetSchemaTable(DbCommand sourceCommand)
         {
             SetDataAdapter();
             if (sourceCommand is TracingCommand tracingCommand)
                 sourceCommand = tracingCommand.GetInnerCommand();
-            _getSchemaTable ??= CreateInnerBuilderMethodDelegate<Func<DbCommand, DataTable>>();
-            return _getSchemaTable(sourceCommand);
+            return GetInnerSchemaTable(_innerBuilder, sourceCommand);
         }
-
-        private Func<DbCommand?, DbCommand>? _initializeCommand;
 
         protected override DbCommand InitializeCommand(DbCommand? command)
         {
@@ -136,8 +119,7 @@ namespace DataAccessTracing
             var sourceCommand = tracingCommand ?? (DataAdapter?.SelectCommand as TracingCommand);
             var tracingConnection = sourceCommand?.Connection as TracingConnection;
             var tracingTransaction = sourceCommand?.Transaction as TracingTransaction;
-            _initializeCommand ??= CreateInnerBuilderMethodDelegate<Func<DbCommand?, DbCommand>>();
-            command = _initializeCommand(command);
+            command = InitializeInnerCommand(_innerBuilder, command);
             if (command is not TracingCommand)
             {
                 if (command == oldInnerCommand)
@@ -199,15 +181,63 @@ namespace DataAccessTracing
 
         //
 
-        private TDelegate CreateInnerBuilderMethodDelegate<TDelegate>(Type[]? types = null, [CallerMemberName] string methodName = "")
+        // 内部のビルダーの protected メソッドを呼ぶ手段。直接は呼べない。
+        // 基底クラスのメソッドとして取得しても、仮想呼び出しのためプロバイダーの override が実行される。
+#if NET
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(ApplyParameterInfo))]
+        private static extern void ApplyInnerParameterInfo(DbCommandBuilder builder, DbParameter parameter, DataRow row, StatementType statementType, bool whereClause);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(GetParameterName))]
+        private static extern string GetInnerParameterName(DbCommandBuilder builder, int parameterOrdinal);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(GetParameterName))]
+        private static extern string GetInnerParameterName(DbCommandBuilder builder, string parameterName);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(GetParameterPlaceholder))]
+        private static extern string GetInnerParameterPlaceholder(DbCommandBuilder builder, int parameterOrdinal);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(GetSchemaTable))]
+        private static extern DataTable GetInnerSchemaTable(DbCommandBuilder builder, DbCommand sourceCommand);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(InitializeCommand))]
+        private static extern DbCommand InitializeInnerCommand(DbCommandBuilder builder, DbCommand? command);
+#else
+        private delegate void ApplyParameterInfoDelegate(DbCommandBuilder builder, DbParameter parameter, DataRow row, StatementType statementType, bool whereClause);
+
+        private static ApplyParameterInfoDelegate? s_applyParameterInfo;
+        private static Func<DbCommandBuilder, int, string>? s_getParameterNameByOrdinal;
+        private static Func<DbCommandBuilder, string, string>? s_getParameterNameByName;
+        private static Func<DbCommandBuilder, int, string>? s_getParameterPlaceholder;
+        private static Func<DbCommandBuilder, DbCommand, DataTable>? s_getSchemaTable;
+        private static Func<DbCommandBuilder, DbCommand?, DbCommand>? s_initializeCommand;
+
+        private static void ApplyInnerParameterInfo(DbCommandBuilder builder, DbParameter parameter, DataRow row, StatementType statementType, bool whereClause)
+            => (s_applyParameterInfo ??= CreateOpenDelegate<ApplyParameterInfoDelegate>(nameof(ApplyParameterInfo)))(builder, parameter, row, statementType, whereClause);
+
+        private static string GetInnerParameterName(DbCommandBuilder builder, int parameterOrdinal)
+            => (s_getParameterNameByOrdinal ??= CreateOpenDelegate<Func<DbCommandBuilder, int, string>>(nameof(GetParameterName), [typeof(int)]))(builder, parameterOrdinal);
+
+        private static string GetInnerParameterName(DbCommandBuilder builder, string parameterName)
+            => (s_getParameterNameByName ??= CreateOpenDelegate<Func<DbCommandBuilder, string, string>>(nameof(GetParameterName), [typeof(string)]))(builder, parameterName);
+
+        private static string GetInnerParameterPlaceholder(DbCommandBuilder builder, int parameterOrdinal)
+            => (s_getParameterPlaceholder ??= CreateOpenDelegate<Func<DbCommandBuilder, int, string>>(nameof(GetParameterPlaceholder)))(builder, parameterOrdinal);
+
+        private static DataTable GetInnerSchemaTable(DbCommandBuilder builder, DbCommand sourceCommand)
+            => (s_getSchemaTable ??= CreateOpenDelegate<Func<DbCommandBuilder, DbCommand, DataTable>>(nameof(GetSchemaTable)))(builder, sourceCommand);
+
+        private static DbCommand InitializeInnerCommand(DbCommandBuilder builder, DbCommand? command)
+            => (s_initializeCommand ??= CreateOpenDelegate<Func<DbCommandBuilder, DbCommand?, DbCommand>>(nameof(InitializeCommand)))(builder, command);
+
+        private static TDelegate CreateOpenDelegate<TDelegate>(string methodName, Type[]? types = null)
             where TDelegate : Delegate
         {
             MethodInfo mi = types is null
-                ? _innerBuilder.GetType().GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Instance)!
-                : _innerBuilder.GetType().GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Instance, null, types, null)!;
-            var d = (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), _innerBuilder, mi);
-            return d;
+                ? typeof(DbCommandBuilder).GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Instance)!
+                : typeof(DbCommandBuilder).GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Instance, null, types, null)!;
+            return (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), mi);
         }
+#endif
 
         private void SetDataAdapter()
         {

@@ -110,13 +110,22 @@ namespace DataAccessTracing
 
         protected override DbProviderFactory? DbProviderFactory => _factory ??= CreateTracingProviderFactory();
 
+#if NET35
+        private static Func<DbConnection, DbProviderFactory?>? s_getDbProviderFactory;
+#endif
+
         private TracingProviderFactory? CreateTracingProviderFactory()
         {
             DbProviderFactory? innerFactory;
 #if !NET35
             innerFactory = DbProviderFactories.GetFactory(_innerConnection);
 #else
-            innerFactory = (DbProviderFactory)_innerConnection.GetType().GetProperty(nameof(DbProviderFactory), BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_innerConnection, null);
+            if (s_getDbProviderFactory is null)
+            {
+                var getter = typeof(DbConnection).GetProperty(nameof(DbProviderFactory), BindingFlags.NonPublic | BindingFlags.Instance)!.GetGetMethod(nonPublic: true)!;
+                s_getDbProviderFactory = (Func<DbConnection, DbProviderFactory?>)Delegate.CreateDelegate(typeof(Func<DbConnection, DbProviderFactory?>), getter);
+            }
+            innerFactory = s_getDbProviderFactory(_innerConnection);
 #endif
             if (innerFactory is null)
                 return null;

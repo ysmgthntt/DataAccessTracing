@@ -326,7 +326,17 @@ namespace DataAccessTracing
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(Update))]
         private static extern int UpdateInnerAdapter(DbDataAdapter adapter, DataRow[] dataRows, DataTableMapping tableMapping);
 #else
-        private Func<DataRow[], DataTableMapping, int>? _innerUpdateRows;
+        private static Func<DbDataAdapter, DataRow[], DataTableMapping, int>? s_innerUpdateRows;
+
+        private static int UpdateInnerAdapter(DbDataAdapter adapter, DataRow[] dataRows, DataTableMapping tableMapping)
+        {
+            if (s_innerUpdateRows is null)
+            {
+                var method = typeof(DbDataAdapter).GetMethod(nameof(Update), BindingFlags.NonPublic | BindingFlags.Instance, null, [typeof(DataRow[]), typeof(DataTableMapping)], null)!;
+                s_innerUpdateRows = (Func<DbDataAdapter, DataRow[], DataTableMapping, int>)Delegate.CreateDelegate(typeof(Func<DbDataAdapter, DataRow[], DataTableMapping, int>), method);
+            }
+            return s_innerUpdateRows(adapter, dataRows, tableMapping);
+        }
 #endif
 
         protected override int Update(DataRow[] dataRows, DataTableMapping tableMapping)
@@ -342,16 +352,7 @@ namespace DataAccessTracing
             if (UpdateBatchSize != 1)
             {
                 CopyToInnerAdapterForUpdate();
-#if NET
                 return UpdateInnerAdapter(_innerAdapter, dataRows, tableMapping);
-#else
-                if (_innerUpdateRows is null)
-                {
-                    var method = typeof(DbDataAdapter).GetMethod(nameof(Update), BindingFlags.NonPublic | BindingFlags.Instance, null, [typeof(DataRow[]), typeof(DataTableMapping)], null)!;
-                    _innerUpdateRows = (Func<DataRow[], DataTableMapping, int>)Delegate.CreateDelegate(typeof(Func<DataRow[], DataTableMapping, int>), _innerAdapter, method);
-                }
-                return _innerUpdateRows(dataRows, tableMapping);
-#endif
             }
 
 #if REPEATED_QUERY_DETECTION
