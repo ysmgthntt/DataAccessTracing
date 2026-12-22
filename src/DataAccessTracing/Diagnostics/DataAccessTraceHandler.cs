@@ -1,4 +1,7 @@
 ﻿using System.Reflection;
+#if !NET35
+using System.Runtime.CompilerServices;
+#endif
 
 namespace DataAccessTracing.Diagnostics
 {
@@ -286,6 +289,11 @@ namespace DataAccessTracing.Diagnostics
 
         //
 
+#if !NET35
+        // collectible なアセンブリのアンロードを妨げないよう、 MethodBase を弱参照で持つ ConditionalWeakTable にキャッシュする。
+        private static readonly ConditionalWeakTable<MethodBase, string> s_fullMethodNameCache = new();
+#endif
+
         /// <summary>
         /// Gets the method name formatted for tracing and diagnostic purposes.
         /// </summary>
@@ -296,12 +304,20 @@ namespace DataAccessTracing.Diagnostics
         /// is <see langword="null"/>.
         /// </returns>
         protected internal static string GetFullMethodName(MethodBase? method)
-            => method switch
-            {
-                null => "",
-                { DeclaringType: null or { FullName: null or "" } } => method.Name,
-                _ => $"{method.DeclaringType.FullName}.{method.Name}"
-            };
+        {
+            if (method is null)
+                return "";
+#if !NET35
+            return s_fullMethodNameCache.GetValue(method, FormatFullMethodName);
+#else
+            return FormatFullMethodName(method);
+#endif
+
+            static string FormatFullMethodName(MethodBase target)
+                => target.DeclaringType is null or { FullName: null or "" }
+                    ? target.Name
+                    : $"{target.DeclaringType.FullName}.{target.Name}";
+        }
 
         // ---- ライブラリ内部から呼び出す ----
 

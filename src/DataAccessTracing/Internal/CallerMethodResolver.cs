@@ -30,6 +30,8 @@ namespace DataAccessTracing.Internal
             var excludedPrefixes = context.StackTraceExcludedNamespacePrefixes;
 
             var thisAssembly = typeof(CallerMethodResolver).Assembly;
+            // 飛ばすフレーム数を StackTrace のコンストラクターに渡すと、 .NET Framework では時間も割り当ても増え、
+            // .NET でも速くならないため、すべて取得してからループの開始位置で飛ばす。
             var trace = new StackTrace();
             for (int index = startFrameCount; index < trace.FrameCount; index++)
             {
@@ -39,11 +41,11 @@ namespace DataAccessTracing.Internal
                 var declaringType = method.DeclaringType;
                 if (declaringType.Assembly == thisAssembly)
                     continue;
-                var typeName = declaringType.FullName;
                 // lambda method, anonymous type method, etc. are skipped.
-                if (typeName is null || declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
+                if (declaringType.Name.StartsWith("<>", StringComparison.Ordinal))
                     continue;
-                if (StartsWithAny(typeName, excludedPrefixes))
+                var typeName = declaringType.FullName;
+                if (typeName is null || StartsWithAny(typeName, excludedPrefixes))
                     continue;
 #if !NET35
                 if (context.IsAsyncCallerMethodResolutionEnabled)

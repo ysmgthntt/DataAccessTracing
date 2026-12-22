@@ -225,6 +225,10 @@ namespace DataAccessTracing.Tests
                 var task = (Task<string?>)method.Invoke(null, [AsyncResolutionContext])!;
                 // 元の async メソッドに解決された (キャッシュに登録された) ことを確かめる。
                 Assert.Equal(nameof(UnloadableAsyncCaller.GetCallerMethodNameAsync), task.Result);
+                // 完全修飾名のキャッシュに登録しても、読み込んだアセンブリを解放できることを確認する。
+                string fullName = DataAccessTraceHandler.GetFullMethodName(method);
+                Assert.Equal($"{typeof(UnloadableAsyncCaller).FullName}.{nameof(UnloadableAsyncCaller.GetCallerMethodNameAsync)}", fullName);
+                Assert.Same(fullName, DataAccessTraceHandler.GetFullMethodName(method));
                 loadContext.Unload();
                 return new WeakReference(loadContext);
             }
