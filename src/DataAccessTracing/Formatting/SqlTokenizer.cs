@@ -48,12 +48,14 @@
                     tagEnd++;
                 if (tagEnd >= sql.Length || sql[tagEnd] != '$')
                     return -1;
-                var delimiter = sql.Substring(start, tagEnd + 1 - start);
+                // タグのない $$ では、部分文字列を作らずに済ませる。
+                string delimiter = tagEnd == start + 1 ? "$$" : sql.Substring(start, tagEnd + 1 - start);
                 int close = sql.IndexOf(delimiter, tagEnd + 1, StringComparison.Ordinal);
                 return close < 0 ? sql.Length : close + delimiter.Length;
             }
 
-            var tokens = new List<SqlToken>();
+            // 一般的な SQL は 1 トークンあたり 2 文字強。長いリテラルやコメントで過大に確保しないよう、上限を設ける。
+            var tokens = new List<SqlToken>(Math.Min(sql.Length / 2, 1024));
 
             // 直前の (空白とコメントを除く) トークンが ARRAY か。
             bool FollowsArrayKeyword()

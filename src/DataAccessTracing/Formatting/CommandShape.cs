@@ -56,7 +56,7 @@ namespace DataAccessTracing.Formatting
 
             // @p0 のような数字を含む名前や位置指定の ? があっても置換が必要とは限らないため、最初の置換時に作る。
             StringBuilder? text = null;
-            var literals = new List<string>();
+            List<string>? literals = null;
 
             // コマンドテキストのうち、 text に写し終えた位置。
             int copiedEnd = 0;
@@ -83,7 +83,7 @@ namespace DataAccessTracing.Formatting
                 ? new CommandShape(commandText, s_noLiterals)
                 : new CommandShape(
                     text.Append(commandText, copiedEnd, commandText.Length - copiedEnd).ToString(),
-                    literals.Count == 0 ? s_noLiterals : literals.ToArray());
+                    literals?.ToArray() ?? s_noLiterals);
 
             bool Is(int index, SqlTokenKind kind) => index >= 0 && index < tokens.Count && tokens[index].Kind == kind;
 
@@ -155,11 +155,11 @@ namespace DataAccessTracing.Formatting
                     return false;
 
                 // 要素のリテラルを読みながら追加するため、畳めなかった場合は取り消す (中のリテラルは、改めて 1 つずつ置き換える)。
-                int literalCount = literals.Count;
+                int literalCount = literals?.Count ?? 0;
                 int close = ReadListElements(open);
                 if (close < 0)
                 {
-                    literals.RemoveRange(literalCount, literals.Count - literalCount);
+                    literals?.RemoveRange(literalCount, literals.Count - literalCount);
                     return false;
                 }
 
@@ -194,7 +194,7 @@ namespace DataAccessTracing.Formatting
             void AddLiteral(int first, int end)
             {
                 int start = tokens[first].Start;
-                literals.Add(commandText.Substring(start, tokens[end - 1].Start + tokens[end - 1].Length - start));
+                (literals ??= []).Add(commandText.Substring(start, tokens[end - 1].Start + tokens[end - 1].Length - start));
             }
 
             // first から end の手前までの字句を replacement に置き換える。

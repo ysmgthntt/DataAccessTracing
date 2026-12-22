@@ -19,7 +19,7 @@ namespace DataAccessTracing.Formatting
         private enum Clause { None, Select, From, Join, Where, GroupBy, Having, OrderBy, Set, Values }
 
         // 括弧の中ごとの状態。副問い合わせの括弧の中 (と全体) だけを改行の対象にする。
-        private sealed class Frame(bool isQuery)
+        private struct Frame(bool isQuery)
         {
             public bool IsQuery { get; } = isQuery;
             public bool IsStarted { get; set; }
@@ -72,7 +72,7 @@ namespace DataAccessTracing.Formatting
                 return -1;
             }
 
-            var frames = new Stack<Frame>();
+            Stack<Frame>? frames = null;
             var frame = new Frame(isQuery: true);
             int previous = -1;
 
@@ -188,7 +188,7 @@ namespace DataAccessTracing.Formatting
                             break;
                     }
                 }
-                if (token.Kind == SqlTokenKind.CloseParenthesis && frames.Count > 0)
+                if (token.Kind == SqlTokenKind.CloseParenthesis && frames is { Count: > 0 })
                     frame = frames.Pop();
 
                 // 改行する場合は、直前の空白を改行とインデントに置き換える。
@@ -221,7 +221,7 @@ namespace DataAccessTracing.Formatting
 
                 if (token.Kind == SqlTokenKind.OpenParenthesis)
                 {
-                    frames.Push(frame);
+                    (frames ??= new()).Push(frame);
                     int next = NextSignificant(i);
                     frame = new Frame(isQuery: IsWord(next, "SELECT") || IsWord(next, "WITH"));
                 }
