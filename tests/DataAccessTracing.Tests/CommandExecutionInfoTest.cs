@@ -192,6 +192,53 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DollarParameterMatchesAfterUnmatchedColon()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "$id", Value = 5, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = ":p", Value = 10, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT :$id, :p", CommandType.Text, parameters,
+                nameof(DollarParameterMatchesAfterUnmatchedColon), s_traceHandler, false);
+
+            Assert.Equal("SELECT :5, 10", info.GetParameterExpandedCommandText());
+        }
+
+        // @ : $ 以外の記号 (MySQL の ? など) も、記号で始まる名前として扱う。空の名前が混ざっていても、ほかの名前は置き換える。
+        [Fact]
+        public void ParameterNamesWithOtherPrefixMatchAlongsideEmptyName()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "?id", Value = 5, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "", Value = 6, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "?idx", Value = 7, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "name", Value = 8, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT ?ID, ?idx, ?idy, @name, ?name", CommandType.Text, parameters,
+                nameof(ParameterNamesWithOtherPrefixMatchAlongsideEmptyName), s_traceHandler, false);
+
+            Assert.Equal("SELECT 5, 7, ?idy, 8, ?name", info.GetParameterExpandedCommandText());
+        }
+
+        [Fact]
+        public void MissingParametersAreReportedByDescendingNameLength()
+        {
+            TestParameterCollection parameters =
+            [
+                new TestParameter { ParameterName = "@a", Value = 1, DbType = DbType.Int32 },
+                new TestParameter { ParameterName = "@long", Value = 2, DbType = DbType.Int32 },
+            ];
+            var info = CreateCommandExecutionInfo("SELECT 1", CommandType.Text, parameters,
+                nameof(MissingParametersAreReportedByDescendingNameLength), new DefaultDataAccessTraceHandler(), true);
+
+            var ex = Assert.Throws<InvalidParameterException>(() => info.Begin());
+            Assert.Equal(InvalidParameterReason.MissingInCommandText, ex.Reason);
+            Assert.Equal(new[] { "@long", "@a" }, ex.InvalidParameters.Select(p => p.ParameterName).ToArray());
+        }
+
+        [Fact]
         public void ParameterValidationDoesNotFindNameInPartOfLongerName()
         {
             TestParameterCollection parameters =

@@ -42,95 +42,218 @@ namespace DataAccessTracing.Formatting
                 };
         }
 
-        [SuppressMessage("Style", "IDE0028")]
+        private static readonly char[] s_standardPrefixes = ['@', ':', '$'];
+
         private string ExpandNamed()
         {
-            // 長い名前を優先して照合する。パラメーターが 1 個なら並べ替えの割り当てを省く。
-            ParameterInfo[] sortedParameters = _parameters.Count == 1
-                ? _parameters.ToArray()
-                : _parameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToArray();
+            int count = _parameters.Count;
+            bool ignoreCase = _context.ParameterNameComparison == StringComparison.OrdinalIgnoreCase;
 
-            // 名前ごとに記号で始まるかを判定し、パラメーターが始まり得る文字 (名前の先頭の記号と、記号を付けずに登録した名前の前の @ と :) を集める。
-            // その文字の位置でだけ照合し、間の文字はまとめて写す (位置ごとにすべての名前と比べると、パラメーターの数に比例して遅くなるため)。
-            // 大文字と小文字を区別しない比較で一致する文字 (記号でも Ⓐ と ⓐ などがある) も加える。
-            var hasPrefix = new bool[sortedParameters.Length];
-            var startCharacters = new List<char>();
-            for (int i = 0; i < sortedParameters.Length; i++)
+            // パラメーターが始まり得る文字の位置でだけ照合し、間の文字はまとめて写す。
+            // すべての名前が同じ記号で始まる場合は、その 1 文字だけを検索する。
+            bool hasCommonPrefix = TryGetCommonPrefix(out char commonPrefix);
+            char[] prefixes = hasCommonPrefix ? [] : GetPrefixes();
+
+            int[]? buckets = null;
+            int[]? next = null;
+            if (count > 1 && CanIndexNames())
             {
-                string name = sortedParameters[i].ParameterName;
-                if (string.IsNullOrEmpty(name))
-                    continue;
-                hasPrefix[i] = name[0] == '$' || !IsIdentifierCharacter(name[0]);
-                if (hasPrefix[i])
+                // 同じバケット内は登録順にたどる。0 はリストの終端。
+                int size = 8;
+                while (size < count * 2)
+                    size <<= 1;
+                buckets = new int[size];
+                next = new int[count];
+                for (int i = count - 1; i >= 0; i--)
                 {
-                    AddStartCharacter(name[0]);
-                    AddStartCharacter(char.ToUpperInvariant(name[0]));
-                    AddStartCharacter(char.ToLowerInvariant(name[0]));
-                }
-                else
-                {
-                    AddStartCharacter('@');
-                    AddStartCharacter(':');
+                    string name = _parameters[i].ParameterName;
+                    if (string.IsNullOrEmpty(name))
+                        continue;
+                    int bucket = Hash(name, HasPrefix(name) ? 1 : 0, name.Length) & (size - 1);
+                    next[i] = buckets[bucket];
+                    buckets[bucket] = i + 1;
                 }
             }
-            var startCharacterArray = startCharacters.ToArray();
 
-            var found = new bool[sortedParameters.Length];
-            var values = new string?[sortedParameters.Length];
-            var sb = new StringBuilder(_commandText.Length);
+            // 整形済みの値を再利用し、null を未検出の印とする。出力専用の場合は空文字を記録する。
+            string? singleValue = null;
+            string?[]? values = count == 1 ? null : new string?[count];
+            StringBuilder? sb = null;
             // コマンドテキストのうち、 sb に写し終えた位置。
             int copiedEnd = 0;
-            for (int position = 0; (position = _commandText.IndexOfAny(startCharacterArray, position)) >= 0;)
+            for (int position = 0; position < _commandText.Length;)
             {
-                int match = -1;
-                int length = 0;
-                for (int i = 0; i < sortedParameters.Length; i++)
-                {
-                    string name = sortedParameters[i].ParameterName;
-                    if (!string.IsNullOrEmpty(name) && (length = GetParameterLengthAt(position, name, hasPrefix[i])) > 0)
-                    {
-                        match = i;
-                        break;
-                    }
-                }
+                position = hasCommonPrefix ? _commandText.IndexOf(commonPrefix, position) : _commandText.IndexOfAny(prefixes, position);
+                if (position < 0)
+                    break;
 
+                int match = FindMatch(position, out int length);
                 if (match < 0)
                 {
+                    // $ は識別子の一部にも次の名前の先頭にもなり得る (例: :$id)。
                     position++;
                     continue;
                 }
 
                 // 出力パラメーターは値を持たないため、名前を置き換えずに残す。
-                var parameter = sortedParameters[match];
+                ParameterInfo parameter = _parameters[match];
+                ref string? value = ref (values is null ? ref singleValue : ref values[match]);
                 if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
                 {
-                    sb.Append(_commandText, copiedEnd, position - copiedEnd).Append(values[match] ??= FormatParameterValue(parameter));
+                    sb ??= new StringBuilder(_commandText.Length);
+                    sb.Append(_commandText, copiedEnd, position - copiedEnd).Append(value ??= FormatParameterValue(parameter));
                     copiedEnd = position + length;
                 }
-                found[match] = true;
+                else
+                {
+                    value = "";
+                }
                 position += length;
             }
-            sb.Append(_commandText, copiedEnd, _commandText.Length - copiedEnd);
 
             if (_context.IsParameterValidationEnabled)
             {
-                for (int i = 0; i < sortedParameters.Length; i++)
+                for (int i = 0; i < count; i++)
                 {
-                    if (!found[i])
-                        (MissingParameters ??= new()).Add(sortedParameters[i]);
+                    if ((values is null ? singleValue : values[i]) is null)
+                        (MissingParameters ??= []).Add(_parameters[i]);
                 }
+                // 従来の通知順を維持する。同じ長さの名前は登録順のままにする。
+                if (MissingParameters is { Count: > 1 })
+                    MissingParameters = MissingParameters.OrderByDescending(p => p.ParameterName?.Length ?? 0).ToList();
             }
 
-            var sql = sb.ToString();
-            return sql;
+            return sb is null ? _commandText : sb.Append(_commandText, copiedEnd, _commandText.Length - copiedEnd).ToString();
+
+            int FindMatch(int position, out int length)
+            {
+                int entry = 1;
+                if (buckets is not null)
+                {
+                    char prefix = _commandText[position];
+                    if (position > 0 && IsPartOfPrecedingWord(_commandText[position - 1], prefix))
+                    {
+                        length = 0;
+                        return -1;
+                    }
+                    int start = position + 1;
+                    int end = start;
+                    while (end < _commandText.Length && IsIdentifierCharacter(_commandText[end]))
+                        end++;
+                    entry = buckets[Hash(_commandText, start, end) & (buckets.Length - 1)];
+                }
+
+                // 索引を使えない名前は全件を比較する。最長の名前を優先し、同じ長さなら最初の一致を使う。
+                int match = -1;
+                int longest = 0;
+                length = 0;
+                while (entry != 0 && entry <= count)
+                {
+                    int index = entry - 1;
+                    string name = _parameters[index].ParameterName;
+                    if (!string.IsNullOrEmpty(name) && name.Length > longest)
+                    {
+                        int candidateLength = GetParameterLengthAt(position, name, hasCommonPrefix || HasPrefix(name));
+                        if (candidateLength > 0)
+                        {
+                            match = index;
+                            length = candidateLength;
+                            longest = name.Length;
+                            if (next is not null && length == longest)
+                                break;
+                        }
+                    }
+                    entry = next is null ? entry + 1 : next[index];
+                }
+                return match;
+            }
+
+            // 空の名前はどこにも一致しないため、ほかの名前だけで判定する。
+            bool TryGetCommonPrefix(out char prefix)
+            {
+                prefix = '\0';
+                bool found = false;
+                foreach (ParameterInfo parameter in _parameters)
+                {
+                    string name = parameter.ParameterName;
+                    if (string.IsNullOrEmpty(name))
+                        continue;
+                    if (!HasPrefix(name) || (found && name[0] != prefix))
+                        return false;
+                    prefix = name[0];
+                    found = true;
+                }
+                // 記号にも Ⓐ と ⓐ のように大文字と小文字があり、その場合は 1 文字の検索では足りない。
+                return found && char.ToUpperInvariant(prefix) == char.ToLowerInvariant(prefix);
+            }
+
+            // 記号を付けずに登録した名前の前の @ と : は、s_standardPrefixes に含まれる。
+            char[] GetPrefixes()
+            {
+                List<char>? characters = null;
+                foreach (ParameterInfo parameter in _parameters)
+                {
+                    string name = parameter.ParameterName;
+                    if (string.IsNullOrEmpty(name) || name[0] is '@' or ':' or '$' || !HasPrefix(name))
+                        continue;
+                    characters ??= new List<char>(s_standardPrefixes);
+                    AddPrefix(characters, name[0]);
+                    AddPrefix(characters, char.ToUpperInvariant(name[0]));
+                    AddPrefix(characters, char.ToLowerInvariant(name[0]));
+                }
+                return characters is null ? s_standardPrefixes : characters.ToArray();
+            }
 
             // 重複を除く (IndexOfAny は文字が少ないほど速いため)。
-            void AddStartCharacter(char character)
+            static void AddPrefix(List<char> characters, char character)
             {
-                if (!startCharacters.Contains(character))
-                    startCharacters.Add(character);
+                if (!characters.Contains(character))
+                    characters.Add(character);
             }
+
+            // 記号を除いた名前が識別子の文字だけなら、コマンドテキスト上の名前の末尾を一意に決められる。空の名前は索引に入れない。
+            bool CanIndexNames()
+            {
+                foreach (ParameterInfo parameter in _parameters)
+                {
+                    string name = parameter.ParameterName;
+                    if (string.IsNullOrEmpty(name))
+                        continue;
+                    int start = HasPrefix(name) ? 1 : 0;
+                    if (start == name.Length)
+                        return false;
+                    for (int i = start; i < name.Length; i++)
+                    {
+                        if (!IsIdentifierCharacter(name[i]))
+                            return false;
+                    }
+                }
+                return true;
+            }
+
+            int Hash(string text, int start, int end)
+            {
+                uint hash = 2166136261u;
+                for (int i = start; i < end; i++)
+                {
+                    char c = text[i];
+                    if (ignoreCase)
+                    {
+                        if (c is >= 'a' and <= 'z')
+                            c = (char)(c - ('a' - 'A'));
+                        else if (c > '\x7F')
+                            c = char.ToUpperInvariant(c);
+                    }
+                    hash = (hash ^ c) * 16777619u;
+                }
+                return (int)hash;
+            }
+
+            static bool HasPrefix(string name) => name[0] == '$' || !IsIdentifierCharacter(name[0]);
         }
+
+        private static bool IsPartOfPrecedingWord(char preceding, char prefix)
+            => IsIdentifierCharacter(prefix) ? IsIdentifierCharacter(preceding) : preceding == prefix;
 
         // position にパラメーターがあれば、コマンドテキスト上の長さを返す。なければ 0 を返す。
         // 記号を付けずに登録した名前 (Dapper の a など) は、直前に @ か : がある場合だけ一致とし、記号を含めた長さを返す。
@@ -154,9 +277,6 @@ namespace DataAccessTracing.Formatting
                 && (position == 0 || !IsPartOfPrecedingWord(_commandText[position - 1], prefix))
                 ? end - position
                 : 0;
-
-            static bool IsPartOfPrecedingWord(char preceding, char prefix)
-                => IsIdentifierCharacter(prefix) ? IsIdentifierCharacter(preceding) : preceding == prefix;
         }
 
         // 名前の続きになり得る文字。英字・数字・結合文字と _ $ # (Oracle の識別子の規則) を対象とする。
