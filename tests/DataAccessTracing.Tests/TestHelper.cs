@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Reflection;
 using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Formatting;
+using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
@@ -17,6 +18,12 @@ namespace DataAccessTracing.Tests
                 Assert.NotNull(fi);
                 return (TGet?)fi.GetValue(obj);
             }
+        }
+
+        extension(RepeatedQueryCounter counter)
+        {
+            public bool Increment(string key, int threshold, Func<long> getValueKey, out int count, out int distinctValueSetCount)
+                => counter.Increment(key, threshold, getValueKey, static getValueKey => getValueKey(), out count, out distinctValueSetCount);
         }
 
         // ---- ライブラリの内部状態の操作 ----

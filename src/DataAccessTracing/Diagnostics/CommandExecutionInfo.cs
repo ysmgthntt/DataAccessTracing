@@ -3,8 +3,9 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Net;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using DataAccessTracing.Formatting;
 using DataAccessTracing.Internal;
@@ -94,12 +95,10 @@ namespace DataAccessTracing.Diagnostics
                 // 改行コードは、ソースファイルの改行コード (git の autocrlf など) によって変わらないようにそろえる。
                 static string ComputeHash(string text)
                 {
-                    byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Replace('\r', '\n')));
-#if NET
-                    return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
-#else
-                    return BitConverter.ToString(hash, 0, 8).Replace("-", "").ToLowerInvariant();
-#endif
+                    if (text.IndexOf('\r') >= 0)
+                        text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+                    // キーは実行環境のバイト順の long のため、ハッシュの先頭のバイトから順に 16 進数で並ぶよう、ビッグエンディアンにそろえる。
+                    return IPAddress.HostToNetworkOrder(HashKey.Compute(text)).ToString("x16", CultureInfo.InvariantCulture);
                 }
             }
         }
@@ -385,7 +384,7 @@ namespace DataAccessTracing.Diagnostics
 
             // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
             string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
-            if (counter.Increment(key, threshold, GetValueKey, out int count, out int distinctValueSetCount))
+            if (counter.Increment(key, threshold, this, GetValueKey, out int count, out int distinctValueSetCount))
                 _context.TraceHandler.OnRepeatedQueryDetected(new RepeatedQueryDetails(this, key, count, distinctValueSetCount, scope));
 
             // 値の組み合わせを区別するキー。リテラルの数に続けて、リテラルと入力パラメーターの値を「長さ:値」の形で並べる。
@@ -395,25 +394,25 @@ namespace DataAccessTracing.Diagnostics
             // バイナリは展開と同じく先頭 32 バイトと長さで書式化するため、それより後ろだけが違う値は同じとして数える。
             // 通知まで持ち続けるため、長い値でもメモリが増えず、マスキング前の値が平文で残らないよう、 SHA-256 の先頭 8 バイトにする。
             // 衝突すると少なく数えるが、値の組み合わせの数は元から近似値のため許容する。
-            long GetValueKey()
+            static long GetValueKey(CommandExecutionInfo info)
             {
                 try
                 {
                     // ストアドプロシージャ名などにはリテラルがないため、形を作らない。
-                    string[] literals = CommandType == CommandType.Text ? Shape.Literals : [];
+                    string[] literals = info.CommandType == CommandType.Text ? info.Shape.Literals : [];
                     var sb = new StringBuilder();
                     sb.Append(literals.Length).Append(':');
                     foreach (var literal in literals)
                         AppendPart(literal);
-                    if (_parameterCollection is not null)
+                    if (info._parameterCollection is not null)
                     {
-                        foreach (DbParameter parameter in _parameterCollection)
+                        foreach (DbParameter parameter in info._parameterCollection)
                         {
                             if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
                                 AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
                         }
                     }
-                    return HashKey.Compute(sb.ToString());
+                    return HashKey.Compute(sb);
 
                     void AppendPart(string part) => sb.Append(part.Length).Append(':').Append(part);
                 }

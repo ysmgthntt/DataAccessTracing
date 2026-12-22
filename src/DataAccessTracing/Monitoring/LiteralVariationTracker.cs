@@ -1,5 +1,4 @@
 ﻿#if UNPARAMETERIZED_QUERY_DETECTION
-using System.Text;
 using DataAccessTracing.Internal;
 
 namespace DataAccessTracing.Monitoring
@@ -38,10 +37,7 @@ namespace DataAccessTracing.Monitoring
 
             // 値のキーは固定のリテラルを持つ形でも毎回作るため、ファクトリーなどの全コマンドで共有するロックを長く持たないよう、ロックの外で作る。
             // リテラルは「長さ:値」の形で並べてからハッシュにする (N+1 問題の検出の値のキーと同じ方法)。
-            var sb = new StringBuilder();
-            foreach (string literal in literals)
-                sb.Append(literal.Length).Append(':').Append(literal);
-            long literalsKey = HashKey.Compute(sb.ToString());
+            long literalsKey = HashKey.ComputeLengthPrefixed(literals);
 
             // キーを作っている間に、ほかの実行で形を覚えたり報告済みになったり上限に達したりしていることがあるため、改めて確認する。
             lock (_lock)

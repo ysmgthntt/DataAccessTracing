@@ -1,4 +1,5 @@
-﻿using DataAccessTracing.Internal;
+﻿using System.Text;
+using DataAccessTracing.Internal;
 
 namespace DataAccessTracing.Tests
 {
@@ -16,6 +17,31 @@ namespace DataAccessTracing.Tests
             Assert.Equal(expected, HashKey.Compute(text));
             // 2 回目は、使い回したインスタンスや借りたバッファで計算する。
             Assert.Equal(expected, HashKey.Compute(text));
+        }
+
+        [Fact]
+        public void ComputeReturnsSameKeyForStringBuilder()
+        {
+            Assert.Equal(HashKey.Compute(""), HashKey.Compute(new StringBuilder()));
+
+            // 内部で複数のチャンクに分かれる長さにし、 UTF-8 で 2 バイト以上になる文字も含める。
+            var sb = new StringBuilder();
+            for (int i = 0; i < 5000; i++)
+                sb.Append(i).Append(":éあ😀");
+            Assert.Equal(HashKey.Compute(sb.ToString()), HashKey.Compute(sb));
+        }
+
+        [Fact]
+        public void ComputeLengthPrefixedReturnsKeyOfConcatenatedText()
+        {
+            Assert.Equal(HashKey.Compute(""), HashKey.ComputeLengthPrefixed([]));
+            Assert.Equal(HashKey.Compute("0:"), HashKey.ComputeLengthPrefixed([""]));
+            Assert.Equal(HashKey.Compute("1:a2:bc"), HashKey.ComputeLengthPrefixed(["a", "bc"]));
+            // 長さは、 UTF-8 のバイト数ではなく文字数 (UTF-16) で表す。
+            Assert.Equal(HashKey.Compute("1:é0:3:あ😀"), HashKey.ComputeLengthPrefixed(["é", "", "あ😀"]));
+
+            string longText = new('あ', 5000);
+            Assert.Equal(HashKey.Compute($"5000:{longText}1:a"), HashKey.ComputeLengthPrefixed([longText, "a"]));
         }
 
         [Fact]

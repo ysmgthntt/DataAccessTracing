@@ -25,7 +25,7 @@ namespace DataAccessTracing.Monitoring
         // 閾値の異なるコンテキストのクエリを同じスコープで数えても通知が 1 回になるよう、形ごとに通知済みかを持ち、閾値以上で初めて数えたときに通知する。
         // distinctValueSetCount は通知する場合だけ値の組み合わせの数を設定し、それ以外は 0 にする。
         // 上限に達して数えられない形は、count も 0 にして false を返す。
-        internal bool Increment(string key, int threshold, Func<long> getValueKey, out int count, out int distinctValueSetCount)
+        internal bool Increment<TState>(string key, int threshold, TState state, Func<TState, long> getValueKey, out int count, out int distinctValueSetCount)
         {
             distinctValueSetCount = 0;
 
@@ -46,7 +46,7 @@ namespace DataAccessTracing.Monitoring
 
             // 値の書式化は利用者のコード (ToString など) を呼ぶことがあるため、ロックの外で作る。
             // ロック中に呼ぶと、そこから同じカウンターを数えた場合に二重に通知したり、別のスレッドを待ってデッドロックしたりする。
-            long valueKey = getValueKey();
+            long valueKey = getValueKey(state);
 
             // キーを作っている間に、ほかの実行で通知済みになったり上限に達したりしていることがあるため、改めて確認してから数える。
             lock (_entries)
