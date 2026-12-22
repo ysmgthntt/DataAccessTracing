@@ -198,6 +198,7 @@ namespace DataAccessTracing
         public override Task<bool> ReadAsync(CancellationToken cancellationToken)
         {
             _info.Used();
+            // 内部のリーダーが Task を返す前に投げた例外は、失敗した Task に変換せず、 NextResultAsync と同じくそのまま呼び出し元に伝える。
             Task<bool> readTask = _innerReader.ReadAsync(cancellationToken);
             // バッファ内の行は同期的に完了することが多いため、その場合はステートマシンを経由せずに返す。
             if (readTask.Status != TaskStatus.RanToCompletion)

@@ -332,7 +332,7 @@ namespace DataAccessTracing
         {
             if (s_innerUpdateRows is null)
             {
-                var method = typeof(DbDataAdapter).GetMethod(nameof(Update), BindingFlags.NonPublic | BindingFlags.Instance, null, [typeof(DataRow[]), typeof(DataTableMapping)], null)!;
+                MethodInfo method = typeof(DbDataAdapter).GetMethod(nameof(Update), BindingFlags.NonPublic | BindingFlags.Instance, null, [typeof(DataRow[]), typeof(DataTableMapping)], null)!;
                 s_innerUpdateRows = (Func<DbDataAdapter, DataRow[], DataTableMapping, int>)Delegate.CreateDelegate(typeof(Func<DbDataAdapter, DataRow[], DataTableMapping, int>), method);
             }
             return s_innerUpdateRows(adapter, dataRows, tableMapping);

@@ -122,7 +122,7 @@ namespace DataAccessTracing
 #else
             if (s_getDbProviderFactory is null)
             {
-                var getter = typeof(DbConnection).GetProperty(nameof(DbProviderFactory), BindingFlags.NonPublic | BindingFlags.Instance)!.GetGetMethod(nonPublic: true)!;
+                MethodInfo getter = typeof(DbConnection).GetProperty(nameof(DbProviderFactory), BindingFlags.NonPublic | BindingFlags.Instance)!.GetGetMethod(nonPublic: true)!;
                 s_getDbProviderFactory = (Func<DbConnection, DbProviderFactory?>)Delegate.CreateDelegate(typeof(Func<DbConnection, DbProviderFactory?>), getter);
             }
             innerFactory = s_getDbProviderFactory(_innerConnection);

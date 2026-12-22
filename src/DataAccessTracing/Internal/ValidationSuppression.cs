@@ -57,14 +57,15 @@ namespace DataAccessTracing.Internal
 
         private bool MatchesCallerMethod(MethodBase? method, Enum? reason)
         {
-            if (method?.DeclaringType is not { FullName: { } typeName } type)
+            if (method?.DeclaringType is not { FullName: not null } type)
                 return false;
-            if (Contains(callerMethods, $"{typeName}.{method.Name}", reason))
+            // 抑止の対象でないメソッドでも実行のたびに照合するため、キャッシュされた完全修飾名を使う。
+            if (Contains(callerMethods, DataAccessTraceHandler.GetFullMethodName(method), reason))
                 return true;
 
             // async メソッドとイテレーターは、ステートマシン ("<元のメソッド名>d__番号") の MoveNext になる。
             // 番号は再ビルドで変わることがあるため、元のメソッド名でも一致させる。
-            var end = type.Name.IndexOf(">d__", StringComparison.Ordinal);
+            int end = type.Name.IndexOf(">d__", StringComparison.Ordinal);
             return method.Name == "MoveNext" && end > 1 && type.Name[0] == '<' && type.DeclaringType is { FullName: { } parentTypeName }
                 && Contains(callerMethods, $"{parentTypeName}.{type.Name.Substring(1, end - 1)}", reason);
         }
