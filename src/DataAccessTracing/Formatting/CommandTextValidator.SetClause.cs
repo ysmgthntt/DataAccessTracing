@@ -67,7 +67,7 @@ namespace DataAccessTracing.Formatting
             }
 
             // 代入先の列名を読み進めて登録し、すでに同じ列名が登録済みかを返す。
-            bool TryReadDuplicateAssignedColumn(SetClauseLevel target, ref int index)
+            bool TryReadDuplicateAssignedColumn(ref SetClauseLevel target, ref int index)
                 => TryReadAssignedColumn(ref index, out var column) && !target.TryAddAssignedColumn(column);
 
             // 複数列への同時代入 (SET (A, B) = (1, 2)) の左辺の列一覧を読む。
@@ -95,8 +95,8 @@ namespace DataAccessTracing.Formatting
                 }
             }
 
-            var outer = new Stack<SetClauseLevel>();
-            var level = new SetClauseLevel();
+            Stack<SetClauseLevel>? outer = null;
+            var level = SetClauseLevel.Outside;
             for (int i = 0; i < _tokens.Count; i++)
             {
                 switch (_tokens[i].Kind)
@@ -114,16 +114,16 @@ namespace DataAccessTracing.Formatting
                         }
                         else
                         {
-                            outer.Push(level);
-                            level = new SetClauseLevel();
+                            (outer ??= new()).Push(level);
+                            level = SetClauseLevel.Outside;
                         }
                         break;
-                    case SqlTokenKind.CloseParenthesis when outer.Count > 0:
+                    case SqlTokenKind.CloseParenthesis when outer is { Count: > 0 }:
                         level = outer.Pop();
                         break;
                     case SqlTokenKind.Semicolon:
-                        outer.Clear();
-                        level = new SetClauseLevel();
+                        outer?.Clear();
+                        level = SetClauseLevel.Outside;
                         break;
                     case SqlTokenKind.Comma:
                         if (level.IsInSet)
@@ -132,12 +132,12 @@ namespace DataAccessTracing.Formatting
                     case SqlTokenKind.Word:
                         if (IsWord(i, "CASE"))
                         {
-                            outer.Push(level);
-                            level = new SetClauseLevel();
+                            (outer ??= new()).Push(level);
+                            level = SetClauseLevel.Outside;
                         }
                         else if (IsWord(i, "END"))
                         {
-                            if (outer.Count > 0)
+                            if (outer is { Count: > 0 })
                                 level = outer.Pop();
                         }
                         else if (IsWord(i, "UPDATE"))
@@ -154,7 +154,7 @@ namespace DataAccessTracing.Formatting
                         }
                         else if (IsSetClauseEndWord(i) || (level.IsInSet && i != level.ColumnIndex && !Is(i - 1, SqlTokenKind.Other) && IsWord(i, "OUTPUT")))
                         {
-                            level = new SetClauseLevel();
+                            level = SetClauseLevel.Outside;
                         }
                         else if (IsWord(i, "BETWEEN"))
                         {
@@ -171,13 +171,13 @@ namespace DataAccessTracing.Formatting
                                     yield return CommandTextIssue.AndInSetClause;
                             }
                         }
-                        else if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(level, ref i))
+                        else if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(ref level, ref i))
                         {
                             yield return CommandTextIssue.DuplicateColumnInSetClause;
                         }
                         break;
                     case SqlTokenKind.Quoted:
-                        if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(level, ref i))
+                        if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(ref level, ref i))
                             yield return CommandTextIssue.DuplicateColumnInSetClause;
                         break;
                 }
@@ -185,8 +185,11 @@ namespace DataAccessTracing.Formatting
         }
 
         // UPDATE の SET 句の検証 (AND と同じ列への重複代入) で、括弧や CASE の段ごとに持つ状態。
-        private sealed class SetClauseLevel(bool isInUpdate = false, bool isInSet = false, int columnIndex = -1)
+        private struct SetClauseLevel(bool isInUpdate = false, bool isInSet = false, int columnIndex = -1)
         {
+            // SET 句の外。構造体の new SetClauseLevel() は引数の既定値を使わず、 ColumnIndex が -1 ではなく 0 になるため、代わりにこれを使う。
+            public static SetClauseLevel Outside { get; } = new(isInUpdate: false, isInSet: false, columnIndex: -1);
+
             private HashSet<string>? _assignedColumns;
 
             public bool IsInUpdate { get; } = isInUpdate;

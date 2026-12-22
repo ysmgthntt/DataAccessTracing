@@ -16,6 +16,8 @@ namespace DataAccessTracing.Formatting
             ["SELECT", "FROM", "SET", "VALUES", "GROUP", "ORDER", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "WINDOW",
              "RETURNING", "OPTION", "THEN", "ELSE", "UPDATE", "INSERT", "DELETE", "MERGE", "INTO", "USING", "JOIN", "APPLY", "DO", "EXEC", "EXECUTE", "CALL", "DECLARE"];
 
+        private static readonly string[]?[] s_otherClauseWordsByFirstChar = GroupByFirstChar(s_otherClauseWords);
+
         // SQL Server の結合ヒント (LEFT HASH JOIN など)。
         private static readonly string[] s_joinHintWords = ["LOOP", "HASH", "MERGE", "REMOTE"];
 
@@ -56,8 +58,18 @@ namespace DataAccessTracing.Formatting
         // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
         internal static IEnumerable<CommandTextIssue> Validate(string commandText, ParameterBindingMode bindingMode)
         {
-            if (!Array.Exists(s_requiredWords, word => commandText.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0))
+            if (!HasRequiredWord(commandText))
                 yield break;
+
+            static bool HasRequiredWord(string text)
+            {
+                foreach (var word in s_requiredWords)
+                {
+                    if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+                return false;
+            }
 
             List<SqlToken> tokens = SqlTokenizer.Tokenize(commandText);
 
@@ -93,8 +105,6 @@ namespace DataAccessTracing.Formatting
                 yield return CommandTextIssue.StringLiteralInOrderOrGroupByClause;
         }
 
-        private string TextOf(int index) => _commandText.Substring(_tokens[index].Start, _tokens[index].Length);
-
         private bool Is(int index, SqlTokenKind kind) => index >= 0 && index < _tokens.Count && _tokens[index].Kind == kind;
 
         private bool IsWord(int index, string word)
@@ -114,6 +124,33 @@ namespace DataAccessTracing.Formatting
                     return true;
             }
             return false;
+        }
+
+        // 先頭文字 (ASCII 英字) ごとに語をまとめ、候補が多いキーワード一覧の線形探索を絞る。
+        private static string[]?[] GroupByFirstChar(string[] words)
+        {
+            var groups = new List<string>?[26];
+            foreach (var word in words)
+            {
+                int bucket = (word[0] | 0x20) - 'a';
+                (groups[bucket] ??= []).Add(word);
+            }
+            var result = new string[]?[26];
+            for (int i = 0; i < groups.Length; i++)
+            {
+                if (groups[i] is { } group)
+                    result[i] = group.ToArray();
+            }
+            return result;
+        }
+
+        private bool IsAnyWord(int index, string[]?[] wordsByFirstChar)
+        {
+            if (!Is(index, SqlTokenKind.Word))
+                return false;
+
+            int bucket = (_commandText[_tokens[index].Start] | 0x20) - 'a';
+            return (uint)bucket < 26 && wordsByFirstChar[bucket] is { } candidates && IsAnyWord(index, candidates);
         }
 
         // : の直後の語 (:and、 :end、 :null など) は名前付きパラメーターの名前のため、キーワードとみなさない。
@@ -179,7 +216,27 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
-        private static bool IsComparisonOperator(string op) => op is "=" or "<>" or "!=" or "<" or ">" or "<=" or ">=";
+        // 1 文字 (second が null) か 2 文字の記号を、比較演算子の文字列にする。比較演算子でなければ null を返す。
+        // 字句ごとに文字列を作らないよう、文字で判定して定数を返す。
+        private static string? ToComparisonOperator(char first, char? second = null) => first switch
+        {
+            '=' when second is null => "=",
+            '!' when second == '=' => "!=",
+            '<' => second switch
+            {
+                null => "<",
+                '=' => "<=",
+                '>' => "<>",
+                _ => null,
+            },
+            '>' => second switch
+            {
+                null => ">",
+                '=' => ">=",
+                _ => null,
+            },
+            _ => null,
+        };
 
         // 丸括弧か。 ARRAY[...] の角かっこも括弧の字句になるため、文字で区別する。
         private bool IsOpenRoundParenthesis(int index) => Is(index, SqlTokenKind.OpenParenthesis) && _commandText[_tokens[index].Start] == '(';
@@ -208,7 +265,7 @@ namespace DataAccessTracing.Formatting
 
         private bool IsConditionClauseWord(int index) => IsAnyWord(index, s_conditionClauseWords);
 
-        private bool IsOtherClauseWord(int index) => IsAnyWord(index, s_otherClauseWords) && !IsFromOfDistinctFrom(index);
+        private bool IsOtherClauseWord(int index) => IsAnyWord(index, s_otherClauseWordsByFirstChar) && !IsFromOfDistinctFrom(index);
 
         // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
         private bool IsFromOfDistinctFrom(int index) => IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT");

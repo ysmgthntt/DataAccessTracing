@@ -21,7 +21,8 @@ namespace DataAccessTracing.Formatting
                 value = null;
                 if (Is(index, SqlTokenKind.Quoted) && _commandText[_tokens[index].Start] == '\'')
                 {
-                    value = TextOf(index++);
+                    value = _commandText.Substring(_tokens[index].Start, _tokens[index].Length);
+                    index++;
                     return true;
                 }
                 if ((IsWord(index, "TRUE") || IsWord(index, "FALSE")) && !IsQualifierSeparator(index + 1))
@@ -35,17 +36,23 @@ namespace DataAccessTracing.Formatting
                     index++;
                 if (!IsDigits(index))
                     return false;
-                string digits = TextOf(index++);
-                int digitCount = digits.Length;
+                int start = _tokens[index].Start;
+                int length = _tokens[index].Length;
+                int digitCount = length;
+                index++;
                 if (IsSymbol(index, '.') && FollowsWithoutSpace(index) && IsDigits(index + 1) && FollowsWithoutSpace(index + 1))
                 {
-                    string fraction = TextOf(index + 1);
-                    digits += "." + fraction;
-                    digitCount += fraction.Length;
+                    int fractionLength = _tokens[index + 1].Length;
+                    length += 1 + fractionLength;
+                    digitCount += fractionLength;
                     index += 2;
                 }
                 // decimal は 28 桁を超える数値を丸めることがあり、異なる数値を等しいとみなしてしまうため、リテラルとしない。
-                if (digitCount > 28 || !decimal.TryParse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+#if !NETFRAMEWORK
+                if (digitCount > 28 || !decimal.TryParse(_commandText.AsSpan(start, length), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+#else
+                if (digitCount > 28 || !decimal.TryParse(_commandText.Substring(start, length), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+#endif
                     return false;
                 value = isNegative ? -number : number;
                 return true;
@@ -56,10 +63,17 @@ namespace DataAccessTracing.Formatting
                 op = "";
                 if (!Is(index, SqlTokenKind.Other))
                     return false;
-                op = TextOf(index++);
-                if (Is(index, SqlTokenKind.Other) && FollowsWithoutSpace(index) && (op + TextOf(index)) is "<>" or "<=" or ">=" or "!=")
-                    op += TextOf(index++);
-                return IsComparisonOperator(op);
+                char first = _commandText[_tokens[index].Start];
+                index++;
+                if (Is(index, SqlTokenKind.Other) && FollowsWithoutSpace(index)
+                    && ToComparisonOperator(first, _commandText[_tokens[index].Start]) is { } twoCharOp)
+                {
+                    index++;
+                    op = twoCharOp;
+                    return true;
+                }
+                op = ToComparisonOperator(first) ?? "";
+                return op.Length > 0;
             }
 
             // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
@@ -326,14 +340,22 @@ namespace DataAccessTracing.Formatting
                 // リテラルは引用符を含むため、閉じる引用符を除いてから末尾の空白を除く。
                 static bool AreDifferentStrings(string first, string second)
                 {
-                    static bool IsAscii(string text) => text.All(c => c <= '\x7F');
+                    static bool IsAscii(string text)
+                    {
+                        foreach (char c in text)
+                        {
+                            if (c > '\x7F')
+                                return false;
+                        }
+                        return true;
+                    }
 
                     return IsAscii(first) && IsAscii(second)
                         && !string.Equals(first.Substring(0, first.Length - 1).TrimEnd(' '), second.Substring(0, second.Length - 1).TrimEnd(' '), StringComparison.OrdinalIgnoreCase);
                 }
             }
 
-            var outer = new Stack<ConditionLevel>();
+            Stack<ConditionLevel>? outer = null;
             var level = new ConditionLevel(isInCondition: false);
             for (int i = 0; i < _tokens.Count; i++)
             {
@@ -341,30 +363,33 @@ namespace DataAccessTracing.Formatting
                 switch (_tokens[i].Kind)
                 {
                     case SqlTokenKind.OpenParenthesis:
-                        outer.Push(level);
+                        (outer ??= new()).Push(level);
                         level = new(level.IsInCondition);
                         if (!IsOpenRoundParenthesis(i) || !level.IsInCondition)
                             continue;
                         break;
                     case SqlTokenKind.Word when IsWord(i, "CASE"):
-                        outer.Push(level);
+                        (outer ??= new()).Push(level);
                         level = new(isInCondition: false, isSimpleCase: !IsWord(i + 1, "WHEN"));
                         continue;
                     case SqlTokenKind.CloseParenthesis:
                     case SqlTokenKind.Word when IsWord(i, "END"):
                         foreach (var reason in EvaluateLevel(level))
                             yield return reason;
-                        level = outer.Count > 0 ? outer.Pop() : new(isInCondition: false);
+                        level = outer is { Count: > 0 } ? outer.Pop() : new(isInCondition: false);
                         continue;
                     case SqlTokenKind.Semicolon:
                         foreach (var reason in EvaluateLevel(level))
                             yield return reason;
-                        foreach (var parent in outer)
+                        if (outer is not null)
                         {
-                            foreach (var reason in EvaluateLevel(parent))
-                                yield return reason;
+                            foreach (var parent in outer)
+                            {
+                                foreach (var reason in EvaluateLevel(parent))
+                                    yield return reason;
+                            }
+                            outer.Clear();
                         }
-                        outer.Clear();
                         level = new(isInCondition: false);
                         continue;
                     case SqlTokenKind.Word:
@@ -419,16 +444,20 @@ namespace DataAccessTracing.Formatting
                     (level.Conditions ??= []).Add(condition);
             }
 
-            outer.Push(level);
-            foreach (var remaining in outer)
+            foreach (var reason in EvaluateLevel(level))
+                yield return reason;
+            if (outer is not null)
             {
-                foreach (var reason in EvaluateLevel(remaining))
-                    yield return reason;
+                foreach (var remaining in outer)
+                {
+                    foreach (var reason in EvaluateLevel(remaining))
+                        yield return reason;
+                }
             }
         }
 
         // 条件の問題の検出で、括弧や CASE の段ごとに持つ状態。
-        private sealed class ConditionLevel(bool isInCondition, bool isSimpleCase = false)
+        private struct ConditionLevel(bool isInCondition, bool isSimpleCase = false)
         {
             public bool IsInCondition { get; } = isInCondition;
 

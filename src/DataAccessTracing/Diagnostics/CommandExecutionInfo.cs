@@ -284,7 +284,9 @@ namespace DataAccessTracing.Diagnostics
         // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけ検証する。
         private void ValidateCommandText()
         {
-            if (CommandType != CommandType.Text || _context.ValidationSuppression.AreAllCommandTextIssuesSuppressed)
+            if (CommandType != CommandType.Text
+                || _context.ValidationSuppression.AreAllCommandTextIssuesSuppressed
+                || _context.ValidationSuppression.AreAllReasonsSuppressedByCallerMethod(CallerMethod))
                 return;
             // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を検査する。通知は最初の 1 つだけとする。
             foreach (var reason in CommandTextValidator.Validate(CommandText, _context.ParameterBindingMode))

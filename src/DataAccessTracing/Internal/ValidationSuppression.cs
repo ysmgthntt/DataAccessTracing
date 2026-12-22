@@ -20,8 +20,16 @@ namespace DataAccessTracing.Internal
 
         internal static ValidationSuppression Empty { get; } = new([], [], [], []);
 
+        // 理由を指定しない (すべての理由が対象の) 呼び出し元メソッドの指定があるか。
+        private readonly bool _hasUnqualifiedCallerMethod = callerMethods.Any(entry => entry.IndexOf(':') < 0);
+
         internal bool AreAllCommandTextIssuesSuppressed { get; } =
             Array.TrueForAll(s_commandTextIssues, commandTextIssues.Contains);
+
+        // 呼び出し元メソッドの指定で、すべての理由が抑止されているか。検証の実行自体を省くために使う。
+        // ハッシュの指定は、問題のないコマンドでも実行のたびに SHA-256 を計算することになるため、ここでは判定せず、検出後に IsSuppressed で判定する。
+        internal bool AreAllReasonsSuppressedByCallerMethod(MethodBase? callerMethod)
+            => _hasUnqualifiedCallerMethod && MatchesCallerMethod(callerMethod, reason: null);
 
         internal bool IsReasonSuppressed(InvalidParameterReason reason)
             => invalidParameterReasons.Count > 0 && invalidParameterReasons.Contains(reason);
@@ -39,25 +47,26 @@ namespace DataAccessTracing.Internal
                 _ => false,
             };
             return isReasonSuppressed
-                || (commandTextHashes.Count > 0 && Contains(commandTextHashes, info.CommandTextHash))
-                || (callerMethods.Count > 0 && GetCallerMethodNames(info.CallerMethod).Any(name => Contains(callerMethods, name)));
+                || (commandTextHashes.Count > 0 && Contains(commandTextHashes, info.CommandTextHash, reason))
+                || (callerMethods.Count > 0 && MatchesCallerMethod(info.CallerMethod, reason));
+        }
 
-            bool Contains(HashSet<string> entries, string target)
-                => entries.Contains(target) || entries.Contains($"{target}:{reason}");
+        // "対象" か "対象:理由" の指定があるか。 reason が null の場合は、理由を指定しない "対象" だけを調べる。
+        private static bool Contains(HashSet<string> entries, string target, Enum? reason)
+            => entries.Contains(target) || (reason is not null && entries.Contains($"{target}:{reason}"));
 
-            // トレースの Caller と同じ "型の完全名.メソッド名" の形にする。
-            static IEnumerable<string> GetCallerMethodNames(MethodBase? method)
-            {
-                if (method?.DeclaringType is not { FullName: { } typeName } type)
-                    yield break;
-                yield return $"{typeName}.{method.Name}";
+        private bool MatchesCallerMethod(MethodBase? method, Enum? reason)
+        {
+            if (method?.DeclaringType is not { FullName: { } typeName } type)
+                return false;
+            if (Contains(callerMethods, $"{typeName}.{method.Name}", reason))
+                return true;
 
-                // async メソッドとイテレーターは、ステートマシン ("<元のメソッド名>d__番号") の MoveNext になる。
-                // 番号は再ビルドで変わることがあるため、元のメソッド名でも一致させる。
-                var end = type.Name.IndexOf(">d__", StringComparison.Ordinal);
-                if (method.Name == "MoveNext" && end > 1 && type.Name[0] == '<' && type.DeclaringType is { FullName: { } parentTypeName })
-                    yield return $"{parentTypeName}.{type.Name.Substring(1, end - 1)}";
-            }
+            // async メソッドとイテレーターは、ステートマシン ("<元のメソッド名>d__番号") の MoveNext になる。
+            // 番号は再ビルドで変わることがあるため、元のメソッド名でも一致させる。
+            var end = type.Name.IndexOf(">d__", StringComparison.Ordinal);
+            return method.Name == "MoveNext" && end > 1 && type.Name[0] == '<' && type.DeclaringType is { FullName: { } parentTypeName }
+                && Contains(callerMethods, $"{parentTypeName}.{type.Name.Substring(1, end - 1)}", reason);
         }
 
         internal const string InvalidCommandTextHashMessage = "is not a valid validation suppressed CommandText hash. Specify a 16-digit hexadecimal hash";

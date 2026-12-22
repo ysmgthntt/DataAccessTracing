@@ -13,10 +13,22 @@ namespace DataAccessTracing.Formatting
                 int position = index + direction;
                 if (!Is(position, SqlTokenKind.Other))
                     return false;
-                var op = TextOf(position);
+                int start = position;
+                int end = position;
                 for (int next = position + direction; Is(next, SqlTokenKind.Other) && FollowsWithoutSpace(Math.Max(position, next)); position = next, next += direction)
-                    op = direction < 0 ? TextOf(next) + op : op + TextOf(next);
-                return IsComparisonOperator(op);
+                {
+                    if (direction < 0)
+                        start = next;
+                    else
+                        end = next;
+                }
+                char first = _commandText[_tokens[start].Start];
+                return (end - start) switch
+                {
+                    0 => ToComparisonOperator(first) is not null,
+                    1 => ToComparisonOperator(first, _commandText[_tokens[end].Start]) is not null,
+                    _ => false,
+                };
             }
 
             // 条件の始まり (WHERE などの句、 AND / OR / NOT、外側の括弧、引数の区切り) か。
@@ -73,36 +85,36 @@ namespace DataAccessTracing.Formatting
             // 括弧と CASE の外側で、条件を書く句の中だったかと、 WHEN 句・ IN (...) リストからの括弧の深さを保存する。
             // 括弧は条件のまとまりのこともあるため中も同じ句とし、副問い合わせは中の SELECT で条件の外になる。
             // CASE の中は WHEN から THEN までだけを条件とする。
-            var outer = new Stack<NullComparisonLevel>();
+            Stack<NullComparisonLevel>? outer = null;
             var level = NullComparisonLevel.Outside;
             for (int i = 0; i < _tokens.Count; i++)
             {
                 switch (_tokens[i].Kind)
                 {
                     case SqlTokenKind.OpenParenthesis:
-                        outer.Push(level);
+                        (outer ??= new()).Push(level);
                         int whenDepth = Deepen(level.WhenParenthesisDepth);
                         int inListDepth = level.IsInCondition && IsOpenRoundParenthesis(i) && IsWord(i - 1, "IN")
                             ? 0
                             : Deepen(level.InListParenthesisDepth);
                         level = new NullComparisonLevel(level.IsInCondition, whenDepth, inListDepth);
                         break;
-                    case SqlTokenKind.CloseParenthesis when outer.Count > 0:
+                    case SqlTokenKind.CloseParenthesis when outer is { Count: > 0 }:
                         level = outer.Pop();
                         break;
                     case SqlTokenKind.Semicolon:
-                        outer.Clear();
+                        outer?.Clear();
                         level = NullComparisonLevel.Outside;
                         break;
                     case SqlTokenKind.Word:
                         if (IsWord(i, "CASE"))
                         {
-                            outer.Push(level);
+                            (outer ??= new()).Push(level);
                             level = NullComparisonLevel.Outside;
                         }
                         else if (IsWord(i, "END"))
                         {
-                            if (outer.Count > 0)
+                            if (outer is { Count: > 0 })
                                 level = outer.Pop();
                         }
                         else if (IsConditionClauseWord(i))
