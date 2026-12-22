@@ -118,6 +118,40 @@ namespace DataAccessTracing.Tests
             Assert.Same(updatedProxy, adapter.GetPrivateFieldValue<object>("_updateRowUpdated"));
         }
 
+        private sealed class DataAdapterWithoutRowEvents : DbDataAdapter { }
+
+        [Fact]
+        public void UpdateDataSetWithoutRowEventsIsNotTraced()
+        {
+            var handler = new TestTraceHandler
+            {
+                CommandExecuting = (_) => Assert.Fail(),
+                CommandExecuted = (_) => Assert.Fail(),
+            };
+
+            void AssertUpdateIsNotTraced()
+            {
+                int executionCount = 0;
+                using var connection = new TestConnection(true);
+                using var command = new TestCommand { Connection = connection, CommandText = "INSERT test", ExecuteNonQueryResult = 1 };
+                command.ExecuteAction = () => executionCount++;
+                using var inner = new DataAdapterWithoutRowEvents();
+                using var adapter = new TracingDataAdapter(inner, new TracingContext(handler)) { InsertCommand = command };
+                using var dataSet = new DataSet();
+                var table = dataSet.Tables.Add("Table");
+                table.Columns.Add("Value", typeof(string));
+                table.Rows.Add("first");
+
+                Assert.Equal(1, adapter.Update(dataSet));
+                Assert.Equal(1, executionCount);
+                Assert.NotNull(adapter.GetPrivateFieldValue<object>("_updateRowUpdating"));
+            }
+
+            AssertUpdateIsNotTraced();
+            // イベントがないことは型ごとにキャッシュするため、別のアダプターで、キャッシュした結果を使う場合も確認する。
+            AssertUpdateIsNotTraced();
+        }
+
         [Fact]
         public void BatchUpdateIsNotTraced()
         {

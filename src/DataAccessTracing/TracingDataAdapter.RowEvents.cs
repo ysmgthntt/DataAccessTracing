@@ -1,7 +1,12 @@
-﻿using System.Data;
+﻿#if NET35
+using System.Collections;
+#endif
+using System.Data;
 using System.Data.Common;
-using System.Linq.Expressions;
 using System.Reflection;
+#if !NET35
+using System.Runtime.CompilerServices;
+#endif
 
 namespace DataAccessTracing
 {
@@ -56,6 +61,17 @@ namespace DataAccessTracing
         private sealed class RowUpdateEventProxy<TEventArgs>
             where TEventArgs : EventArgs
         {
+            private static readonly MethodInfo s_onRowUpdateEvent =
+                typeof(RowUpdateEventProxy<TEventArgs>).GetMethod(nameof(OnRowUpdateEvent), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+#if !NET35
+            // collectible なアセンブリのアンロードを妨げないよう、型を弱参照で持つ。
+            private static readonly ConditionalWeakTable<Type, EventInfo?> s_eventCache = new();
+#else
+            private static readonly Hashtable s_eventCache = new();
+            private static readonly object s_missingEvent = new();
+#endif
+
             private readonly DbDataAdapter _innerAdapter;
             private readonly EventInfo? _eventInfo;
             private readonly Delegate? _innerAdapterHandler;
@@ -64,12 +80,9 @@ namespace DataAccessTracing
             public RowUpdateEventProxy(DbDataAdapter innerAdapter, string eventName)
             {
                 _innerAdapter = innerAdapter;
-                _eventInfo = innerAdapter.GetType().GetEvent(eventName);
+                _eventInfo = GetEventInfo(innerAdapter.GetType(), eventName);
                 if (_eventInfo is not null)
-                {
-                    var eventHandler = typeof(RowUpdateEventProxy<TEventArgs>).GetMethod(nameof(OnRowUpdateEvent), BindingFlags.NonPublic | BindingFlags.Instance)!;
-                    _innerAdapterHandler = CreateEventProxy(_eventInfo, eventHandler);
-                }
+                    _innerAdapterHandler = Delegate.CreateDelegate(_eventInfo.EventHandlerType!, this, s_onRowUpdateEvent);
             }
 
             public bool IsAvailable => _eventInfo is not null;
@@ -88,18 +101,23 @@ namespace DataAccessTracing
 
             private void OnRowUpdateEvent(object _, TEventArgs e) => _callback?.Invoke(e);
 
-            // https://jonnybekkum.wordpress.com/2012/02/19/how-to-c-connect-to-dynamic-event/
-            private Delegate CreateEventProxy(EventInfo evt, MethodInfo handler)
+            private static EventInfo? GetEventInfo(Type adapterType, string eventName)
             {
-                var instanceExpr = Expression.Constant(this);
-                var handlerType = evt.EventHandlerType!;
-                var eventParams = handlerType.GetMethod("Invoke")!.GetParameters();
-                var parameters = new ParameterExpression[2];
-                parameters[0] = Expression.Parameter(eventParams[0].ParameterType, "sender");
-                parameters[1] = Expression.Parameter(eventParams[1].ParameterType, "e");
-                var body = Expression.Call(instanceExpr, handler, parameters[0], parameters[1]);
-                var lambda = Expression.Lambda(body, parameters);
-                return Delegate.CreateDelegate(handlerType, lambda.Compile(), "Invoke");
+#if !NET35
+                return s_eventCache.TryGetValue(adapterType, out EventInfo? cached) ? cached : AddEventInfo(adapterType, eventName);
+
+                // クロージャーの割り当てを、キャッシュにない場合だけにするために分ける。
+                static EventInfo? AddEventInfo(Type adapterType, string eventName)
+                    => s_eventCache.GetValue(adapterType, type => type.GetEvent(eventName));
+#else
+                // s_missingEvent は EventInfo ではないため、 as で null になる。
+                if (s_eventCache[adapterType] is { } cached)
+                    return cached as EventInfo;
+                EventInfo? eventInfo = adapterType.GetEvent(eventName);
+                lock (s_eventCache)
+                    s_eventCache[adapterType] = (object?)eventInfo ?? s_missingEvent;
+                return eventInfo;
+#endif
             }
         }
     }
