@@ -1,6 +1,21 @@
 # Known Issues
 
-This page lists known issues that occur when DataAccessTracing is combined with other libraries.
+This page lists known limitations of DataAccessTracing, and issues that occur when it is combined with other libraries.
+
+## Provider-specific types and features
+
+DataAccessTracing wraps the provider's connections, commands, and transactions.
+Code that casts them to the provider's own types, such as `SqlConnection`, fails with an `InvalidCastException`.
+
+```csharp
+// The connection was created by a traced provider.
+using var bulkCopy = new SqlBulkCopy((SqlConnection)connection); // InvalidCastException
+```
+
+For this reason, features that require the provider's own types, such as `SqlBulkCopy` (SQL Server) and `NpgsqlConnection.BeginBinaryImport` (PostgreSQL), cannot be used with a traced connection.
+
+**Workaround:** For those operations, use a connection that is not traced, created directly from the provider, such as `new SqlConnection(connectionString)`.
+Because it is a separate connection, it cannot use a transaction begun on the traced connection.
 
 ## Dapper
 
