@@ -89,6 +89,7 @@
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.cs" Link="TracingDataAdapterTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.Fill.cs" Link="TracingDataAdapterTest.Fill.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.Update.cs" Link="TracingDataAdapterTest.Update.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.UpdateOverloads.cs" Link="TracingDataAdapterTest.UpdateOverloads.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.cs" Link="TracingDataReaderTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.RowCount.cs" Link="TracingDataReaderTest.RowCount.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.Dispose.cs" Link="TracingDataReaderTest.Dispose.cs" />

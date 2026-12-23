@@ -3,7 +3,7 @@ using System.Data.Common;
 
 namespace DataAccessTracing.Tests.Mocks
 {
-    internal sealed class TestDataAdapter : DbDataAdapter
+    internal class TestDataAdapter : DbDataAdapter
     {
         public bool IsDisposed { get; set; }
 
@@ -77,6 +77,9 @@ namespace DataAccessTracing.Tests.Mocks
             handler?.Invoke(this, new TestRowUpdatedEventArgs(dataRow, command, statementType, tableMapping));
         }
     }
+
+    // Snowflake や ClickHouse などと同じく、 RowUpdating / RowUpdated のイベントがないアダプター。
+    internal sealed class TestDataAdapterWithoutRowEvents : DbDataAdapter { }
 
     internal sealed class TestRowUpdatingEventArgs(DataRow dataRow, IDbCommand? command, StatementType statementType, DataTableMapping tableMapping)
         : RowUpdatingEventArgs(dataRow, command, statementType, tableMapping);

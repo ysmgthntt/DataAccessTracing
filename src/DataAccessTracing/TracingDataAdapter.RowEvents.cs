@@ -87,16 +87,23 @@ namespace DataAccessTracing
 
             public bool IsAvailable => _eventInfo is not null;
 
-            public void AddEventHandler(Action<TEventArgs> callback)
+            // 同じアダプターで入れ子に Update した場合に、終わった後で外側のコールバックに戻せるよう、それまでのコールバックを返す。
+            // 購読は外側と共有する。入れ子でも購読すると、 1 回のイベントでコールバックが 2 回呼ばれる。
+            public Action<TEventArgs>? AddEventHandler(Action<TEventArgs> callback)
             {
+                Action<TEventArgs>? outerCallback = _callback;
+                if (outerCallback is null)
+                    _eventInfo?.AddEventHandler(_innerAdapter, _innerAdapterHandler);
                 _callback = callback;
-                _eventInfo?.AddEventHandler(_innerAdapter, _innerAdapterHandler);
+                return outerCallback;
             }
 
-            public void RemoveEventHandler()
+            // outerCallback には、 AddEventHandler の戻り値を指定する。
+            public void RemoveEventHandler(Action<TEventArgs>? outerCallback)
             {
-                _callback = null;
-                _eventInfo?.RemoveEventHandler(_innerAdapter, _innerAdapterHandler);
+                _callback = outerCallback;
+                if (outerCallback is null)
+                    _eventInfo?.RemoveEventHandler(_innerAdapter, _innerAdapterHandler);
             }
 
             private void OnRowUpdateEvent(object _, TEventArgs e) => _callback?.Invoke(e);

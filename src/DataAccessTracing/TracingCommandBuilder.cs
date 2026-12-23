@@ -66,12 +66,15 @@ namespace DataAccessTracing
             }
         }
 
-        void TracingDataAdapter_RowUpdating(object? sender, RowUpdatingEventArgs e)
+        private void TracingDataAdapter_RowUpdating(object? sender, RowUpdatingEventArgs e)
         {
-            // TracingDataAdapter での実行
+            // どちらのアダプターで実行しているかは、イベント引数の型で判定する。 UpdateBatchSize は Update の途中で変更できるため、判定に使わない。
+
+            // TracingDataAdapter での実行 (内部のアダプターにイベントがない場合)。コマンドはこのビルダーが作る。
             if (e is TracingRowUpdatingEventArgs)
                 RowUpdatingHandler(e);
-            // InnerDataAdapter での実行
+            // InnerDataAdapter での実行。コマンドは内部のビルダーが作る。
+            // SetAllValues は virtual ではなく、設定時に転送できないため、コマンドを作る前に合わせる。
             else
                 _innerBuilder.SetAllValues = SetAllValues;
         }

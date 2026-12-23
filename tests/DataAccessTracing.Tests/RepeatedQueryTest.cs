@@ -334,6 +334,41 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DataAdapterUpdateWithoutRowEventsIsNotCounted()
+            => AssertUpdateWithoutRowEventsIsNotCounted((adapter, table) => adapter.Update(table));
+
+        [Fact]
+        public void DataAdapterUpdateDataSetWithoutRowEventsIsNotCounted()
+            => AssertUpdateWithoutRowEventsIsNotCounted((adapter, table) =>
+            {
+                table.TableName = "Table";
+                using var dataSet = new DataSet();
+                dataSet.Tables.Add(table);
+                adapter.Update(dataSet);
+            });
+
+        private static void AssertUpdateWithoutRowEventsIsNotCounted(Action<TracingDataAdapter, DataTable> update)
+        {
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+            int readerCount = 0;
+            using var command = CreateReturningInsertCommand(connection, () => readerCount++);
+            // イベントがないアダプターでは、ラッパーのコマンドの ExecuteReader が呼ばれる。
+            using var innerAdapter = new TestDataAdapterWithoutRowEvents();
+            using var adapter = new TracingDataAdapter(innerAdapter, context) { InsertCommand = command };
+            using var table = CreateTableWithAddedRows(2);
+
+            using var scope = DataAccessTraceScope.Begin();
+            update(adapter, table);
+            Assert.Equal(2, readerCount);
+            Assert.Empty(detected);
+
+            AssertReaderIsCountedAfterUpdate(command, detected);
+        }
+
+        [Fact]
         public void DataAdapterUpdateWithCommandReplacedInRowUpdatingIsNotCounted()
         {
             var detected = new List<RepeatedQueryDetails>();
@@ -376,6 +411,27 @@ namespace DataAccessTracing.Tests
             Assert.Empty(detected);
 
             AssertReaderIsCountedAfterUpdate(command, detected);
+        }
+
+        [Fact]
+        public void ReaderExecutedByRowUpdatedHandlerIsCounted()
+        {
+            var detected = new List<RepeatedQueryDetails>();
+            var context = new TracingContext(CreateTraceHandler(detected.Add), repeatedQueryThreshold: 2);
+            using var innerConnection = new TestConnection();
+            using var connection = CreateConnection(innerConnection, context);
+            using var command = CreateReturningInsertCommand(connection, () => { });
+            using var query = connection.CreateCommand();
+            query.CommandText = "SELECT B FROM U";
+            using var innerAdapter = new TestDataAdapter();
+            using var adapter = new TracingDataAdapter(innerAdapter, context) { InsertCommand = command };
+            // Update が実行するコマンドは数えないが、利用者がハンドラーで行ごとに実行するクエリは、 N+1 問題になるため数える。
+            adapter.RowUpdated += (_, _) => query.ExecuteReader().Dispose();
+            using var table = CreateTableWithAddedRows(2);
+
+            using var scope = DataAccessTraceScope.Begin();
+            adapter.Update(table);
+            Assert.Equal("SELECT B FROM U", Assert.Single(detected).ExecutionInfo.CommandText);
         }
 
         // 型付き DataSet の TableAdapter と同じく、 INSERT の後に SELECT で返した値を行に反映するコマンド (基底の Update は ExecuteReader で実行する)。

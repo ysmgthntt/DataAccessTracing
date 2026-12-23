@@ -106,23 +106,22 @@ namespace DataAccessTracing.Tests
             Assert.Equal(2, adapter.Update(dataSet));
             Assert.Equal(new[] { "before", "execute", "after", "before", "execute", "after" }, events);
 
-            var updatingProxy = adapter.GetPrivateFieldValue<object>("_updateRowUpdating");
-            var updatedProxy = adapter.GetPrivateFieldValue<object>("_updateRowUpdated");
+            var updatingProxy = adapter.GetPrivateFieldValue<object>("<InnerRowUpdating>k__BackingField");
+            var updatedProxy = adapter.GetPrivateFieldValue<object>("<InnerRowUpdated>k__BackingField");
             Assert.NotNull(updatingProxy);
             Assert.NotNull(updatedProxy);
             events.Clear();
             table.Rows.Add("third");
             Assert.Equal(1, adapter.Update(dataSet));
             Assert.Equal(new[] { "before", "execute", "after" }, events);
-            Assert.Same(updatingProxy, adapter.GetPrivateFieldValue<object>("_updateRowUpdating"));
-            Assert.Same(updatedProxy, adapter.GetPrivateFieldValue<object>("_updateRowUpdated"));
+            Assert.Same(updatingProxy, adapter.GetPrivateFieldValue<object>("<InnerRowUpdating>k__BackingField"));
+            Assert.Same(updatedProxy, adapter.GetPrivateFieldValue<object>("<InnerRowUpdated>k__BackingField"));
         }
 
-        private sealed class DataAdapterWithoutRowEvents : DbDataAdapter { }
-
         [Fact]
-        public void UpdateDataSetWithoutRowEventsIsNotTraced()
+        public void UpdateDataSetDoesNotTraceUnwrappedCommandWithoutRowEvents()
         {
+            // 内部のアダプターにイベントがない場合はコマンドのラッパーから通知するため、ラッパーのないコマンドは通知できない。
             var handler = new TestTraceHandler
             {
                 CommandExecuting = (_) => Assert.Fail(),
@@ -135,7 +134,7 @@ namespace DataAccessTracing.Tests
                 using var connection = new TestConnection(true);
                 using var command = new TestCommand { Connection = connection, CommandText = "INSERT test", ExecuteNonQueryResult = 1 };
                 command.ExecuteAction = () => executionCount++;
-                using var inner = new DataAdapterWithoutRowEvents();
+                using var inner = new TestDataAdapterWithoutRowEvents();
                 using var adapter = new TracingDataAdapter(inner, new TracingContext(handler)) { InsertCommand = command };
                 using var dataSet = new DataSet();
                 var table = dataSet.Tables.Add("Table");
@@ -144,7 +143,7 @@ namespace DataAccessTracing.Tests
 
                 Assert.Equal(1, adapter.Update(dataSet));
                 Assert.Equal(1, executionCount);
-                Assert.NotNull(adapter.GetPrivateFieldValue<object>("_updateRowUpdating"));
+                Assert.NotNull(adapter.GetPrivateFieldValue<object>("<InnerRowUpdating>k__BackingField"));
             }
 
             AssertUpdateIsNotTraced();
@@ -172,7 +171,7 @@ namespace DataAccessTracing.Tests
             table.Rows.Add("second");
 
             Assert.Equal(2, adapter.Update(dataSet));
-            Assert.Null(adapter.GetPrivateFieldValue<object>("_updateRowUpdating"));
+            Assert.Null(adapter.GetPrivateFieldValue<object>("<InnerRowUpdating>k__BackingField"));
         }
 
         [Fact]
@@ -608,18 +607,14 @@ namespace DataAccessTracing.Tests
                     Assert.True(ds.HasChanges());
                     Assert.Empty(da.TableMappings);
                     int result;
+                    // どちらのオーバーロードも、内部のアダプターで実行する。
                     if (i == 0)
-                        // Update by InnerDataAdapter
                         result = tracingDataAdapter.Update(ds);
                     else
-                        // Update by base
                         result = tracingDataAdapter.Update(dtTest);
                     Assert.Equal(6, result);
                     Assert.False(ds.HasChanges());
-                    if (i == 0)
-                        Assert.Single(da.TableMappings);
-                    else
-                        Assert.Empty(da.TableMappings);
+                    Assert.Single(da.TableMappings);
                 }
             }
             Assert.Equal(0, unusedCount);

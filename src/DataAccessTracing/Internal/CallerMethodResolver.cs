@@ -13,6 +13,13 @@ namespace DataAccessTracing.Internal
         // このメソッド自体がインライン化されるとフレーム 0 が呼び出し元になってしまうため、 NoInlining で保証する。
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static MethodBase? GetCallerMethod(int startFrameCount, TracingContext context)
+            // 飛ばすフレーム数を StackTrace のコンストラクターに渡すと、 .NET Framework では時間も割り当ても増え、
+            // .NET でも速くならないため、すべて取得してからループの開始位置で飛ばす。
+            => context.IsCallerMethodCaptureEnabled ? FindCallerMethod(new StackTrace(), startFrameCount, context) : null;
+
+        // 1 回だけ取得したスタックトレースから、設定ごとに呼び出し元を特定する場合は、これを直接使う。
+        // 取得が無効な場合はスタックトレースも不要なため、 IsCallerMethodCaptureEnabled は取得する前に呼び出し側で判定する。
+        internal static MethodBase? FindCallerMethod(StackTrace trace, int startFrameCount, TracingContext context)
         {
             static bool StartsWithAny(string value, string[] prefixes)
             {
@@ -24,15 +31,9 @@ namespace DataAccessTracing.Internal
                 return false;
             }
 
-            if (!context.IsCallerMethodCaptureEnabled)
-                return null;
-
             var excludedPrefixes = context.StackTraceExcludedNamespacePrefixes;
 
             var thisAssembly = typeof(CallerMethodResolver).Assembly;
-            // 飛ばすフレーム数を StackTrace のコンストラクターに渡すと、 .NET Framework では時間も割り当ても増え、
-            // .NET でも速くならないため、すべて取得してからループの開始位置で飛ばす。
-            var trace = new StackTrace();
             for (int index = startFrameCount; index < trace.FrameCount; index++)
             {
                 var method = trace.GetFrame(index)?.GetMethod();
