@@ -62,10 +62,10 @@ namespace DataAccessTracing
         private void MarkAsUsedForUpdate()
         {
             _info.Used();
-            (SelectCommand as TracingCommand)?.Used();
-            (InsertCommand as TracingCommand)?.Used();
-            (UpdateCommand as TracingCommand)?.Used();
-            (DeleteCommand as TracingCommand)?.Used();
+            (Commands.SelectCommand as TracingCommand)?.Used();
+            (Commands.InsertCommand as TracingCommand)?.Used();
+            (Commands.UpdateCommand as TracingCommand)?.Used();
+            (Commands.DeleteCommand as TracingCommand)?.Used();
         }
 
         // 内部のアダプターの Update(DataRow[], DataTableMapping) を呼ぶ手段。 protected のため、直接は呼べない。
@@ -197,11 +197,11 @@ namespace DataAccessTracing
                 // ラッパーがあるコマンドはコマンドの設定で、ないコマンドはアダプターの設定で通知する。
                 CommandExecutionInfo CreateExecutionInfo(DbCommand command, TracingCommand? replacement)
                 {
-                    DbCommand? statementCommand = e.StatementType switch
+                    IDbCommand? statementCommand = e.StatementType switch
                     {
-                        StatementType.Insert => _adapter.InsertCommand,
-                        StatementType.Update => _adapter.UpdateCommand,
-                        StatementType.Delete => _adapter.DeleteCommand,
+                        StatementType.Insert => _adapter.Commands.InsertCommand,
+                        StatementType.Update => _adapter.Commands.UpdateCommand,
+                        StatementType.Delete => _adapter.Commands.DeleteCommand,
                         _ => null,
                     };
                     var tracingCommand = replacement ?? statementCommand as TracingCommand;
@@ -219,7 +219,7 @@ namespace DataAccessTracing
                         commandInfo = new CommandInfo(callerMethod);
                         _commandInfos.Add(command, commandInfo);
                     }
-                    var selectCommand = _adapter.SelectCommand as TracingCommand;
+                    var selectCommand = _adapter.Commands.SelectCommand as TracingCommand;
                     var connectionInfo = selectCommand?.Connection is TracingConnection connection && connection.InnerConnection == command.Connection
                         ? connection.Info : null;
                     // 完了したトランザクションを除くため、 Transaction ではなく ActiveTransaction を使う。
@@ -299,10 +299,10 @@ namespace DataAccessTracing
         {
             CopySettingsToInnerAdapter();
             // Command builders use the select command's schema to generate update commands.
-            _innerAdapter.SelectCommand = GetInnerCommand(SelectCommand);
-            _innerAdapter.InsertCommand = GetInnerCommand(InsertCommand);
-            _innerAdapter.UpdateCommand = GetInnerCommand(UpdateCommand);
-            _innerAdapter.DeleteCommand = GetInnerCommand(DeleteCommand);
+            InnerCommands.SelectCommand = GetInnerCommand(Commands.SelectCommand);
+            InnerCommands.InsertCommand = GetInnerCommand(Commands.InsertCommand);
+            InnerCommands.UpdateCommand = GetInnerCommand(Commands.UpdateCommand);
+            InnerCommands.DeleteCommand = GetInnerCommand(Commands.DeleteCommand);
         }
 
         // 内部のアダプターで Update を実行中か。
@@ -320,7 +320,7 @@ namespace DataAccessTracing
             {
                 field = value;
                 if (_isUpdatingInnerAdapter)
-                    _innerAdapter.SelectCommand = GetInnerCommand(value);
+                    InnerCommands.SelectCommand = GetInnerCommand(value);
             }
         }
 
@@ -331,7 +331,7 @@ namespace DataAccessTracing
             {
                 field = value;
                 if (_isUpdatingInnerAdapter)
-                    _innerAdapter.InsertCommand = GetInnerCommand(value);
+                    InnerCommands.InsertCommand = GetInnerCommand(value);
             }
         }
 
@@ -342,7 +342,7 @@ namespace DataAccessTracing
             {
                 field = value;
                 if (_isUpdatingInnerAdapter)
-                    _innerAdapter.UpdateCommand = GetInnerCommand(value);
+                    InnerCommands.UpdateCommand = GetInnerCommand(value);
             }
         }
 
@@ -353,11 +353,11 @@ namespace DataAccessTracing
             {
                 field = value;
                 if (_isUpdatingInnerAdapter)
-                    _innerAdapter.DeleteCommand = GetInnerCommand(value);
+                    InnerCommands.DeleteCommand = GetInnerCommand(value);
             }
         }
 
-        private static DbCommand? GetInnerCommand(IDbCommand? command)
-            => command is TracingCommand tracingCommand ? tracingCommand.GetInnerCommand() : (DbCommand?)command;
+        private static IDbCommand? GetInnerCommand(IDbCommand? command)
+            => command is TracingCommand tracingCommand ? tracingCommand.GetInnerCommand() : command;
     }
 }

@@ -484,6 +484,74 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void UpdateAcceptsCommandsNotDerivedFromDbCommand()
+        {
+            static void Verify(Func<DbDataAdapter, DataSet, int> update, DbDataAdapter inner)
+            {
+                int executionCount = 0;
+                using var connection = new TestConnection(true);
+                using var command = new TestNonDbCommand(new TestCommand { Connection = connection, ExecuteNonQueryResult = 1, ExecuteAction = () => executionCount++ });
+                using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler()));
+                IDbDataAdapter commands = adapter;
+                commands.SelectCommand = commands.InsertCommand = commands.UpdateCommand = commands.DeleteCommand = command;
+                using var dataSet = CreateDataSet("first", "second");
+
+                Assert.Equal(2, update(adapter, dataSet));
+                Assert.Equal(2, executionCount);
+            }
+
+            VerifyWithEachUpdateOverload(update =>
+            {
+                using var inner = new TestDataAdapter();
+                Verify(update, inner);
+                using var innerWithoutRowEvents = new TestDataAdapterWithoutRowEvents();
+                Verify(update, innerWithoutRowEvents);
+            });
+        }
+
+        [Fact]
+        public void UpdateUsesCommandNotDerivedFromDbCommandAssignedDuringUpdate()
+        {
+            VerifyWithEachUpdateOverload(update =>
+            {
+                var executed = new List<string>();
+                using var connection = new TestConnection(true);
+                using var first = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1, ExecuteAction = () => executed.Add("first") };
+                using var second = new TestNonDbCommand(new TestCommand { Connection = connection, ExecuteNonQueryResult = 1, ExecuteAction = () => executed.Add("second") });
+                using var inner = new TestDataAdapter();
+                using var adapter = new TracingDataAdapter(inner, new TracingContext(new TestTraceHandler { CommandExecuting = _ => { }, CommandExecuted = _ => { } })) { InsertCommand = first };
+                using var dataSet = CreateDataSet("1", "2");
+                RunAfterFirstRow(dataSet, () =>
+                {
+                    IDbDataAdapter commands = adapter;
+                    commands.SelectCommand = commands.InsertCommand = commands.UpdateCommand = commands.DeleteCommand = second;
+                });
+
+                Assert.Equal(2, update(adapter, dataSet));
+                Assert.Equal(new[] { "first", "second" }, executed);
+            });
+        }
+
+        [Fact]
+        public void UpdateTracesUnwrappedCommandWhenSelectCommandIsNotDbCommand()
+        {
+            VerifyWithEachUpdateOverload(update =>
+            {
+                var events = new List<string>();
+                using var connection = new TestConnection(true);
+                using var select = new TestNonDbCommand(new TestCommand { Connection = connection });
+                using var insert = new TestCommand { Connection = connection, ExecuteNonQueryResult = 1 };
+                using var inner = new TestDataAdapter();
+                using var adapter = new TracingDataAdapter(inner, new TracingContext(CreateRecordingHandler(events))) { InsertCommand = insert };
+                ((IDbDataAdapter)adapter).SelectCommand = select;
+                using var dataSet = CreateDataSet("first");
+
+                Assert.Equal(1, update(adapter, dataSet));
+                Assert.Equal(new[] { "Executing", "Executed" }, events);
+            });
+        }
+
+        [Fact]
         public void UpdateUsesContinueUpdateOnErrorRestoredAfterNestedUpdate()
         {
             // 入れ子の Update の間だけエラーを無視しても、外側の Update のエラーは無視しない。
