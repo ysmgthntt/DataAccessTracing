@@ -140,7 +140,7 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public Exception? Exception { get; internal set; }
 
-        private IDataParameterCollection? _parameterCollection;
+        private DbParameterCollection? _parameterCollection;
 
         private readonly TracingContext _context;
 
@@ -150,7 +150,7 @@ namespace DataAccessTracing.Diagnostics
         private readonly bool _isQuery;
 
         internal CommandExecutionInfo(CommandInfo info, ConnectionInfo? connectionInfo, TransactionInfo? transactionInfo,
-            string commandText, CommandType commandType, IDataParameterCollection parameterCollection, string executionMethodName, MethodBase? callerMethod,
+            string commandText, CommandType commandType, DbParameterCollection parameterCollection, string executionMethodName, MethodBase? callerMethod,
             TracingContext context, IStopwatch stopwatch, Guid? batchExecutionId = null, bool isQuery = false)
         {
             ExecutionId = Guid.NewGuid();
@@ -229,11 +229,12 @@ namespace DataAccessTracing.Diagnostics
             var parameters = new ParameterInfo[collection.Count];
             var masking = _context.SensitiveParameterMasking;
             bool maskValues = masking.IsParameterInfoValueMaskingEnabled;
-            int index = 0;
-            foreach (DbParameter parameter in collection)
+            // foreach は列挙のたびに列挙子を割り当てるため、添字で回す。
+            for (int i = 0; i < parameters.Length; i++)
             {
+                DbParameter parameter = collection[i];
                 string name = parameter.ParameterName;
-                parameters[index++] = maskValues && masking.IsSensitive(name)
+                parameters[i] = maskValues && masking.IsSensitive(name)
                     ? new ParameterInfo(name, SensitiveParameterMasking.MaskedValue, parameter.DbType, parameter.Direction, true)
                     : new ParameterInfo(name, parameter.Value, parameter.DbType, parameter.Direction);
             }
@@ -408,10 +409,11 @@ namespace DataAccessTracing.Diagnostics
                     sb.Append(literals.Length).Append(':');
                     foreach (var literal in literals)
                         AppendPart(literal);
-                    if (info._parameterCollection is not null)
+                    if (info._parameterCollection is { } parameters)
                     {
-                        foreach (DbParameter parameter in info._parameterCollection)
+                        for (int i = 0; i < parameters.Count; i++)
                         {
+                            DbParameter parameter = parameters[i];
                             if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
                                 AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
                         }
