@@ -28,6 +28,9 @@ namespace DataAccessTracing.Diagnostics
         /// <summary>
         /// Gets information about the connection used to execute the batch.
         /// </summary>
+        /// <remarks>
+        /// This property is <see langword="null"/> if the connection is not traced, such as for a batch created directly from a data source.
+        /// </remarks>
         public ConnectionInfo? ConnectionInfo { get; }
 
         /// <summary>
@@ -45,7 +48,8 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         /// <remarks>
         /// This property may return <see langword="null" /> if the calling method
-        /// cannot be determined, including when called from an asynchronous method.
+        /// cannot be determined, including when called from an asynchronous method,
+        /// or if <see cref="DataAccessTracingOptions.IsCallerMethodCaptureEnabled"/> is <see langword="false"/>.
         /// </remarks>
         public MethodBase? CallerMethod { get; }
 

@@ -197,7 +197,7 @@ namespace ILoggerSample
 
         // Diagnostic messages are reported by DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders
         // to the default handler only, so this is called only when this handler is also set
-        // with DataAccessTrace.SetDefaultTraceHandler. Not called in this sample, which uses a factory from DI.
+        // to DataAccessTrace.DefaultOptions.TraceHandler. Not called in this sample, which uses a factory from DI.
         // Logged at Information because most messages, such as "Already replaced", are not problems.
         protected override void OnDiagnosticMessage(string message)
         {

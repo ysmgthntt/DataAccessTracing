@@ -23,7 +23,8 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         /// <remarks>
         /// This property may return <see langword="null" /> if the calling method
-        /// cannot be determined, including when called from an asynchronous method.
+        /// cannot be determined, including when called from an asynchronous method,
+        /// or if <see cref="DataAccessTracingOptions.IsCallerMethodCaptureEnabled"/> is <see langword="false"/>.
         /// </remarks>
         public MethodBase? CreationMethod { get; }
 

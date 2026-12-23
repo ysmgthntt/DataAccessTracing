@@ -288,6 +288,7 @@ namespace DataAccessTracing.Diagnostics
         /// <param name="message">The diagnostic message.</param>
         /// <remarks>
         /// The base implementation does nothing. Override this method to handle diagnostic messages.
+        /// Called only on the handler of <see cref="DataAccessTrace.DefaultOptions"/>, by <see cref="DataAccessTrace.ReplaceDbProviderFactoriesWithTracingProviders"/>.
         /// </remarks>
         protected internal virtual void OnDiagnosticMessage(string message)
         {

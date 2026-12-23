@@ -23,7 +23,8 @@ namespace DataAccessTracing.Diagnostics
         /// </summary>
         /// <remarks>
         /// This property is <see langword="null"/> if the connection was not opened through the tracing connection,
-        /// such as when it was already open when wrapped, or if the calling method cannot be determined.
+        /// such as when it was already open when wrapped, if the calling method cannot be determined,
+        /// or if <see cref="DataAccessTracingOptions.IsCallerMethodCaptureEnabled"/> is <see langword="false"/>.
         /// </remarks>
         public MethodBase? OpenMethod { get; private set; }
 

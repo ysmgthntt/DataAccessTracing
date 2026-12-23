@@ -25,6 +25,7 @@
         /// Gets the number of executions of the same query, including this one.
         /// </summary>
         /// <remarks>
+        /// This is the count at the time of the notification, not the final total.
         /// Executions are counted when they start, so executions that failed are also included.
         /// </remarks>
         public int ExecutionCount { get; }

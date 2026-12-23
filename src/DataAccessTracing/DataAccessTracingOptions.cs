@@ -199,6 +199,10 @@ namespace DataAccessTracing
         /// <summary>
         /// Gets or sets whether parameter validation is enabled.
         /// </summary>
+        /// <remarks>
+        /// The default is <see langword="false"/>. Invalid parameters are notified through <see cref="DataAccessTraceHandler.OnInvalidParameterDetected"/>.
+        /// <see cref="DataAccessTraceHandler"/> does nothing by default. <see cref="DefaultDataAccessTraceHandler"/> throws an exception by default.
+        /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public bool IsParameterValidationEnabled
         {
@@ -329,8 +333,8 @@ namespace DataAccessTracing
         /// </summary>
         /// <remarks>
         /// The default is <see langword="true"/>. Capturing builds a stack trace for each object creation and command execution.
-        /// When this is <see langword="false"/>, the caller method of command and batch executions
-        /// and <see cref="DbObjectInfo.CreationMethod"/> are <see langword="null"/>.
+        /// When this is <see langword="false"/>, the caller method of command and batch executions,
+        /// <see cref="DbObjectInfo.CreationMethod"/>, and <see cref="ConnectionInfo.OpenMethod"/> are <see langword="null"/>.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The value of <see cref="DataAccessTrace.DefaultOptions"/> is set after providers have been replaced, or on .NET Framework, after <c>ConfiguredTracingProviderFactory</c> has been used.</exception>
         public bool IsCallerMethodCaptureEnabled
@@ -462,7 +466,8 @@ namespace DataAccessTracing
         /// <remarks>
         /// The default is 0, which disables detection; otherwise, the value must be 2 or greater.
         /// <see cref="ValidationSuppressedCommandTextHashes"/> and <see cref="ValidationSuppressedCallerMethods"/> do not apply to this detection.
-        /// Queries are counted by command text with literals normalized, in the current <see cref="DataAccessTraceScope"/>,
+        /// Queries (<c>ExecuteReader</c>, <c>ExecuteScalar</c>, <c>Fill</c>, and <c>FillSchema</c>, but not <c>ExecuteNonQuery</c>, data adapter updates, or batches)
+        /// are counted by command text with literals normalized, in the current <see cref="DataAccessTraceScope"/>,
         /// or per open connection outside a scope. Commands without a connection, such as those created by a data source, and fills on a closed connection are counted only in a scope.
         /// <see cref="DataAccessTraceHandler.OnRepeatedQueryDetected"/> is called once per command shape and counting range, on the first execution whose count reaches or exceeds the executing command's threshold.
         /// </remarks>

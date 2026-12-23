@@ -8,6 +8,7 @@ namespace DataAccessTracing.Diagnostics
     /// Represents a unit of data access, such as a web request or a batch job.
     /// </summary>
     /// <remarks>
+    /// Currently, a scope is used only as the range in which executions of the same query are counted.
     /// Use <see cref="Begin"/> to make a scope current for the enclosed code, including asynchronous code.
     /// When the start and end are separate events, use <see cref="Create"/> together with <see cref="Resolver"/>.
     /// </remarks>
