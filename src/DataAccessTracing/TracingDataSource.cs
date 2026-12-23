@@ -11,6 +11,8 @@ namespace DataAccessTracing
     /// </summary>
     /// <remarks>
     /// Disposing this data source also disposes the wrapped data source.
+    /// Do not wrap a data source created by <see cref="TracingProviderFactory.CreateDataSource(string)"/>.
+    /// It is already traced, so each operation would be reported twice.
     /// </remarks>
     public sealed class TracingDataSource : DbDataSource
     {
