@@ -83,6 +83,28 @@ namespace DataAccessTracing.Tests
             await Task.WhenAll(tasks);
         }
 
+        // OnConnectionOpened は内部の接続の StateChange の中で通知されるため、その時点で実際の値を取得できることを確認する。
+        [Fact]
+        public void ConnectionInfoHasDataSourceAndDatabase()
+        {
+            var opened = new List<(string? DataSource, string? Database)>();
+            var closed = new List<(string? DataSource, string? Database)>();
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = (info) => opened.Add((info.DataSource, info.Database)),
+                ConnectionClosed = (info) => closed.Add((info.DataSource, info.Database)),
+            };
+
+            using DbConnection connection = new TracingProviderFactory(NpgsqlFactory.Instance, traceHandler).CreateConnection()!;
+            connection.ConnectionString = ConnectionString;
+            connection.Open();
+            connection.Close();
+
+            var builder = new NpgsqlConnectionStringBuilder(ConnectionString);
+            Assert.Equal(($"tcp://{builder.Host}:{builder.Port}", "testdb"), Assert.Single(opened));
+            Assert.Equal(($"tcp://{builder.Host}:{builder.Port}", "testdb"), Assert.Single(closed));
+        }
+
         // Npgsql は SQL 中のパラメーター名を大文字と小文字を区別せずにパラメーターと対応付ける。
         // パラメーターを渡した実行が成功することでその挙動を確認し、既定の Named の展開結果がそれと一致することを確認する。
         [Fact]

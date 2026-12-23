@@ -29,6 +29,26 @@ namespace DataAccessTracing.Diagnostics
         public MethodBase? OpenMethod { get; private set; }
 
         /// <summary>
+        /// Gets the data source to which the connection was opened, as reported by the provider.
+        /// </summary>
+        /// <remarks>
+        /// The value is captured each time the connection is opened, and is kept after the connection is closed.
+        /// Its content depends on the provider, such as a server name, a URL, or a file path, and it can be empty.
+        /// It is <see langword="null"/> before the connection is first opened, or if the provider threw an exception when it was read.
+        /// </remarks>
+        public string? DataSource { get; private set; }
+
+        /// <summary>
+        /// Gets the name of the database that was current when the connection was opened, as reported by the provider.
+        /// </summary>
+        /// <remarks>
+        /// The value is captured and kept in the same way as <see cref="DataSource"/>, so it does not change if the database is switched while the connection is open.
+        /// Not all providers report a meaningful name. For example, it is empty for ODP.NET and always <c>main</c> for SQLite.
+        /// It is <see langword="null"/> before the connection is first opened, or if the provider threw an exception when it was read.
+        /// </remarks>
+        public string? Database { get; private set; }
+
+        /// <summary>
         /// Gets the duration for which the connection was open.
         /// </summary>
         /// <remarks>
@@ -59,11 +79,13 @@ namespace DataAccessTracing.Diagnostics
 #endif
 
         // 新しく割り当てた ConnectionId を返す。
-        internal Guid Open(MethodBase? openMethod)
+        internal Guid Open(MethodBase? openMethod, string? dataSource = null, string? database = null)
         {
             var connectionId = Guid.NewGuid();
             ConnectionId = connectionId;
             OpenMethod = openMethod;
+            DataSource = dataSource;
+            Database = database;
             _sw.Reset();
 #if REPEATED_QUERY_DETECTION
             // Close が通知されずに再度 Open が通知された場合も、前回の回数を引き継がない。

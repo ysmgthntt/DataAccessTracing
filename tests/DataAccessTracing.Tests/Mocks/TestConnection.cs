@@ -20,9 +20,13 @@ namespace DataAccessTracing.Tests.Mocks
         public override string ConnectionString { get; set; } = "";
 
         private string _database = "TestDatabase";
-        public override string Database => _database;
+        public override string Database => DatabaseException is null ? _database : throw DatabaseException;
 
-        public override string DataSource => "TestDataSource";
+        public override string DataSource => DataSourceException is null ? "TestDataSource" : throw DataSourceException;
+
+        public Exception? DatabaseException { get; set; }
+
+        public Exception? DataSourceException { get; set; }
 
         public override string ServerVersion => "1.2.3";
 

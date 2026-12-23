@@ -13,3 +13,11 @@
   ```text
   - Fixed a TracingProviderFactory being allowed to wrap a ConfiguredTracingProviderFactory on .NET Framework, which traced the same operations twice. This now throws ArgumentException, regardless of the configuration file settings. Wrap the original provider factory instead.
   ```
+
+### 追加した機能
+
+- `ConnectionInfo` に `DataSource` と `Database` を追加した。1 つのハンドラーを複数の DB で使うときに、どの DB への接続や SQL かを区別できる。既定のハンドラーの出力は変わらない。
+
+  ```text
+  - Added ConnectionInfo.DataSource and ConnectionInfo.Database, which contain the values reported by the provider when the connection was opened.
+  ```

@@ -8,6 +8,10 @@
 
         [Fact]
         // No test
+        public void ConnectionInfoHasDataSourceAndDatabase() { }
+
+        [Fact]
+        // No test
         public void NamedExpansionMatchesCaseInsensitiveParameterNames() { }
 
         [Fact]

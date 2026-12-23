@@ -309,7 +309,9 @@ namespace DataAccessTracing
 
         private void OpenConnection()
         {
-            var connectionId = _info.Open(_openMethod);
+            string? dataSource = GetPropertyOrNull(_innerConnection, static connection => connection.DataSource);
+            string? database = GetPropertyOrNull(_innerConnection, static connection => connection.Database);
+            Guid connectionId = _info.Open(_openMethod, dataSource, database);
             // OnConnectionOpened で例外が発生しても接続は開いたままで、後の Close で接続数から外されるため、通知の前に数えておく。
             // 閾値に達したかは、数えた時点で判定する (通知の直前に判定すると、その間の他の接続の Open / Close で結果や対象の接続が変わるため)。
             bool tooMany = CountOpen(out int openCount, out int notificationGeneration);
@@ -337,6 +339,20 @@ namespace DataAccessTracing
             }
             if (tooMany)
                 _traceHandler.OnTooManyOpenConnectionsDetected(_info, openCount);
+
+            // DataSource や Database の取得で常に例外を投げるプロバイダーが存在する。
+            // 診断用の値を取得できないだけで接続を失敗させないよう、例外は無視する。
+            static string? GetPropertyOrNull(DbConnection connection, Func<DbConnection, string?> getProperty)
+            {
+                try
+                {
+                    return getProperty(connection);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
         }
 
         private void CloseConnection()

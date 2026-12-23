@@ -407,6 +407,8 @@ public class MyTraceHandler : DataAccessTraceHandler
 
 For reader executions, `CommandExecutionInfo.Duration` does not include the time spent reading rows; use `DataReaderInfo.Duration` in `OnDataReaderClosed` to check it.
 
+When a trace handler is shared by multiple databases, use `ConnectionInfo.DataSource` and `ConnectionInfo.Database` to tell them apart. `CommandExecutionInfo` and `TransactionInfo` also provide `ConnectionInfo`. The values are those reported by the provider, so their content differs between providers.
+
 Available events include:
 
 | Method | Description |

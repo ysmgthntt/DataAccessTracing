@@ -72,6 +72,7 @@
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.CommandBuilderSettings.cs" Link="SqlServerTest.CommandBuilderSettings.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.CommandBuilderTracing.cs" Link="SqlServerTest.CommandBuilderTracing.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.CommandBuilderUpdates.cs" Link="SqlServerTest.CommandBuilderUpdates.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.ConnectionInfo.cs" Link="SqlServerTest.ConnectionInfo.cs" />
     <Compile Include="..\DataAccessTracing.Tests\SqlServerTest.ParameterExpansion.cs" Link="SqlServerTest.ParameterExpansion.cs" />
     <Compile Include="..\DataAccessTracing.Tests\StackTraceExcludedNamespacePrefixesTest.cs" Link="StackTraceExcludedNamespacePrefixesTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TestHelper.cs" Link="TestHelper.cs" />
@@ -86,6 +87,7 @@
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.Lifecycle.cs" Link="TracingConnectionTest.Lifecycle.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.Transactions.cs" Link="TracingConnectionTest.Transactions.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.OpenMethod.cs" Link="TracingConnectionTest.OpenMethod.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.DataSource.cs" Link="TracingConnectionTest.DataSource.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.LongOpenConnection.cs" Link="TracingConnectionTest.LongOpenConnection.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.OpenConnectionCount.cs" Link="TracingConnectionTest.OpenConnectionCount.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.cs" Link="TracingDataAdapterTest.cs" />
