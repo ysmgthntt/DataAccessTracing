@@ -32,8 +32,7 @@ namespace DataAccessTracing.Tests
             void CheckCommandExecutionInfoIsDisposed()
             {
                 Assert.Null(executionInfo!.Exception);
-                var parameterCollection = executionInfo.GetPrivateFieldValue<object>("_parameterCollection");
-                Assert.Null(parameterCollection);
+                Assert.Null(executionInfo.ParameterCollection);
             }
             var traceHandler = new TestTraceHandler
             {
@@ -427,8 +426,7 @@ namespace DataAccessTracing.Tests
                 Assert.Equal(0, info.RecordsAffected);
                 Assert.Null(info.Exception);
 
-                var parameterCollection = info.GetPrivateFieldValue<object>("_parameterCollection");
-                Assert.Null(parameterCollection);
+                Assert.Null(info.ParameterCollection);
             }
 
             tracingConnection.ConnectionString = "test";
@@ -458,8 +456,7 @@ namespace DataAccessTracing.Tests
                 ConnectionClosed = (_) => { },
                 CommandExecuting = (info) =>
                 {
-                    var parameterCollection = info.GetPrivateFieldValue<object>("_parameterCollection");
-                    Assert.NotNull(parameterCollection);
+                    Assert.NotNull(info.ParameterCollection);
                     executionInfo = info;
                     throw exception;
                 },
@@ -478,8 +475,7 @@ namespace DataAccessTracing.Tests
             var ex = Assert.Throws<Exception>(() => tracingCommand.ExecuteNonQuery());
             Assert.Equal(exception, ex);
             Assert.NotNull(executionInfo);
-            var parameterCollection = executionInfo!.GetPrivateFieldValue<object>("_parameterCollection");
-            Assert.Null(parameterCollection);
+            Assert.Null(executionInfo!.ParameterCollection);
         }
     }
 }

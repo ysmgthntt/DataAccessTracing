@@ -204,8 +204,7 @@ namespace DataAccessTracing.Tests
             void CheckCommandExecutionInfoIsDisposed()
             {
                 Assert.Null(executionInfo!.Exception);
-                var parameterCollection = executionInfo.GetPrivateFieldValue<object>("_parameterCollection");
-                Assert.Null(parameterCollection);
+                Assert.Null(executionInfo.ParameterCollection);
             }
             var traceHandler = new TestTraceHandler
             {

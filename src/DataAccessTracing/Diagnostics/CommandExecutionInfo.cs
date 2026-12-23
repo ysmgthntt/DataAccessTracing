@@ -1,12 +1,9 @@
 ﻿using System.ComponentModel;
 using System.Data;
 using System.Data.Common;
-using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Reflection;
-using System.Text;
 using DataAccessTracing.Formatting;
 using DataAccessTracing.Internal;
 using DataAccessTracing.Monitoring;
@@ -144,7 +141,8 @@ namespace DataAccessTracing.Diagnostics
         /// </remarks>
         public Exception? Exception { get; internal set; }
 
-        private DbParameterCollection? _parameterCollection;
+        // 値はマスキング前のもの。実行中だけ参照を持ち、実行終了後は null にする。
+        internal DbParameterCollection? ParameterCollection { get; private set; }
 
         private readonly TracingContext _context;
 
@@ -167,7 +165,7 @@ namespace DataAccessTracing.Diagnostics
 
             CommandText = commandText;
             CommandType = commandType;
-            _parameterCollection = parameterCollection;
+            ParameterCollection = parameterCollection;
 
             _context = context;
             _sw = stopwatch;
@@ -180,9 +178,9 @@ namespace DataAccessTracing.Diagnostics
         // 値の書式化で例外が発生しても一覧が残るよう、展開結果とは別に、展開の前に保存する。
         private ParameterInfo[]? _expansionParameters;
 
-        private ParameterInfo[] ExpansionParameters => _expansionParameters ??= CreateParameters();
+        internal ParameterInfo[] ExpansionParameters => _expansionParameters ??= CreateParameters();
 
-        private CommandTextExpansion Expansion => field ??= new(CommandText, CommandType, ExpansionParameters, _context);
+        internal CommandTextExpansion Expansion => field ??= new(CommandText, CommandType, ExpansionParameters, _context);
 
         /// <summary>
         /// Gets the command text with parameter placeholders replaced by their values.
@@ -222,13 +220,13 @@ namespace DataAccessTracing.Diagnostics
         public IEnumerable<ParameterInfo> GetParameters()
             // 実行中は呼んだ時点の値で確定させる。遅延評価にすると、列挙するまでに値が変わったり、実行終了後に空になったりする。
             // 実行終了後はパラメーターを参照できないため、展開時に保存した一覧を返す (検証の例外を catch した後などに取得できるように)。
-            => _parameterCollection is null && _expansionParameters is not null
+            => ParameterCollection is null && _expansionParameters is not null
                 ? (_expansionParameters.Length == 0 ? s_emptyParameters : (ParameterInfo[])_expansionParameters.Clone())
                 : CreateParameters();
 
         private ParameterInfo[] CreateParameters()
         {
-            if (_parameterCollection is not { Count: > 0 } collection)
+            if (ParameterCollection is not { Count: > 0 } collection)
                 return s_emptyParameters;
             var parameters = new ParameterInfo[collection.Count];
             var masking = _context.SensitiveParameterMasking;
@@ -247,194 +245,18 @@ namespace DataAccessTracing.Diagnostics
 
 #if COMMAND_TEXT_VALIDATION || REPEATED_QUERY_DETECTION || UNPARAMETERIZED_QUERY_DETECTION
         // コマンドテキストの検証、 N+1 問題の検出、リテラル違いの検出で共有し、 1 回の実行で 1 度だけ取得する。
-        private CommandTextAnalysis Analysis => field ??= CommandTextAnalysis.Get(CommandText);
+        internal CommandTextAnalysis Analysis => field ??= CommandTextAnalysis.Get(CommandText);
 #endif
 
-#if REPEATED_QUERY_DETECTION || UNPARAMETERIZED_QUERY_DETECTION
-        private CommandShape Shape => Analysis.Shape;
-#endif
-
-        // バッチでは Validate だけを呼ぶため、 N+1 問題の検出では数えない。
         internal void Begin()
         {
-            Validate();
-#if REPEATED_QUERY_DETECTION
-            int threshold = _context.RepeatedQueryThreshold;
-            // 0 の場合は N+1 問題の検出を行わない。
-            if (_isQuery && threshold > 0)
-                CountRepeatedExecution(threshold);
-#endif
+            CommandExecutionInspector.Inspect(this, _context, _isQuery);
             // ハンドラーの処理時間を実行時間に含めないよう、通知の後に計測を開始する。
             _sw.Start();
         }
 
         // バッチでは、バッチの実行前にコマンドごとに呼び出す。
-        internal void Validate()
-        {
-            if (_context.IsParameterValidationEnabled)
-                ValidateParameters();
-#if COMMAND_TEXT_VALIDATION
-            if (_context.IsCommandTextValidationEnabled)
-                ValidateCommandText();
-#endif
-#if UNPARAMETERIZED_QUERY_DETECTION
-            // 検証とは独立した検出のため、検証で通知したかどうかにかかわらず検査する。
-            // ストアドプロシージャ名などは SQL ではないため Text の場合だけとし、リテラルのない形は覚えない。
-            if (_context.LiteralVariationTracker is { } tracker && CommandType == CommandType.Text
-                && Shape.Literals.Length > 0 && tracker.TryReport(Shape))
-            {
-                _context.TraceHandler.OnUnparameterizedQueryDetected(new UnparameterizedQueryDetails(this, Shape.Text));
-            }
-#endif
-        }
-
-#if COMMAND_TEXT_VALIDATION
-        // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけ検証する。
-        private void ValidateCommandText()
-        {
-            if (CommandType != CommandType.Text
-                || _context.ValidationSuppression.AreAllCommandTextIssuesSuppressed
-                || _context.ValidationSuppression.AreAllReasonsSuppressedByCallerMethod(CallerMethod))
-                return;
-            // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を調べる。通知は最初の 1 つだけとする。
-            foreach (var reason in Analysis.GetIssues(_context.ParameterBindingMode))
-            {
-                if (!IsSuppressed(reason))
-                {
-                    _context.TraceHandler.OnCommandTextIssueDetected(new CommandTextIssueDetails(this, reason));
-                    return;
-                }
-            }
-        }
-#endif
-
-        // ValidationSuppressedCommandTextHashes、ValidationSuppressedCallerMethods、および検証種別ごとの抑止理由で指定されたものは、検出しても通知しない。
-        private bool IsSuppressed(Enum reason) => _context.ValidationSuppression.IsSuppressed(this, reason);
-
-        [SuppressMessage("Style", "IDE0305")]
-        private void ValidateParameters()
-        {
-            var suppression = _context.ValidationSuppression;
-            bool checkDuplicate = !suppression.IsReasonSuppressed(InvalidParameterReason.DuplicateParameterName);
-            bool checkMissing = !suppression.IsReasonSuppressed(InvalidParameterReason.MissingInCommandText);
-            if (!checkDuplicate && !checkMissing)
-                return;
-
-            // ハンドラーが throw すると _parameterCollection は null になるが、通知するどの経路でも先に ExpansionParameters を参照してパラメーターの一覧を保存する。
-            // Expansion はその一覧と CommandText から遅延して作るため、先に展開しておかなくても、その後に展開後のコマンドテキストとパラメーターを取得できる。
-            bool isNamed = _context.ParameterBindingMode is ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive;
-            if (checkDuplicate && (CommandType == CommandType.StoredProcedure || isNamed))
-            {
-                ParameterInfo[] parameters = ExpansionParameters;
-                // 通知しない場合は、検出しなかった場合と同じく、続けてコマンドテキストにないパラメーターを検証する。
-                if (HasDuplicateParameterName(parameters, _context.ParameterNameComparer)
-                    && !IsSuppressed(InvalidParameterReason.DuplicateParameterName))
-                {
-                    var duplicatedParams = parameters
-                        .GroupBy(p => p.ParameterName, _context.ParameterNameComparer)
-                        .Where(g => g.Count() > 1)
-                        .SelectMany(g => g)
-                        .ToArray();
-                    var details = new InvalidParameterDetails(this, duplicatedParams, InvalidParameterReason.DuplicateParameterName);
-                    _context.TraceHandler.OnInvalidParameterDetected(details);
-                    return;
-                }
-            }
-            // コマンドテキストにないパラメーターは展開時に検出する。
-            if (checkMissing && Expansion.MissingParameters is not null && !IsSuppressed(InvalidParameterReason.MissingInCommandText))
-            {
-                var details = new InvalidParameterDetails(this, Expansion.MissingParameters.ToArray(), InvalidParameterReason.MissingInCommandText);
-                _context.TraceHandler.OnInvalidParameterDetected(details);
-            }
-
-            static bool HasDuplicateParameterName(ParameterInfo[] parameters, StringComparer comparer)
-            {
-                // 少数なら、 HashSet を割り当てるより総当たりで比較するほうが速い (計測では 4 ～ 12 個で逆転する)。
-                const int LinearThreshold = 8;
-
-                if (parameters.Length <= 1)
-                    return false;
-
-                if (parameters.Length <= LinearThreshold)
-                {
-                    for (int i = 0; i < parameters.Length - 1; i++)
-                    {
-                        string name = parameters[i].ParameterName;
-                        for (int j = i + 1; j < parameters.Length; j++)
-                        {
-                            if (comparer.Equals(name, parameters[j].ParameterName))
-                                return true;
-                        }
-                    }
-                    return false;
-                }
-
-                var seen = new HashSet<string>(comparer);
-                foreach (ParameterInfo parameter in parameters)
-                {
-                    if (!seen.Add(parameter.ParameterName))
-                        return true;
-                }
-                return false;
-            }
-        }
-
-#if REPEATED_QUERY_DETECTION
-        private void CountRepeatedExecution(int threshold)
-        {
-            // スコープがあればスコープ、なければ開いている接続ごとに数える。
-            // 破棄済みのスコープ (破棄後も続く Fire-and-forget など) では、接続ごとにも戻さず数えない。
-            var scope = DataAccessTraceScope.Current;
-            var counter = scope is null ? ConnectionInfo?.RepeatedQueryCounter
-                : scope.IsDisposed ? null
-                : scope.RepeatedQueryCounter;
-            if (counter is null)
-                return;
-
-            // ストアドプロシージャ名などは SQL ではないため、 Text の場合だけリテラルを置き換えた形で数える。
-            string key = CommandType == CommandType.Text ? Shape.Text : CommandText;
-            if (counter.Increment(key, threshold, this, GetValueKey, out int count, out int distinctValueSetCount))
-                _context.TraceHandler.OnRepeatedQueryDetected(new RepeatedQueryDetails(this, key, count, distinctValueSetCount, scope));
-
-            // 値の組み合わせを区別するキー。リテラルの数に続けて、リテラルと入力パラメーターの値を「長さ:値」の形で並べる。
-            // 値にどんな文字が含まれても組み合わせが混ざらないよう、区切り文字ではなく長さで区切る。
-            // IN リストはリテラルとパラメーターのどちらも同じ形に畳むため、先頭のリテラルの数で両者の境目を区別する。
-            // マスキングは表示のためのもので、キーは公開しないため元の値で数える。
-            // バイナリは展開と同じく先頭 32 バイトと長さで書式化するため、それより後ろだけが違う値は同じとして数える。
-            // 通知まで持ち続けるため、長い値でもメモリが増えず、マスキング前の値が平文で残らないよう、 SHA-256 の先頭 8 バイトにする。
-            // 衝突すると少なく数えるが、値の組み合わせの数は元から近似値のため許容する。
-            static long GetValueKey(CommandExecutionInfo info)
-            {
-                try
-                {
-                    // ストアドプロシージャ名などにはリテラルがないため、形を作らない。
-                    string[] literals = info.CommandType == CommandType.Text ? info.Shape.Literals : [];
-                    var sb = new StringBuilder();
-                    sb.Append(literals.Length).Append(':');
-                    foreach (var literal in literals)
-                        AppendPart(literal);
-                    if (info._parameterCollection is { } parameters)
-                    {
-                        for (int i = 0; i < parameters.Count; i++)
-                        {
-                            DbParameter parameter = parameters[i];
-                            if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
-                                AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
-                        }
-                    }
-                    return HashKey.Compute(sb);
-
-                    void AppendPart(string part) => sb.Append(part.Length).Append(':').Append(part);
-                }
-                catch
-                {
-                    // 診断のためにクエリを失敗させないよう、 DataAccessTraceHandler の通知と同じく例外を無視する。
-                    // 値を取得できなかった実行は、まとめて 1 つの組み合わせ (0) に数える。
-                    return 0;
-                }
-            }
-        }
-#endif
+        internal void Validate() => CommandExecutionInspector.Validate(this, _context);
 
         internal void End() => _sw.Stop();
 
@@ -453,7 +275,7 @@ namespace DataAccessTracing.Diagnostics
 
         internal void Dispose()
         {
-            _parameterCollection = null;
+            ParameterCollection = null;
             Exception = null;
             _sw.Stop();
         }

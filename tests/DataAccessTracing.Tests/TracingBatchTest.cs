@@ -105,7 +105,7 @@ namespace DataAccessTracing.Tests
             batch.ExecuteNonQuery();
 
             Assert.NotNull(observed);
-            Assert.All(observed, info => Assert.Null(info.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.All(observed, info => Assert.Null(info.ParameterCollection));
         }
 
         [Theory]
@@ -152,7 +152,7 @@ namespace DataAccessTracing.Tests
             var result = await Execute(batch, method, TestContext.Current.CancellationToken);
             Assert.Equal(new[] { "executing", "executed" }, events);
             Assert.NotNull(executing);
-            Assert.All(executing.CommandExecutions, executionInfo => Assert.Null(executionInfo.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.All(executing.CommandExecutions, executionInfo => Assert.Null(executionInfo.ParameterCollection));
             Assert.Equal(method is 2 or 5 ? 0 : 1, stopwatches.Count);
             if (result is IDisposable reader)
                 reader.Dispose();
@@ -355,7 +355,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(executing.Select(i => i.ExecutionId), executed.Select(i => i.Id));
             Assert.Equal(new[] { "SELECT 'first'", "SELECT 'second'" }, executed.Select(i => i.Expanded));
             Assert.Equal(method is 0 or 3 ? [2, 3] : [0, 0], executed.Select(i => i.Affected));
-            Assert.All(executing, info => Assert.Null(info.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.All(executing, info => Assert.Null(info.ParameterCollection));
             if (method >= 3)
                 Assert.Equal(token, inner.CancellationToken);
             if (method is 0 or 3)

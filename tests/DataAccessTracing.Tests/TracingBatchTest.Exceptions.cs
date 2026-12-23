@@ -62,7 +62,7 @@ namespace DataAccessTracing.Tests
             Assert.Equal(1, stopwatchCount);
             Assert.NotNull(executing);
             Assert.Null(executing.Exception);
-            Assert.All(executing.CommandExecutions, executionInfo => Assert.Null(executionInfo.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.All(executing.CommandExecutions, executionInfo => Assert.Null(executionInfo.ParameterCollection));
         }
 
         [Theory]
@@ -93,7 +93,7 @@ namespace DataAccessTracing.Tests
             Assert.Same(executionError, Assert.Throws<InvalidOperationException>(() => batch.ExecuteNonQuery()));
             Assert.NotNull(seen);
             Assert.Null(seen.Exception);
-            Assert.All(seen.CommandExecutions, executionInfo => Assert.Null(executionInfo.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.All(seen.CommandExecutions, executionInfo => Assert.Null(executionInfo.ParameterCollection));
         }
 
         [Theory]
@@ -151,7 +151,7 @@ namespace DataAccessTracing.Tests
             {
                 Assert.True(info.IsInBatch);
                 Assert.Null(info.Exception);
-                Assert.Null(info.GetPrivateFieldValue<object>("_parameterCollection"));
+                Assert.Null(info.ParameterCollection);
             });
         }
 
@@ -198,7 +198,7 @@ namespace DataAccessTracing.Tests
             Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.ExecuteNonQuery()));
             Assert.Equal(0, inner.ExecutionCount);
             Assert.Equal(2, seen.Count);
-            Assert.All(seen, info => Assert.Null(info.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.All(seen, info => Assert.Null(info.ParameterCollection));
         }
 
         [Fact]
@@ -219,7 +219,7 @@ namespace DataAccessTracing.Tests
             Assert.Same(error, Assert.Throws<InvalidOperationException>(() => batch.ExecuteNonQuery()));
             Assert.Equal(0, inner.ExecutionCount);
             Assert.Equal(2, seen.Count);
-            Assert.All(seen, info => Assert.Null(info.GetPrivateFieldValue<object>("_parameterCollection")));
+            Assert.All(seen, info => Assert.Null(info.ParameterCollection));
         }
     }
 }
