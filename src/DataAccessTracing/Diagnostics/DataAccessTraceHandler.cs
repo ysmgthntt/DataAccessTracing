@@ -10,6 +10,9 @@ namespace DataAccessTracing.Diagnostics
     /// </summary>
     /// <remarks>
     /// Derive from this class and override the methods for the events you want to handle.
+    /// An instance may be called from multiple threads at the same time, so overrides must be thread-safe.
+    /// Unless stated otherwise, exceptions thrown by an override propagate to the caller of the database operation,
+    /// even if the operation itself has succeeded.
     /// </remarks>
     public abstract class DataAccessTraceHandler
     {
@@ -170,6 +173,9 @@ namespace DataAccessTracing.Diagnostics
         /// Called when a database object that was not properly disposed is detected by its finalizer.
         /// </summary>
         /// <param name="info">Information about the database object.</param>
+        /// <remarks>
+        /// Called on the finalizer thread, so avoid blocking or lengthy work. Exceptions thrown by this method are ignored.
+        /// </remarks>
         protected virtual void OnDisposeLeakDetected(DbObjectInfo info)
         {
         }
