@@ -25,5 +25,13 @@
         [Fact]
         // No test
         public void DapperListParametersAreExpanded() { }
+
+        [Fact]
+        // No test
+        public void CommandBuilderTracesAutomaticDataTableUpdates() { }
+
+        [Fact]
+        // No test
+        public void CommandBuilderTracesAutomaticDataSetUpdates() { }
     }
 }

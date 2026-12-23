@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Data.Common;
 using Dapper;
+using DataAccessTracing.Diagnostics;
 using DataAccessTracing.Tests.Mocks;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -194,6 +195,91 @@ namespace DataAccessTracing.Tests
             public string? A { get; set; }
 
             public string? B { get; set; }
+        }
+
+        // SelectCommand だけを設定したアダプターの Update で自動生成されたコマンドが、行ごとに通知されることを確認する。
+        // Fill を実行していないアダプターでも生成できることを確認するため、更新する行は別のアダプターで取得する。
+        private void VerifyAutomaticUpdatesAreTraced(bool useDataSet)
+        {
+            var executing = new List<(Guid Id, string Text, string? Caller)>();
+            var executed = new List<(Guid Id, string Text, int RecordsAffected, ConnectionInfo? Connection, TransactionInfo? Transaction)>();
+            var traceHandler = new TestTraceHandler
+            {
+                ConnectionOpened = _ => { },
+                ConnectionClosed = _ => { },
+                CommandExecuting = info => executing.Add((info.ExecutionId, info.CommandText, info.CallerMethod?.Name)),
+                CommandExecuted = info => executed.Add((info.ExecutionId, info.CommandText, info.RecordsAffected, info.ConnectionInfo, info.TransactionInfo)),
+                DataReaderClosed = _ => { },
+            };
+            var factory = new TracingProviderFactory(NpgsqlFactory.Instance, traceHandler);
+            using DbConnection connection = factory.CreateConnection()!;
+            connection.ConnectionString = ConnectionString;
+            connection.Open();
+            // Npgsql 8 は一時テーブルの列を読み取り専用と判定し、正しい INSERT を生成できないため、通常のテーブルを使う。
+            // テストは並列に実行されるため、テーブル名を分ける。
+            string tableName = useDataSet ? "CommandBuilderDataSetRows" : "CommandBuilderDataTableRows";
+            using (DbCommand setup = connection.CreateCommand())
+            {
+                setup.CommandText = $@"
+                    CREATE TABLE {tableName} (Id INT PRIMARY KEY, Name VARCHAR(50));
+                    INSERT INTO {tableName} (Id, Name)
+                    VALUES (1, 'Original 1'), (2, 'Delete 1'), (3, 'Original 2'), (4, 'Delete 2');";
+                setup.ExecuteNonQuery();
+            }
+
+            using DbCommand select = connection.CreateCommand();
+            select.CommandText = $"SELECT Id, Name FROM {tableName} ORDER BY Id";
+            using var dataSet = new DataSet();
+            DataTable table = dataSet.Tables.Add("Table");
+            using (DbDataAdapter fillAdapter = factory.CreateDataAdapter()!)
+            {
+                fillAdapter.SelectCommand = select;
+                Assert.Equal(4, fillAdapter.Fill(table));
+            }
+            table.Rows[0]["Name"] = "Updated 1";
+            table.Rows[1].Delete();
+            table.Rows[2]["Name"] = "Updated 2";
+            table.Rows[3].Delete();
+            table.Rows.Add(5, "Inserted 1");
+            table.Rows.Add(6, "Inserted 2");
+
+            using DbDataAdapter adapter = factory.CreateDataAdapter()!;
+            adapter.SelectCommand = select;
+            using DbCommandBuilder builder = factory.CreateCommandBuilder()!;
+            builder.DataAdapter = adapter;
+            executing.Clear();
+            executed.Clear();
+            Assert.Equal(6, useDataSet ? adapter.Update(dataSet) : adapter.Update(table));
+
+            Assert.Equal(new[] { "UPDATE", "DELETE", "UPDATE", "DELETE", "INSERT", "INSERT" }, executing.Select(item => item.Text.Split(' ')[0]));
+            Assert.Equal(6, executing.Select(item => item.Id).Distinct().Count());
+            // Npgsql のメソッドではなく、 Update の呼び出し元が通知される。
+            Assert.All(executing, item => Assert.Equal(nameof(VerifyAutomaticUpdatesAreTraced), item.Caller));
+            Assert.Equal(executing.Select(item => (item.Id, item.Text)), executed.Select(item => (item.Id, item.Text)));
+            Assert.All(executed, item =>
+            {
+                Assert.Equal(1, item.RecordsAffected);
+                Assert.Same(((TracingConnection)connection).Info, item.Connection);
+                Assert.Null(item.Transaction);
+            });
+
+            using DbDataReader reader = select.ExecuteReader();
+            var rows = new List<(int Id, string Name)>();
+            while (reader.Read())
+                rows.Add((reader.GetInt32(0), reader.GetString(1)));
+            Assert.Equal(new[] { (1, "Updated 1"), (3, "Updated 2"), (5, "Inserted 1"), (6, "Inserted 2") }, rows);
+        }
+
+        [Fact]
+        public void CommandBuilderTracesAutomaticDataTableUpdates()
+        {
+            VerifyAutomaticUpdatesAreTraced(useDataSet: false);
+        }
+
+        [Fact]
+        public void CommandBuilderTracesAutomaticDataSetUpdates()
+        {
+            VerifyAutomaticUpdatesAreTraced(useDataSet: true);
         }
 
 #if LIBRARY_NET
