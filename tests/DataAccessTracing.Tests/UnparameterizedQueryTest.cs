@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Data.Common;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Formatting;
 using DataAccessTracing.Monitoring;
 using DataAccessTracing.Tests.Mocks;
 
@@ -99,7 +100,7 @@ namespace DataAccessTracing.Tests
             Assert.Empty(detected);
 
             // 形にリテラルがないコマンドは覚えない (覚えていれば、リテラルの個数が違うため true になる)。
-            Assert.False(tracker.TryReport("SELECT A FROM T", ["1"]));
+            Assert.False(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE Id IN (1)")));
         }
 
         [Fact]
@@ -326,26 +327,26 @@ namespace DataAccessTracing.Tests
             // 上限は 10,000 件で、すぐに埋まるため定数のまま確認する。
             var tracker = new LiteralVariationTracker();
             for (int i = 0; i < LiteralVariationTracker.Capacity; i++)
-                Assert.False(tracker.TryReport($"SELECT {i} FROM T WHERE Id = ?", ["1"]));
+                Assert.False(tracker.TryReport(CommandShape.Create($"SELECT A{i} FROM T WHERE Id = 1")));
 
             // 上限に達した後の新しい形は覚えない。
-            Assert.False(tracker.TryReport("SELECT A FROM T WHERE Id = ?", ["1"]));
-            Assert.False(tracker.TryReport("SELECT A FROM T WHERE Id = ?", ["2"]));
+            Assert.False(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE Id = 1")));
+            Assert.False(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE Id = 2")));
 
             // 覚えている形は引き続き判定する。
-            Assert.True(tracker.TryReport("SELECT 0 FROM T WHERE Id = ?", ["2"]));
+            Assert.True(tracker.TryReport(CommandShape.Create("SELECT A0 FROM T WHERE Id = 2")));
         }
 
         [Fact]
         public void TrackerComparesLiteralsOrdinallyIncludingCount()
         {
             var tracker = new LiteralVariationTracker();
-            Assert.False(tracker.TryReport("SELECT A FROM T WHERE B = ?", ["'a'"]));
-            Assert.False(tracker.TryReport("SELECT A FROM T WHERE B = ?", ["'a'"]));
-            Assert.True(tracker.TryReport("SELECT A FROM T WHERE B = ?", ["'A'"]));
+            Assert.False(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE B = 'a'")));
+            Assert.False(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE B = 'a'")));
+            Assert.True(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE B = 'A'")));
 
-            Assert.False(tracker.TryReport("SELECT A FROM T WHERE B IN (?)", ["1", "2"]));
-            Assert.True(tracker.TryReport("SELECT A FROM T WHERE B IN (?)", ["1", "2", "3"]));
+            Assert.False(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE B IN (1, 2)")));
+            Assert.True(tracker.TryReport(CommandShape.Create("SELECT A FROM T WHERE B IN (1, 2, 3)")));
         }
 
 #if LIBRARY_NET

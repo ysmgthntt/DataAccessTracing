@@ -240,9 +240,13 @@ namespace DataAccessTracing.Diagnostics
             return parameters;
         }
 
+#if COMMAND_TEXT_VALIDATION || REPEATED_QUERY_DETECTION || UNPARAMETERIZED_QUERY_DETECTION
+        // コマンドテキストの検証、 N+1 問題の検出、リテラル違いの検出で共有し、 1 回の実行で 1 度だけ取得する。
+        private CommandTextAnalysis Analysis => field ??= CommandTextAnalysis.Get(CommandText);
+#endif
+
 #if REPEATED_QUERY_DETECTION || UNPARAMETERIZED_QUERY_DETECTION
-        // N+1 問題の検出とリテラル違いの検出で共有し、 1 回の実行で 1 度だけ作る。
-        private CommandShape Shape => field ??= CommandShape.Create(CommandText);
+        private CommandShape Shape => Analysis.Shape;
 #endif
 
         // バッチでは Validate だけを呼ぶため、 N+1 問題の検出では数えない。
@@ -272,7 +276,7 @@ namespace DataAccessTracing.Diagnostics
             // 検証とは独立した検出のため、検証で通知したかどうかにかかわらず検査する。
             // ストアドプロシージャ名などは SQL ではないため Text の場合だけとし、リテラルのない形は覚えない。
             if (_context.LiteralVariationTracker is { } tracker && CommandType == CommandType.Text
-                && Shape.Literals.Length > 0 && tracker.TryReport(Shape.Text, Shape.Literals))
+                && Shape.Literals.Length > 0 && tracker.TryReport(Shape))
             {
                 _context.TraceHandler.OnUnparameterizedQueryDetected(new UnparameterizedQueryDetails(this, Shape.Text));
             }
@@ -287,8 +291,8 @@ namespace DataAccessTracing.Diagnostics
                 || _context.ValidationSuppression.AreAllCommandTextIssuesSuppressed
                 || _context.ValidationSuppression.AreAllReasonsSuppressedByCallerMethod(CallerMethod))
                 return;
-            // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を検査する。通知は最初の 1 つだけとする。
-            foreach (var reason in CommandTextValidator.Validate(CommandText, _context.ParameterBindingMode))
+            // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を調べる。通知は最初の 1 つだけとする。
+            foreach (var reason in Analysis.GetIssues(_context.ParameterBindingMode))
             {
                 if (!IsSuppressed(reason))
                 {

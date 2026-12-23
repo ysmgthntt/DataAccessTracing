@@ -1,5 +1,5 @@
 ﻿#if UNPARAMETERIZED_QUERY_DETECTION
-using DataAccessTracing.Internal;
+using DataAccessTracing.Formatting;
 
 namespace DataAccessTracing.Monitoring
 {
@@ -21,25 +21,24 @@ namespace DataAccessTracing.Monitoring
         private readonly Dictionary<long, long?> _literalsKeyByShapeKey = new();
 
         // 形を初めて見たときは値のキーを覚える。覚えたキーと異なる値 (個数の違いを含む) のときに true を返し、その形は以降報告しない。通知はロックの外で行う。
-        // 値のキーは、数えない形 (上限を超えた新しい形) と報告済みの形では作らない。
-        internal bool TryReport(string shapeText, string[] literals)
+        // 値のキーは、数えない形 (上限を超えた新しい形) と報告済みの形では使わない (計算もしない)。
+        internal bool TryReport(CommandShape shape)
         {
             // 形を覚えている間ずっと持ち続けるため、長い形や多数のリテラルでもメモリが増えず、埋め込まれた値が平文で残らないよう、キーは SHA-256 の先頭 8 バイトにする。
             // 値のキーが衝突すると値の違いを見逃し、形のキーが衝突すると別の形の値と比べて誤って通知することがあるが、どちらもまれなため許容する。
-            // 形のキーはどの実行でも必要で、ほかの状態によらず決まるため、ロックの外で作る。
-            long shapeKey = HashKey.Compute(shapeText);
+            // 形のキーはどの実行でも必要で、ほかの状態によらず決まるため、ロックの外で取得する (最初の取得で計算する)。
+            long shapeKey = shape.TextKey;
             lock (_lock)
             {
-                // 覚えている形は報告済みなら、まだない形は上限に達していれば、値のキーを作らずに終える。
+                // 覚えている形は報告済みなら、まだない形は上限に達していれば、値のキーを使わずに終える。
                 if (_literalsKeyByShapeKey.TryGetValue(shapeKey, out long? firstKey) ? firstKey is null : _literalsKeyByShapeKey.Count >= Capacity)
                     return false;
             }
 
-            // 値のキーは固定のリテラルを持つ形でも毎回作るため、ファクトリーなどの全コマンドで共有するロックを長く持たないよう、ロックの外で作る。
-            // リテラルは「長さ:値」の形で並べてからハッシュにする (N+1 問題の検出の値のキーと同じ方法)。
-            long literalsKey = HashKey.ComputeLengthPrefixed(literals);
+            // 毎回組み立てるコマンドテキストでは値のキーも毎回計算するため、ファクトリーなどの全コマンドで共有するロックを長く持たないよう、ロックの外で取得する。
+            long literalsKey = shape.LiteralsKey;
 
-            // キーを作っている間に、ほかの実行で形を覚えたり報告済みになったり上限に達したりしていることがあるため、改めて確認する。
+            // キーを計算している間に、ほかの実行で形を覚えたり報告済みになったり上限に達したりしていることがあるため、改めて確認する。
             lock (_lock)
             {
                 if (!_literalsKeyByShapeKey.TryGetValue(shapeKey, out long? firstKey))

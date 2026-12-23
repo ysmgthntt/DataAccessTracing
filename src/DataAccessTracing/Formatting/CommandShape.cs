@@ -2,7 +2,13 @@
 #if NET
 using System.Buffers;
 #endif
+#if UNPARAMETERIZED_QUERY_DETECTION
+using System.Runtime.CompilerServices;
+#endif
 using System.Text;
+#if UNPARAMETERIZED_QUERY_DETECTION
+using DataAccessTracing.Internal;
+#endif
 
 namespace DataAccessTracing.Formatting
 {
@@ -35,6 +41,18 @@ namespace DataAccessTracing.Formatting
         // IN リストの境界は持たないため、 A IN (1, 2) AND B IN (3) と A IN (1) AND B IN (2, 3) のように、複数のリストの間で値の配分だけが違うコマンドは区別できない。
         // 同じ形のまま複数のリストの長さが変わる SQL はまれで、境界を持たせても改善は小さいため、許容する。
         internal string[] Literals { get; }
+
+#if UNPARAMETERIZED_QUERY_DETECTION
+        // リテラル違いの検出で使う、形とリテラルの値のキー (SHA-256 の先頭 8 バイト)。使う場合だけ計算し、同じコマンドテキストの次の実行でも使えるよう保存する。
+        // long? は、ほかのスレッドから書き込みの途中の状態が見えることがあるため、参照で持つ。
+        private StrongBox<long>? _textKey;
+        private StrongBox<long>? _literalsKey;
+
+        internal long TextKey => (_textKey ??= new(HashKey.Compute(Text))).Value;
+
+        // リテラルは「長さ:値」の形で並べてからハッシュにする (N+1 問題の検出の値のキーと同じ方法)。
+        internal long LiteralsKey => (_literalsKey ??= new(HashKey.ComputeLengthPrefixed(Literals))).Value;
+#endif
 
         internal static CommandShape Create(string commandText)
         {
