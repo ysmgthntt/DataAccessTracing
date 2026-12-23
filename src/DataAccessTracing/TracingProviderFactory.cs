@@ -38,6 +38,10 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentNullException">
         /// <paramref name="innerFactory"/> is <see langword="null"/>.
         /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="innerFactory"/> is a <see cref="TracingProviderFactory"/> or, on .NET Framework,
+        /// a <c>ConfiguredTracingProviderFactory</c>.
+        /// </exception>
         public TracingProviderFactory(DbProviderFactory innerFactory) : this(innerFactory, DataAccessTrace.DefaultTraceHandler)
         {
         }
@@ -51,12 +55,15 @@ namespace DataAccessTracing
         /// <exception cref="ArgumentNullException">
         /// <paramref name="innerFactory"/> or <paramref name="traceHandler"/> is <see langword="null"/>.
         /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="innerFactory"/> is a <see cref="TracingProviderFactory"/> or, on .NET Framework,
+        /// a <c>ConfiguredTracingProviderFactory</c>.
+        /// </exception>
         public TracingProviderFactory(DbProviderFactory innerFactory, DataAccessTraceHandler traceHandler)
         {
             ArgumentNullException.ThrowIfNull(innerFactory);
             ArgumentNullException.ThrowIfNull(traceHandler);
-            if (innerFactory is TracingProviderFactory)
-                throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
+            ThrowIfTracingFactory(innerFactory);
             _innerFactory = innerFactory;
             ContextStore = new TracingContextStore(traceHandler);
         }
@@ -67,15 +74,29 @@ namespace DataAccessTracing
         /// <param name="innerFactory">The provider factory to wrap.</param>
         /// <param name="options">The tracing settings to copy.</param>
         /// <exception cref="ArgumentNullException">The factory or options is null.</exception>
-        /// <exception cref="ArgumentException"><paramref name="innerFactory"/> is a <see cref="TracingProviderFactory"/>.</exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="innerFactory"/> is a <see cref="TracingProviderFactory"/> or, on .NET Framework,
+        /// a <c>ConfiguredTracingProviderFactory</c>.
+        /// </exception>
         public TracingProviderFactory(DbProviderFactory innerFactory, DataAccessTracingOptions options)
         {
             ArgumentNullException.ThrowIfNull(innerFactory);
             ArgumentNullException.ThrowIfNull(options);
-            if (innerFactory is TracingProviderFactory)
-                throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
+            ThrowIfTracingFactory(innerFactory);
             _innerFactory = innerFactory;
             ContextStore = new TracingContextStore(options.TraceHandler, options);
+        }
+
+        // 二重にトレースされる組み合わせを拒否する。
+        private static void ThrowIfTracingFactory(DbProviderFactory innerFactory)
+        {
+            if (innerFactory is TracingProviderFactory)
+                throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(TracingProviderFactory)}.", nameof(innerFactory));
+#if NETFRAMEWORK
+            // 構成ファイルで置き換えを無効にした場合は二重にトレースされないが、構成ファイルの設定によって結果が変わらないよう、常に拒否する。
+            if (innerFactory is ConfiguredTracingProviderFactory)
+                throw new ArgumentException($"{nameof(innerFactory)} must not be {nameof(ConfiguredTracingProviderFactory)}. Specify the original provider factory instead.", nameof(innerFactory));
+#endif
         }
 
         private protected TracingProviderFactory(Type innerFactoryType)

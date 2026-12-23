@@ -355,6 +355,49 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void Instance_CannotBeWrappedByTracingProviderFactory()
+        {
+            string result = RunInDomain("Test.Inner", WrapConfiguredFactory);
+
+            Assert.Equal(WrapRejectedResult, result);
+        }
+
+        [Fact]
+        public void Instance_CannotBeWrappedByTracingProviderFactory_WhenReplacementIsDisabled()
+        {
+            // ラップ前のプロバイダーに委譲するため二重にトレースされることはないが、構成ファイルの設定によって結果が変わらないよう、有効な場合と同じく例外にする。
+            string result = RunInDomain("Test.Inner", WrapConfiguredFactory, """<dataAccessTracing isDbProviderFactoriesReplacementEnabled="false" />""");
+
+            Assert.Equal(WrapRejectedResult, result);
+        }
+
+        private const string WrapRejectedResult = "ArgumentException: innerFactory\nArgumentException: innerFactory\nArgumentException: innerFactory";
+
+        // 構成ファイルのファクトリーを、 TracingProviderFactory の公開コンストラクターのそれぞれに渡した結果を報告する。
+        private static void WrapConfiguredFactory()
+        {
+            DbProviderFactory factory = DbProviderFactories.GetFactory("Test.Configured");
+            AppDomain.CurrentDomain.SetData(ResultKey, string.Join("\n", new[]
+            {
+                DescribeException(() => new TracingProviderFactory(factory)),
+                DescribeException(() => new TracingProviderFactory(factory, new TestTraceHandler())),
+                DescribeException(() => new TracingProviderFactory(factory, new DataAccessTracingOptions())),
+            }));
+
+            static string DescribeException(Func<TracingProviderFactory> create)
+            {
+                try
+                {
+                    return "No exception: " + create();
+                }
+                catch (ArgumentException ex)
+                {
+                    return ex.GetType().Name + ": " + ex.ParamName;
+                }
+            }
+        }
+
+        [Fact]
         public void Instance_ThrowsTypeInitializationException_WhenConfigurationIsInvalid()
         {
             var result = RunInDomain("No.Such.Provider", static () =>
