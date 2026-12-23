@@ -451,7 +451,7 @@ namespace DataAccessTracing
             get;
             set
             {
-                // 1 は接続を開くたびに通知され、「この数を超えたら通知」と解釈した誤設定であることが多いため、受け付けない。
+                // 1 は接続を 1 つ開くだけで通知され、「この数を超えたら通知」と解釈した誤設定であることが多いため、受け付けない。
                 if (value is < 0 or 1)
                     throw new ArgumentOutOfRangeException(nameof(value), "The threshold must be 0 (disabled) or 2 or greater.");
                 ThrowIfDefaultFrozen();
