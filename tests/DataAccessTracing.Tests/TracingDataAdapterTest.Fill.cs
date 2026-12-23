@@ -408,7 +408,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FillErrorForBaseOverloadIsRaisedOnce()
+        public void FillErrorForDataTableIsRaisedOnce()
         {
             using var connection = new TestConnection(true);
             using var source = new DataTable();
@@ -528,7 +528,7 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
-        public void FillSchemaByBase()
+        public void FillSchemaForDataTableAndSourceTable()
         {
             int unusedCount = 0;
             TestTraceHandler traceHandler = CreateFillHandler(_ => unusedCount++);

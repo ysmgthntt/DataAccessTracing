@@ -52,6 +52,7 @@
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestConnection.cs" Link="Mocks\TestConnection.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestDataAdapter.cs" Link="Mocks\TestDataAdapter.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestDataReader.cs" Link="Mocks\TestDataReader.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\Mocks\TestNonDbCommand.cs" Link="Mocks\TestNonDbCommand.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestParameter.cs" Link="Mocks\TestParameter.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestParameterCollection.cs" Link="Mocks\TestParameterCollection.cs" />
     <Compile Include="..\DataAccessTracing.Tests\Mocks\TestProviderFactory.cs" Link="Mocks\TestProviderFactory.cs" />
@@ -88,6 +89,7 @@
     <Compile Include="..\DataAccessTracing.Tests\TracingConnectionTest.OpenConnectionCount.cs" Link="TracingConnectionTest.OpenConnectionCount.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.cs" Link="TracingDataAdapterTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.Fill.cs" Link="TracingDataAdapterTest.Fill.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.FillOverloads.cs" Link="TracingDataAdapterTest.FillOverloads.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.Update.cs" Link="TracingDataAdapterTest.Update.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataAdapterTest.UpdateOverloads.cs" Link="TracingDataAdapterTest.UpdateOverloads.cs" />
     <Compile Include="..\DataAccessTracing.Tests\TracingDataReaderTest.cs" Link="TracingDataReaderTest.cs" />

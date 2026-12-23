@@ -39,11 +39,26 @@ namespace DataAccessTracing
             set => _innerAdapter.UpdateBatchSize = value;
         }
 
+        // プロバイダーが Fill や FillSchema を override していても (Oracle など)、ラッパーを通さない場合と同じ動作になるよう、内部のアダプターで実行する。
         public override int Fill(DataSet dataSet)
             => ExecuteWithTrace(() => _innerAdapter.Fill(dataSet));
 
         public override DataTable[] FillSchema(DataSet dataSet, SchemaType schemaType)
             => ExecuteWithTrace(() => _innerAdapter.FillSchema(dataSet, schemaType));
+
+        // 上の 2 つ以外の公開オーバーロードでは、基底の実装から以下の 4 つのどれかが呼ばれる。
+        // 対応する公開オーバーロードを呼び、コマンドと CommandBehavior には、引数の値 (ラッパーのもの) ではなく内部のアダプターのものを使う。
+        protected override int Fill(DataSet dataSet, int startRecord, int maxRecords, string srcTable, IDbCommand command, CommandBehavior behavior)
+            => ExecuteWithTrace(() => _innerAdapter.Fill(dataSet, startRecord, maxRecords, srcTable));
+
+        protected override int Fill(DataTable[] dataTables, int startRecord, int maxRecords, IDbCommand command, CommandBehavior behavior)
+            => ExecuteWithTrace(() => _innerAdapter.Fill(startRecord, maxRecords, dataTables));
+
+        protected override DataTable[] FillSchema(DataSet dataSet, SchemaType schemaType, IDbCommand command, string srcTable, CommandBehavior behavior)
+            => ExecuteWithTrace(() => _innerAdapter.FillSchema(dataSet, schemaType, srcTable));
+
+        protected override DataTable? FillSchema(DataTable dataTable, SchemaType schemaType, IDbCommand command, CommandBehavior behavior)
+            => ExecuteWithTrace(() => _innerAdapter.FillSchema(dataTable, schemaType));
 
         /* GetFillParameters は override せず、ラッパーの SelectCommand のパラメーターを返す基底の実装を使う。
            内部のアダプターの SelectCommand は Fill / Update の直前にしか設定しないため、転送すると空や前回のコマンドのパラメーターが返る。
@@ -93,14 +108,19 @@ namespace DataAccessTracing
             return _innerAdapter;
         }
 
+        // DbDataAdapter の SelectCommand などのプロパティは DbCommand へのキャストを伴う。
+        // DbCommand を継承しない IDbCommand も、ラッパーを通さない場合と同じく使えるよう、コマンドは IDbDataAdapter を通して読み書きする。
+        private IDbDataAdapter Commands => this;
+        private IDbDataAdapter InnerCommands => _innerAdapter;
+
         private T ExecuteWithTrace<T>(Func<T> innerAdapterMethod, [CallerMemberName] string methodName = "")
         {
             _info.Used();
             CopySettingsToInnerAdapter();
-            var command = SelectCommand;
+            IDbCommand? command = Commands.SelectCommand;
             if (command is TracingCommand tracingCommand)
             {
-                _innerAdapter.SelectCommand = tracingCommand.GetInnerCommand();
+                InnerCommands.SelectCommand = tracingCommand.GetInnerCommand();
                 using var _ = tracingCommand.BeginExecution(out var info, isQuery: true, methodName);
                 T result;
                 try
@@ -117,7 +137,7 @@ namespace DataAccessTracing
             }
             else
             {
-                _innerAdapter.SelectCommand = command;
+                InnerCommands.SelectCommand = command;
                 return innerAdapterMethod();
             }
         }
@@ -148,23 +168,6 @@ namespace DataAccessTracing
         }
 
         private void InnerAdapter_FillError(object? sender, FillErrorEventArgs e) => OnFillError(e);
-
-        // unused check
-        // innerAdapter を呼び出したもの以外は base の DbDataAdapter に直接処理されるため、 override して Used を実施しておく。
-
-        // https://github.com/dotnet/runtime/blob/main/src/libraries/System.Data.Common/src/System/Data/Common/DbDataAdapter.cs#L421
-        // 以下の 2 つが FillSchemaInternal から最終的に呼ばれる。
-        protected override DataTable? FillSchema(DataTable dataTable, SchemaType schemaType, IDataReader dataReader)
-        {
-            _info.Used();
-            return base.FillSchema(dataTable, schemaType, dataReader);
-        }
-
-        protected override DataTable[] FillSchema(DataSet dataSet, SchemaType schemaType, string srcTable, IDataReader dataReader)
-        {
-            _info.Used();
-            return base.FillSchema(dataSet, schemaType, srcTable, dataReader);
-        }
 
         // dispose check
         ~TracingDataAdapter() => DataAccessTraceHandler.NotifyDisposeLeak(_traceHandler, _info);
