@@ -26,6 +26,7 @@
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.cs" Link="CommandTextValidatorTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.AlwaysTrue.cs" Link="CommandTextValidatorTest.AlwaysTrue.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.Conditions.cs" Link="CommandTextValidatorTest.Conditions.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.JoinCondition.cs" Link="CommandTextValidatorTest.JoinCondition.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.NullComparison.cs" Link="CommandTextValidatorTest.NullComparison.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.UpdateAndDelete.cs" Link="CommandTextValidatorTest.UpdateAndDelete.cs" />
     <Compile Include="..\DataAccessTracing.Tests\ConfiguredTracingProviderFactoryTest.cs" Link="ConfiguredTracingProviderFactoryTest.cs" />

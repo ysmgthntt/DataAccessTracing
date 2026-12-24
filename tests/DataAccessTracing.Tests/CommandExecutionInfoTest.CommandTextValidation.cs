@@ -238,6 +238,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForJoinConditionWithoutJoinedTable()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T JOIN U ON T.Id = U.TId JOIN V ON T.Id = U.TId", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForJoinConditionWithoutJoinedTable), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.JoinConditionWithoutJoinedTable, ex.Reason);
+            Assert.Equal($"The ON clause of a join does not refer to the joined table, such as JOIN V ON T.Id = U.TId. Check the table names and aliases in the condition. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionMessageForParameterInOrderOrGroupByClause()
         {
             var info = CreateCommandExecutionInfo("SELECT A FROM T ORDER BY @sort DESC", CommandType.Text, [],

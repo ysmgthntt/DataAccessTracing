@@ -18,6 +18,9 @@ namespace DataAccessTracing.Formatting
 
         private static readonly string[]?[] s_otherClauseWordsByFirstChar = GroupByFirstChar(s_otherClauseWords);
 
+        // 結合の種類を表す語。 ON 句の直後に次の結合が続く場合 (ON T.A = T.A LEFT JOIN ...) の条件の終わりとする。
+        private static readonly string[] s_joinModifierWords = ["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "STRAIGHT_JOIN"];
+
         // SQL Server の結合ヒント (LEFT HASH JOIN など)。
         private static readonly string[] s_joinHintWords = ["LOOP", "HASH", "MERGE", "REMOTE"];
 
@@ -52,6 +55,7 @@ namespace DataAccessTracing.Formatting
         // - NotEqualJoinedByOr: 同じ段で OR で結んだ、同じ列やパラメーターと違う値との <> (A <> 1 OR A <> 2 など)
         // - MixedAndOrWithoutParentheses: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
+        // - JoinConditionWithoutJoinedTable: 結合先のテーブルを一度も参照せず、ほかのテーブルの列同士を比べている結合の ON (JOIN V ON T.Id = U.TId など)
         // - MissingWhereClause: WHERE のない UPDATE / DELETE (UPDATE T SET A = 1、 DELETE FROM T など)
         // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
         // - DuplicateColumnInSetClause: UPDATE 文の SET 句の中の、同じ列への複数回の代入 (UPDATE T SET A = 1, A = 2 など)
@@ -100,6 +104,8 @@ namespace DataAccessTracing.Formatting
                 yield return reason;
             if (validator.HasNullComparison())
                 yield return CommandTextIssue.NullComparison;
+            if (validator.HasJoinConditionWithoutJoinedTable())
+                yield return CommandTextIssue.JoinConditionWithoutJoinedTable;
             if (validator.HasUpdateOrDeleteWithoutWhere())
                 yield return CommandTextIssue.MissingWhereClause;
             foreach (var reason in validator.FindSetClauseProblems())
@@ -265,6 +271,25 @@ namespace DataAccessTracing.Formatting
             _ => null,
         };
 
+        // 比較演算子を読む。
+        private bool TryReadOperator(ref int index, out string op)
+        {
+            op = "";
+            if (!Is(index, SqlTokenKind.Other))
+                return false;
+            char first = _commandText[_tokens[index].Start];
+            index++;
+            if (Is(index, SqlTokenKind.Other) && FollowsWithoutSpace(index)
+                && ToComparisonOperator(first, _commandText[_tokens[index].Start]) is { } twoCharOp)
+            {
+                index++;
+                op = twoCharOp;
+                return true;
+            }
+            op = ToComparisonOperator(first) ?? "";
+            return op.Length > 0;
+        }
+
         // 丸括弧か。 ARRAY[...] の角かっこも括弧の字句になるため、文字で区別する。
         private bool IsOpenRoundParenthesis(int index) => Is(index, SqlTokenKind.OpenParenthesis) && _commandText[_tokens[index].Start] == '(';
 
@@ -299,6 +324,19 @@ namespace DataAccessTracing.Formatting
 
         // SQL Server の結合ヒント (LEFT MERGE JOIN など) の MERGE は、 MERGE 文の始まりではない。
         private bool IsMergeJoinHint(int index) => IsWord(index, "MERGE") && IsWord(index + 1, "JOIN");
+
+        // ON を持たない結合 (CROSS JOIN、 NATURAL JOIN) か。結合の種類 (NATURAL LEFT JOIN など) と結合ヒントは飛ばす。
+        private bool IsJoinWithoutOn(int joinIndex)
+        {
+            for (int index = joinIndex - 1;
+                IsAnyWord(index, s_joinModifierWords) || IsAnyWord(index, s_joinHintWords);
+                index--)
+            {
+                if (IsWord(index, "CROSS") || IsWord(index, "NATURAL"))
+                    return true;
+            }
+            return false;
+        }
 
         // SQL Server の UPDATE STATISTICS は、統計情報の更新で行の更新ではない。
         // UPDATE STATISTICS の直後にはテーブル名が来るため、直後が SET なら Statistics という名前のテーブルの更新とする。

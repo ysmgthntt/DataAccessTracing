@@ -6,9 +6,6 @@ namespace DataAccessTracing.Formatting
 {
     internal sealed partial class CommandTextValidator
     {
-        // 結合の種類を表す語。 ON 句の直後に次の結合が続く場合 (ON T.A = T.A LEFT JOIN ...) の条件の終わりとする。
-        private static readonly string[] s_joinModifierWords = ["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "STRAIGHT_JOIN"];
-
         // 括弧と CASE の段ごとに、条件を書く句の中かと AND / OR を追いながら、条件の問題を位置の順に検出する。
         // 条件の始まり (WHERE / HAVING / ON / WHEN、 AND / OR) では常に真になる条件と同じもの同士の比較を判定し、
         // 段の中で AND と OR がそろえば混在を返し、段が終わってから条件同士を比べて、重複、矛盾、 OR で結んだ <> を判定する。
@@ -59,24 +56,6 @@ namespace DataAccessTracing.Formatting
                     return false;
                 value = isNegative ? -number : number;
                 return true;
-            }
-
-            bool TryReadOperator(ref int index, out string op)
-            {
-                op = "";
-                if (!Is(index, SqlTokenKind.Other))
-                    return false;
-                char first = _commandText[_tokens[index].Start];
-                index++;
-                if (Is(index, SqlTokenKind.Other) && FollowsWithoutSpace(index)
-                    && ToComparisonOperator(first, _commandText[_tokens[index].Start]) is { } twoCharOp)
-                {
-                    index++;
-                    op = twoCharOp;
-                    return true;
-                }
-                op = ToComparisonOperator(first) ?? "";
-                return op.Length > 0;
             }
 
             // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
@@ -153,19 +132,6 @@ namespace DataAccessTracing.Formatting
             {
                 if (!IsWord(clauseIndex, "ON") || IsWord(conditionEnd, "AND") || IsWord(conditionEnd, "OR"))
                     return false;
-
-                // ON を持たない結合 (CROSS JOIN、 NATURAL JOIN)。結合の種類 (NATURAL LEFT JOIN など) と結合ヒントは飛ばす。
-                bool IsJoinWithoutOn(int joinIndex)
-                {
-                    for (int index = joinIndex - 1;
-                        IsAnyWord(index, s_joinModifierWords) || IsAnyWord(index, s_joinHintWords);
-                        index--)
-                    {
-                        if (IsWord(index, "CROSS") || IsWord(index, "NATURAL"))
-                            return true;
-                    }
-                    return false;
-                }
 
                 // ON の前を同じ括弧の深さでさかのぼり、この ON に対応する JOIN があれば結合の ON とする。
                 // 途中の ON は手前の JOIN に 1 つずつ対応させる (MERGE INTO T USING U JOIN V ON ... ON 1 = 1 の 2 つ目の ON は MERGE の ON)。

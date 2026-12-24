@@ -47,6 +47,7 @@ namespace DataAccessTracing.Diagnostics
                 CommandTextIssue.NotEqualJoinedByOr => "Conditions joined by OR compare the same column or parameter with different values using <>, such as A <> 1 OR A <> 2, and are true for any value except NULL. Use AND or NOT IN instead.",
                 CommandTextIssue.MixedAndOrWithoutParentheses => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
                 CommandTextIssue.NullComparison => "A condition compares a value with NULL using a comparison operator, IN / NOT IN, or CASE ... WHEN NULL. Use IS NULL or IS NOT NULL instead.",
+                CommandTextIssue.JoinConditionWithoutJoinedTable => "The ON clause of a join does not refer to the joined table, such as JOIN V ON T.Id = U.TId. Check the table names and aliases in the condition.",
                 CommandTextIssue.MissingWhereClause => "An UPDATE or DELETE statement has no WHERE clause.",
                 CommandTextIssue.AndInSetClause => "A SET clause of an UPDATE statement contains AND outside parentheses. Use a comma to separate assignments, or wrap a boolean expression in parentheses.",
                 CommandTextIssue.DuplicateColumnInSetClause => "A SET clause of an UPDATE statement assigns the same column more than once.",

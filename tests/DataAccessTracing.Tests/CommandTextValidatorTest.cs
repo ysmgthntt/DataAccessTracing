@@ -35,6 +35,9 @@ namespace DataAccessTracing.Tests
         private static void AssertNullComparison(params string[] commandTexts)
             => AssertReason(CommandTextIssue.NullComparison, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertJoinConditionWithoutJoinedTable(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.JoinConditionWithoutJoinedTable, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertMissingWhereClause(params string[] commandTexts)
             => AssertReason(CommandTextIssue.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
 

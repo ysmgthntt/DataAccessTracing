@@ -74,6 +74,16 @@
         /// </remarks>
         NullComparison,
 
+        /// <summary>
+        /// The ON clause of a join compares columns of other tables but never refers to the joined table, such as <c>JOIN V ON T.Id = U.TId</c>.
+        /// </summary>
+        /// <remarks>
+        /// Unless another clause relates the joined table, each row is combined with every row of the joined table.
+        /// The ON clause is not checked if it contains an unqualified column, a subquery or <c>CASE</c>, or if it does not compare columns, such as <c>ON T.Kind = 1</c>.
+        /// Joins that are not a simple table or derived table, such as <c>LATERAL</c> and nested joins, are not checked either.
+        /// </remarks>
+        JoinConditionWithoutJoinedTable,
+
         // ---- UPDATE / DELETE 文 ----
         /// <summary>
         /// An UPDATE or DELETE statement has no WHERE clause, so all rows may be affected.
