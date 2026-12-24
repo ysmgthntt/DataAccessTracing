@@ -176,6 +176,20 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
+        // 文字列リテラル ('...' と N'...') を読む。 literal は、 N を除いた '...' の字句。
+        // N は文字の型を表すだけで、中身の読み方を変えない。
+        // E'...' (エスケープの解釈が変わる) や X'...' と B'...' (バイナリ) は、テキストだけでは値を比べられないため対象外とする。
+        private bool TryReadStringLiteral(ref int index, out SqlToken literal)
+        {
+            literal = default;
+            int position = IsWord(index, "N") && FollowsWithoutSpace(index + 1) ? index + 1 : index;
+            if (!Is(position, SqlTokenKind.Quoted) || _commandText[_tokens[position].Start] != '\'')
+                return false;
+            literal = _tokens[position];
+            index = position + 1;
+            return true;
+        }
+
         // T.A のような修飾名を区切る . か。
         private bool IsQualifierSeparator(int index) => IsSymbol(index, '.') && FollowsWithoutSpace(index);
 

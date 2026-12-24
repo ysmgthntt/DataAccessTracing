@@ -37,7 +37,13 @@
             AssertAlwaysTrue(
                 "SELECT A FROM T WHERE 'a' = 'a'",
                 "SELECT A FROM T WHERE 'it''s' = 'it''s'",
-                "SELECT A FROM T WHERE 'a' >= 'a'");
+                "SELECT A FROM T WHERE 'a' >= 'a'",
+                "SELECT A FROM T WHERE N'a' = N'a'",
+                "SELECT A FROM T WHERE N'a' = 'a'",
+                "SELECT A FROM T WHERE 'a' = n'a'",
+                "SELECT A FROM T WHERE (N'it''s' = N'it''s')",
+                "SELECT A FROM T WHERE 'あ' = 'あ'",
+                "SELECT A FROM T WHERE N'あ' = N'あ'");
         }
 
         [Fact]
@@ -232,7 +238,26 @@
                 "SELECT A FROM T WHERE 'a' = 'A'",
                 "SELECT A FROM T WHERE 'a' <> 'b'",
                 "SELECT A FROM T WHERE 'b' > 'a'",
-                "SELECT A FROM T WHERE 1 = '1'");
+                "SELECT A FROM T WHERE 1 = '1'",
+                "SELECT A FROM T WHERE N'a' = N'A'",
+                "SELECT A FROM T WHERE N'a' <> 'b'",
+                "SELECT A FROM T WHERE 1 = N'1'",
+                "SELECT A FROM T WHERE N'あ' = 'あ'",
+                "SELECT A FROM T WHERE 'あ' = N'あ'");
+        }
+
+        [Fact]
+        public void DoesNotDetectStringsWithOtherPrefixes()
+        {
+            // E'...' はエスケープの解釈が変わり、 X'...' と B'...' はバイナリのため、テキストだけでは値を比べられない。
+            AssertNotDetected(
+                "SELECT A FROM T WHERE E'a' = E'a'",
+                "SELECT A FROM T WHERE X'41' = X'41'",
+                "SELECT A FROM T WHERE B'01' = B'01'",
+                @"SELECT A FROM T WHERE A = E'\x41' AND A = E'A'",
+                "SELECT A FROM T WHERE A = X'4a' AND A = X'4A'",
+                "SELECT A FROM T WHERE A = X'41' AND A = 'A'",
+                "SELECT A FROM T ORDER BY E'Name'");
         }
 
         [Fact]

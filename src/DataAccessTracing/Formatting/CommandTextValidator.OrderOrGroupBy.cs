@@ -24,22 +24,22 @@ namespace DataAccessTracing.Formatting
             bool IsStandaloneStringLiteralItem(int index)
             {
                 int depth = SkipOpenRoundParentheses(ref index);
-                if (!Is(index, SqlTokenKind.Quoted) || _commandText[_tokens[index].Start] != '\'')
-                    return false;
-
-                index++;
-                return TrySkipCloseRoundParentheses(ref index, depth) && IsOrderOrGroupByItemEnd(index);
+                return TryReadStringLiteral(ref index, out _)
+                    && TrySkipCloseRoundParentheses(ref index, depth)
+                    && IsOrderOrGroupByItemEnd(index);
             }
 
             Stack<OrderOrGroupByLevel>? outer = null;
             var level = OrderOrGroupByLevel.Outside;
             for (int i = 0; i < _tokens.Count; i++)
             {
+                // 単独の文字列リテラルの項目は、 ( や N からも始まる (('A')、 N'A' など) ため、字句の種類で分ける前に判定する。
+                if (i == level.ItemIndex && IsStandaloneStringLiteralItem(i))
+                    return true;
+
                 switch (_tokens[i].Kind)
                 {
                     case SqlTokenKind.OpenParenthesis:
-                        if (i == level.ItemIndex && IsStandaloneStringLiteralItem(i))
-                            return true;
                         (outer ??= new()).Push(level);
                         level = OrderOrGroupByLevel.Outside;
                         break;
@@ -53,10 +53,6 @@ namespace DataAccessTracing.Formatting
                     case SqlTokenKind.Comma:
                         if (level.IsInClause)
                             level.ItemIndex = i + 1;
-                        break;
-                    case SqlTokenKind.Quoted:
-                        if (i == level.ItemIndex && IsStandaloneStringLiteralItem(i))
-                            return true;
                         break;
                     case SqlTokenKind.Word:
                         if (IsWord(i, "CASE"))

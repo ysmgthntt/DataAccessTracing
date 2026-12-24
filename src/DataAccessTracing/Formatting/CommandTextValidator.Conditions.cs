@@ -14,15 +14,28 @@ namespace DataAccessTracing.Formatting
         // 段の中で AND と OR がそろえば混在を返し、段が終わってから条件の重複と矛盾を判定する。
         private IEnumerable<CommandTextIssue> FindConditionProblems()
         {
+            static bool IsAscii(string text)
+            {
+                foreach (char c in text)
+                {
+                    if (c > '\x7F')
+                        return false;
+                }
+                return true;
+            }
+
             // 数値 (符号と小数を含む) は decimal、文字列は引用符を含むテキスト、 TRUE / FALSE は bool として読む。
             // 修飾名の先頭の TRUE / FALSE (TRUE.A など) は、 TryReadReference と同じく識別子のためリテラルとしない。
             bool TryReadLiteral(ref int index, out object? value)
             {
                 value = null;
-                if (Is(index, SqlTokenKind.Quoted) && _commandText[_tokens[index].Start] == '\'')
+                bool isNational = IsWord(index, "N");
+                if (TryReadStringLiteral(ref index, out SqlToken literal))
                 {
-                    value = _commandText.Substring(_tokens[index].Start, _tokens[index].Length);
-                    index++;
+                    // SQL Server では、 N のない文字列はデータベースのコードページに変換され、表せない文字が ? になる。
+                    // N'a' と 'a' は同じ値とみなすが、 N'あ' と 'あ' は等しいとは限らないため、 ASCII 以外の文字を含む場合は N を残して区別する。
+                    string text = _commandText.Substring(literal.Start, literal.Length);
+                    value = isNational && !IsAscii(text) ? "N" + text : text;
                     return true;
                 }
                 if ((IsWord(index, "TRUE") || IsWord(index, "FALSE")) && !IsQualifierSeparator(index + 1))
@@ -339,20 +352,8 @@ namespace DataAccessTracing.Formatting
                 // 確実に違うと言えるよう、 ASCII だけの文字列を、末尾の空白を除き、大文字と小文字を区別せずに比べる。
                 // リテラルは引用符を含むため、閉じる引用符を除いてから末尾の空白を除く。
                 static bool AreDifferentStrings(string first, string second)
-                {
-                    static bool IsAscii(string text)
-                    {
-                        foreach (char c in text)
-                        {
-                            if (c > '\x7F')
-                                return false;
-                        }
-                        return true;
-                    }
-
-                    return IsAscii(first) && IsAscii(second)
+                    => IsAscii(first) && IsAscii(second)
                         && !string.Equals(first.Substring(0, first.Length - 1).TrimEnd(' '), second.Substring(0, second.Length - 1).TrimEnd(' '), StringComparison.OrdinalIgnoreCase);
-                }
             }
 
             Stack<ConditionLevel>? outer = null;

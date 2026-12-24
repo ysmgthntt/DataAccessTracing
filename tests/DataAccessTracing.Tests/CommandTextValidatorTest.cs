@@ -149,7 +149,9 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T ORDER BY 'CreatedAt' LIMIT 10",
                 "SELECT A FROM T ORDER BY 'CreatedAt' OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY",
                 "SELECT A FROM T ORDER BY F(1, 'a'), 'CreatedAt'",
-                "SELECT A FROM T ORDER BY CASE WHEN A = 1 THEN 'a' END, 'CreatedAt'");
+                "SELECT A FROM T ORDER BY CASE WHEN A = 1 THEN 'a' END, 'CreatedAt'",
+                "SELECT A FROM T ORDER BY N'CreatedAt' DESC",
+                "SELECT A FROM T ORDER BY N, (n'CreatedAt')");
         }
 
         [Fact]
@@ -162,6 +164,7 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T GROUP BY ('Category') HAVING COUNT(*) > 1",
                 "SELECT A FROM T GROUP BY ALL (('Category'))",
                 "SELECT A FROM T GROUP BY DISTINCT 'Category'",
+                "SELECT A FROM T GROUP BY ALL N'Category'",
                 "SELECT A FROM T GROUP BY 'Category' ORDER BY A",
                 "SELECT A FROM T GROUP BY A ORDER BY 'Category';");
         }
@@ -190,6 +193,8 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T ORDER BY 'a' + B",
                 "SELECT A FROM T ORDER BY ('a') || B",
                 "SELECT A FROM T ORDER BY ('a' || B)",
+                "SELECT A FROM T ORDER BY N, N.A, N DESC",
+                "SELECT A FROM T ORDER BY N'a' + B",
                 "SELECT A FROM T ORDER BY COALESCE(A, 'default')",
                 "SELECT A FROM T ORDER BY NULLIF(A, ''), B",
                 "SELECT A FROM T ORDER BY CASE WHEN A = 1 THEN 'a' ELSE 'b' END",
