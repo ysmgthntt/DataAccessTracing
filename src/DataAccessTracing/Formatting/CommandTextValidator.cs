@@ -18,6 +18,13 @@ namespace DataAccessTracing.Formatting
 
         private static readonly string[]?[] s_otherClauseWordsByFirstChar = GroupByFirstChar(s_otherClauseWords);
 
+        // 値と値の間に書く演算子の語。列名にもできるデータベースがある語 (LIKE など) を含むため、 IsInfixOperator で判定する。
+        private static readonly string[] s_infixOperatorWords =
+            ["AND", "OR", "XOR", "IS", "IN", "LIKE", "ILIKE", "GLOB", "REGEXP", "RLIKE", "MATCH", "ESCAPE", "BETWEEN", "DIV", "MOD"];
+
+        // CASE 式の中で、直後に値を書く語 (WHEN は s_conditionClauseWords に含む)。
+        private static readonly string[] s_caseOperandWords = ["CASE", "THEN", "ELSE"];
+
         // 結合の種類を表す語。 ON 句の直後に次の結合が続く場合 (ON T.A = T.A LEFT JOIN ...) の条件の終わりとする。
         private static readonly string[] s_joinModifierWords = ["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "STRAIGHT_JOIN"];
 
@@ -323,6 +330,75 @@ namespace DataAccessTracing.Formatting
         private bool IsConditionClauseWord(int index) => IsAnyWord(index, s_conditionClauseWords);
 
         private bool IsOtherClauseWord(int index) => IsAnyWord(index, s_otherClauseWordsByFirstChar) && !IsFromOfDistinctFrom(index);
+
+        // 句の始まり、演算子、 CASE の中の語などの直後で、値を書く位置か。
+        // この位置にある OFFSET、 LEFT、 END などの語は、句の始まりや CASE の終わりではなく、列 (T.A = Offset) か関数 (T.A = LEFT(T.B, 3))。
+        private bool IsOperandStart(int index)
+        {
+            int previous = index - 1;
+            // ? は、値を書く位置にあれば位置指定のパラメーターで、そうでなければ PostgreSQL の jsonb の演算子。
+            // . は、 0. のような数値の小数点でなければ、修飾名の区切り。
+            if (Is(previous, SqlTokenKind.Other))
+                return !(IsSymbol(previous, '?') && IsOperandStart(previous)) && !(IsSymbol(previous, '.') && IsDigits(previous - 1));
+            // T.Like や T.Not のように修飾した名前は、演算子などと同じ語でも列名。
+            if (IsSymbol(previous - 1, '.') && !IsDigits(previous - 2))
+                return false;
+            // 値の後の NOT (A NOT LIKE B) は、演算子の一部で、直後には値ではなく LIKE などを書く。
+            if (IsWord(previous, "NOT"))
+                return IsOperandStart(previous);
+            // DISTINCT と FROM は、 IS DISTINCT FROM B のほか、関数の引数 (COUNT(DISTINCT B)、 TRIM('x' FROM B) など) にもある。
+            return Is(previous, SqlTokenKind.OpenParenthesis) || Is(previous, SqlTokenKind.Comma)
+                || IsConditionClauseWord(previous) || IsAnyWord(previous, s_caseOperandWords)
+                || IsWord(previous, "DISTINCT") || IsWord(previous, "FROM") || IsInfixOperator(previous);
+        }
+
+        // 値を書く位置にある語 (ELSE Like END の Like など) は、演算子ではなく列名。
+        private bool IsInfixOperator(int index) => IsAnyWord(index, s_infixOperatorWords) && !IsOperandStart(index);
+
+        // CASE か BEGIN を閉じる END か。 End という名前の列 (T.End = 1、 MAX(End) など) と区別する。
+        private bool IsEndKeyword(int index) => IsWord(index, "END") && EndKeywordIndexes.Contains(index);
+
+        // END を含むコマンドテキストだけで必要なため、最初に使うときに作る。
+        private HashSet<int> EndKeywordIndexes => field ??= FindEndKeywords();
+
+        private HashSet<int> FindEndKeywords()
+        {
+            var indexes = new HashSet<int>();
+            // まだ閉じていない段が、 CASE (true) か括弧 (false) か。
+            var isCaseLevels = new Stack<bool>();
+            for (int i = 0; i < _tokens.Count; i++)
+            {
+                switch (_tokens[i].Kind)
+                {
+                    case SqlTokenKind.OpenParenthesis:
+                        isCaseLevels.Push(false);
+                        break;
+                    case SqlTokenKind.CloseParenthesis when isCaseLevels.Count > 0:
+                        isCaseLevels.Pop();
+                        break;
+                    case SqlTokenKind.Semicolon:
+                        isCaseLevels.Clear();
+                        break;
+                    case SqlTokenKind.Word when IsWord(i, "CASE"):
+                        isCaseLevels.Push(true);
+                        break;
+                    case SqlTokenKind.Word when IsWord(i, "END") && !IsOperandStart(i):
+                        // 括弧の直下の End は、列か別名 (MAX(End)、 (SELECT MAX(B) End FROM U) など)。
+                        // 括弧の外の別名 (SELECT MAX(B) End FROM U) は BEGIN を閉じる END と区別できないが、条件の外のため検出に影響しない。
+                        if (isCaseLevels.Count == 0)
+                        {
+                            indexes.Add(i);
+                        }
+                        else if (isCaseLevels.Peek())
+                        {
+                            isCaseLevels.Pop();
+                            indexes.Add(i);
+                        }
+                        break;
+                }
+            }
+            return indexes;
+        }
 
         // IS [NOT] DISTINCT FROM の FROM は、句の始まりではなく比較演算子の一部。
         private bool IsFromOfDistinctFrom(int index) => IsWord(index, "FROM") && IsWord(index - 1, "DISTINCT");

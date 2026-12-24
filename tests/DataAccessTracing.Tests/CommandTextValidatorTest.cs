@@ -93,6 +93,79 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DoesNotDetectProblemsCausedByColumnNamedEnd()
+        {
+            // 列名や別名の End で、括弧や CASE が終わったとみなさない。
+            AssertNotDetected(
+                "UPDATE T SET A = (SELECT B FROM U WHERE End = 1 AND C = 2) WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN End = 1 AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN B = 1 AND T.End = 2 AND C = 3 THEN End ELSE End END WHERE Id = @id",
+                "SELECT A FROM T WHERE A = 1 AND (End = 1 OR B = 2)",
+                "SELECT A FROM T WHERE A = 1 OR (T.End = 2 AND B = 2)",
+                "SELECT A FROM T ORDER BY COALESCE(End, 'x')",
+                "SELECT A FROM T ORDER BY COALESCE(T.End, @x, B)");
+        }
+
+        [Fact]
+        public void DetectsProblemsAfterColumnNamedEnd()
+        {
+            AssertSelfAssignmentInSetClause(
+                "UPDATE T SET A = (SELECT MAX(End) FROM U), Name = Name WHERE Id = @id",
+                "UPDATE T SET A = (SELECT MAX(U.End) FROM U), Name = Name WHERE Id = @id",
+                "UPDATE T SET A = (SELECT MAX(B) End FROM U), Name = Name WHERE Id = @id",
+                "UPDATE T SET A = CASE End WHEN 1 THEN End ELSE T.End END, Name = Name WHERE Id = @id");
+            AssertMixedAndOrWithoutParentheses(
+                "SELECT A FROM T WHERE End = 1 AND B = 2 OR C = 3",
+                "SELECT A FROM T WHERE CASE End WHEN 1 THEN End ELSE T.End END = 1 AND B = 2 OR C = 3");
+            AssertContradictoryCondition("SELECT A FROM T WHERE End = 1 AND End = 2");
+            AssertNullComparison("SELECT A FROM T WHERE B = (SELECT MAX(End) FROM U) AND C = NULL");
+            AssertStringLiteralInOrderOrGroupByClause("SELECT A FROM T ORDER BY (SELECT B FROM U WHERE End = 1 LIMIT 1), 'x'");
+        }
+
+        [Fact]
+        public void DoesNotTreatColumnNamedEndAfterOperatorWordAsEndOfCase()
+        {
+            AssertNotDetected(
+                "UPDATE T SET A = CASE WHEN A LIKE End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A NOT LIKE End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A LIKE B ESCAPE End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A GLOB End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A NOT REGEXP End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A MATCH End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A IS NOT End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A IS DISTINCT FROM End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A IS NOT DISTINCT FROM End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A MOD End = 1 AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN NOT End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN Like LIKE End AND B = 2 THEN 1 ELSE 0 END WHERE Id = @id");
+        }
+
+        [Fact]
+        public void TreatsEndAfterColumnNamedLikeOperatorWordAsEndOfCase()
+        {
+            // 値を書く位置にある Like などは、演算子ではなく列名。
+            AssertSelfAssignmentInSetClause(
+                "UPDATE T SET A = CASE WHEN A = 1 THEN B ELSE T.Like END, Name = Name WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A = 1 THEN B ELSE Like END, Name = Name WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A = 1 THEN B ELSE Escape END, Name = Name WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A = 1 THEN B ELSE C + Glob END, Name = Name WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A = 1 THEN B ELSE T.Not END, Name = Name WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN A = 1 THEN B ELSE T.Then END, Name = Name WHERE Id = @id");
+        }
+
+        [Fact]
+        public void TreatsEndAfterValueAsEndOfCaseOrBlock()
+        {
+            // ? や、小数点で終わる数値 (0.) の後の END は、演算子の後の列名ではなく CASE の終わり。
+            AssertMixedAndOrWithoutParentheses(
+                "SELECT A FROM T WHERE CASE WHEN B = ? THEN ? END = 1 AND C = 2 OR D = 3",
+                "SELECT A FROM T WHERE CASE WHEN B = 1 THEN 0. END = 1 AND C = 2 OR D = 3",
+                "SELECT A FROM T WHERE CASE WHEN B = 1 THEN (1) END = 1 AND C = 2 OR D = 3");
+            // BEGIN ... END の END で条件が終わり、次の IF の条件とは関係しない。
+            AssertNotDetected("IF @a = 1 BEGIN SELECT A FROM T WHERE B = 1 AND C = 2 END IF @b = 1 OR @c = 2 SELECT 1");
+        }
+
+        [Fact]
         public void DoesNotValidateCommandTextWithAmbiguousLiterals()
         {
             // バックスラッシュのエスケープや Oracle の q'...' は、方言によってリテラルの終わりが変わる。

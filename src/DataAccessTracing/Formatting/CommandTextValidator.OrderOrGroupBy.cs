@@ -126,7 +126,7 @@ namespace DataAccessTracing.Formatting
                             (outer ??= new()).Push(level);
                             level = OrderOrGroupByLevel.Outside;
                         }
-                        else if (IsWord(i, "END"))
+                        else if (IsEndKeyword(i))
                         {
                             if (outer is { Count: > 0 })
                                 level = outer.Pop();

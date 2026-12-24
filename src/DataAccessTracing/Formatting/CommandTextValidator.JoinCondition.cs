@@ -3,10 +3,8 @@ namespace DataAccessTracing.Formatting
 {
     internal sealed partial class CommandTextValidator
     {
-        // ON の条件の中で、列ではないと分かる語。演算子 (FROM は IS DISTINCT FROM の一部) と、リテラルに分ける。
-        // 列名にも使えるデータベースがある語 (ESCAPE など) は含めない。
-        private static readonly string[] s_conditionOperatorWords = ["AND", "OR", "NOT", "IS", "IN", "LIKE", "BETWEEN", "DISTINCT", "FROM"];
-        private static readonly string[] s_literalWords = ["NULL", "TRUE", "FALSE"];
+        // ON の条件の中で、列ではないと分かる語 (DISTINCT と FROM は IS DISTINCT FROM の一部)。値と値の間に書く演算子は、 IsInfixOperator で判定する。
+        private static readonly string[] s_nonColumnWords = ["NOT", "DISTINCT", "FROM", "NULL", "TRUE", "FALSE"];
 
         // 結合先のテーブルを一度も参照せず、ほかのテーブルの列同士を比べている結合の ON があるか。
         // ON をコピーして直し忘れた誤り (JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id など) で、結合先のすべての行と結合される。
@@ -114,7 +112,7 @@ namespace DataAccessTracing.Formatting
                         index += 2;
                     }
                     else if (Is(index, SqlTokenKind.Other) || Is(index, SqlTokenKind.Comma) || IsDigits(index)
-                        || IsAnyWord(index, s_conditionOperatorWords) || IsAnyWord(index, s_literalWords))
+                        || IsAnyWord(index, s_nonColumnWords) || IsInfixOperator(index))
                     {
                         index++;
                     }
@@ -152,12 +150,6 @@ namespace DataAccessTracing.Formatting
                         || ((IsConditionClauseWord(index) || IsOtherClauseWord(index) || IsAnyWord(index, s_joinModifierWords))
                             && !IsQualifierSeparator(index + 1)
                             && !IsOperandStart(index));
-
-                // ON か演算子の直後で、値を書く位置か。この位置にある OFFSET や LEFT などの語は、句や結合の始まりではなく、列 (T.A = Offset) か関数 (T.A = LEFT(T.B, 3))。
-                // ? は、値を書く位置にあれば位置指定のパラメーターで、そうでなければ PostgreSQL の jsonb の演算子。
-                bool IsOperandStart(int index)
-                    => IsWord(index - 1, "ON") || IsAnyWord(index - 1, s_conditionOperatorWords)
-                        || (Is(index - 1, SqlTokenKind.Other) && !(IsSymbol(index - 1, '?') && IsOperandStart(index - 1)));
             }
         }
     }

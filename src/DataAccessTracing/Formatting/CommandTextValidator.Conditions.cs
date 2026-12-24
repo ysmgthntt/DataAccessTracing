@@ -278,7 +278,7 @@ namespace DataAccessTracing.Formatting
                         level = new(isInCondition: false, isSimpleCase: !IsWord(i + 1, "WHEN"));
                         continue;
                     case SqlTokenKind.CloseParenthesis:
-                    case SqlTokenKind.Word when IsWord(i, "END"):
+                    case SqlTokenKind.Word when IsEndKeyword(i):
                         foreach (var reason in level.FindProblems())
                             yield return reason;
                         level = outer is { Count: > 0 } ? outer.Pop() : new(isInCondition: false);

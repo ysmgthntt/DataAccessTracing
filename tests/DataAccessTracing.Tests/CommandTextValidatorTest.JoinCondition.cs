@@ -36,6 +36,10 @@
                 "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id;",
                 "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id, W",
                 "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id WHERE V.A = 1",
+                "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id AND T.B > 0. WHERE V.A = 1",
+                "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id AND T.B NOT LIKE 'x!%' ESCAPE '!' WHERE V.A = 1",
+                "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id AND T.B GLOB 'x*'",
+                "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id AND T.B IS NOT DISTINCT FROM U.B",
                 "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id ORDER BY V.A",
                 "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id LEFT JOIN W ON W.Id = V.WId",
                 "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id JOIN W ON W.Id = V.WId",
@@ -187,6 +191,20 @@
         [Fact]
         public void DoesNotDetectJoinConditionWithUnqualifiedColumnNamedEscape()
             => AssertNotDetected("SELECT A FROM T JOIN V ON T.A = T.B AND T.C = Escape");
+
+        [Fact]
+        public void DoesNotDetectJoinConditionWithUnqualifiedColumnNamedLike()
+        {
+            // 値を書く位置にある Like は、演算子ではなく、結合先の列かもしれない。
+            AssertNotDetected(
+                "SELECT A FROM T JOIN V ON T.A = T.B AND T.C = Like",
+                "SELECT A FROM T JOIN V ON T.A = T.B AND Like = T.C",
+                "SELECT A FROM T JOIN V ON T.A = T.B AND (Like = T.C OR T.C = 1)",
+                "SELECT A FROM T JOIN V ON T.A = T.B AND COALESCE(T.C, Like) = 1",
+                "SELECT A FROM T JOIN V ON T.A = T.B AND ABS(DISTINCT Glob) = 1",
+                "SELECT A FROM T JOIN V ON T.A = T.B AND TRIM('x' FROM Glob) = 'a'",
+                "SELECT A FROM T JOIN V ON T.A = T.B AND SUBSTRING(T.C FROM Glob) = 'a'");
+        }
 
         [Fact]
         public void DoesNotDetectJoinConditionWithUnqualifiedColumnStartingWithDollarSign()
