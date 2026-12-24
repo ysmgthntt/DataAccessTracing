@@ -192,7 +192,7 @@ namespace DataAccessTracing.Formatting
                             level.ColumnIndex = i + 1;
                         break;
                     case SqlTokenKind.Word:
-                        if (IsWord(i, "CASE"))
+                        if (IsCaseKeyword(i))
                         {
                             (outer ??= new()).Push(level);
                             level = SetClauseLevel.Outside;

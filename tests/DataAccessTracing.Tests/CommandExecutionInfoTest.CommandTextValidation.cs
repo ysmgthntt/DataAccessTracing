@@ -260,6 +260,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForUnreachableWhenClause()
+        {
+            var info = CreateCommandExecutionInfo("SELECT CASE WHEN A >= 60 THEN 1 WHEN A >= 80 THEN 2 END FROM T", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForUnreachableWhenClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.UnreachableWhenClause, ex.Reason);
+            Assert.Equal($"A WHEN clause of a CASE expression is never reached because an earlier WHEN clause always matches first, such as WHEN A >= 60 followed by WHEN A >= 80. Check the conditions and their order. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionMessageForParameterInOrderOrGroupByClause()
         {
             var info = CreateCommandExecutionInfo("SELECT A FROM T ORDER BY @sort DESC", CommandType.Text, [],

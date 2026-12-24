@@ -38,6 +38,9 @@ namespace DataAccessTracing.Tests
         private static void AssertJoinConditionWithoutJoinedTable(params string[] commandTexts)
             => AssertReason(CommandTextIssue.JoinConditionWithoutJoinedTable, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertUnreachableWhenClause(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.UnreachableWhenClause, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertMissingWhereClause(params string[] commandTexts)
             => AssertReason(CommandTextIssue.MissingWhereClause, ParameterBindingMode.Named, commandTexts);
 
@@ -169,6 +172,19 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DoesNotTreatQualifiedColumnNamedCaseAsStartOfCase()
+        {
+            AssertContradictoryCondition("SELECT A FROM T WHERE T.Case = 1 AND A = 1 AND A = 2");
+            AssertNullComparison("SELECT A FROM T WHERE T.Case = 1 AND A = NULL");
+            AssertUnreachableWhenClause(
+                "SELECT CASE WHEN (T.Case = 1) THEN 1 WHEN (T.Case = 1) THEN 2 END FROM T",
+                "SELECT CASE WHEN A = 1 THEN (CASE WHEN (T.Case = 1) THEN 1 END) WHEN A = 1 THEN 2 END FROM T");
+            AssertSelfAssignmentInSetClause("UPDATE T SET B = T.Case, Name = Name WHERE Id = @id");
+            AssertStringLiteralInOrderOrGroupByClause("SELECT A FROM T GROUP BY T.Case, 'x'");
+            AssertNotDetected("SELECT CASE WHEN A = 1 THEN CASE WHEN (T.Case = 1) THEN 1 END WHEN (T.Case = 1) THEN 2 END FROM T");
+        }
+
+        [Fact]
         public void DoesNotValidateCommandTextWithAmbiguousLiterals()
         {
             // バックスラッシュのエスケープや Oracle の q'...' は、方言によってリテラルの終わりが変わる。
@@ -243,6 +259,9 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.SelfComparison },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND A = A", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.NullComparison, CommandTextIssue.UnreachableWhenClause, CommandTextIssue.MissingWhereClause },
+                CommandTextValidator.Validate("UPDATE T SET A = CASE WHEN B = NULL THEN 1 WHEN B = NULL THEN 2 END", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
                 new[] { CommandTextIssue.MissingWhereClause, CommandTextIssue.AndInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2", ParameterBindingMode.Named).ToArray());

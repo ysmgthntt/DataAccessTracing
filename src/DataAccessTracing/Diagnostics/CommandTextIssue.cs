@@ -84,6 +84,15 @@
         /// </remarks>
         JoinConditionWithoutJoinedTable,
 
+        /// <summary>
+        /// A WHEN clause of a CASE expression is never reached because an earlier WHEN clause always matches first, such as <c>WHEN A &gt;= 60 ... WHEN A &gt;= 80</c>.
+        /// </summary>
+        /// <remarks>
+        /// Repeated conditions, and ranges included in an earlier range, are reported. Ranges are checked only when both conditions are a single comparison with a numeric literal.
+        /// Conditions with positional parameters (<c>?</c>) or functions whose arguments contain no columns, such as <c>RAND()</c>, are not checked, because their values may differ each time.
+        /// </remarks>
+        UnreachableWhenClause,
+
         // ---- UPDATE / DELETE 文 ----
         /// <summary>
         /// An UPDATE or DELETE statement has no WHERE clause, so all rows may be affected.
