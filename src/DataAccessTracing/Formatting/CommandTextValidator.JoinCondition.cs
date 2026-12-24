@@ -24,12 +24,9 @@ namespace DataAccessTracing.Formatting
             // 引用符とスキーマ名を除いた名前。 Oracle のデータベースリンク (V@remote) は、 @ の前を名前とする。
             string GetName(int index)
             {
-                var token = _tokens[index];
-                string text = _commandText.Substring(token.Start, token.Length);
-                if (token.Kind == SqlTokenKind.Quoted)
-                    return text.Trim('"', '`', '[', ']');
-                int linkIndex = text.IndexOf('@', 1);
-                return linkIndex < 0 ? text : text.Substring(0, linkIndex);
+                string name = GetUnquotedName(index);
+                int linkIndex = Is(index, SqlTokenKind.Quoted) ? -1 : name.IndexOf('@', 1);
+                return linkIndex < 0 ? name : name.Substring(0, linkIndex);
             }
 
             // JOIN の直後から、テーブルか派生テーブル、別名、テーブルヒントの順に読み、 index を ON に進める。

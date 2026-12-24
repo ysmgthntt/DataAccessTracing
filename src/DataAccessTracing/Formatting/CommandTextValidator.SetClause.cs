@@ -11,6 +11,13 @@ namespace DataAccessTracing.Formatting
         // 列名にもできる (SQLite、 Oracle) が、修飾も引用もせずに値として書くと、列ではなく現在の日時になる語。
         private static readonly string[] s_currentDateTimeWords = ["CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "LOCALTIMESTAMP", "SYSTIMESTAMP"];
 
+        // 囲めば列名にできる ([User] など) が、修飾も引用もせずに値として書くと、列ではなく関数などの値になるデータベースがある語。
+        // 囲まずに列名にできるデータベース (MySQL の User など) では列のこともあるため、代入先が囲まれている場合だけ、列ではないとみなす。
+        // CASE は、 [CASE] = CASE WHEN ... の WHEN を、代入の終わりと間違えないために含む。
+        private static readonly string[] s_reservedValueWords =
+            ["DEFAULT", "CASE", "USER", "CURRENT_USER", "SESSION_USER", "SYSTEM_USER", "CURRENT_ROLE", "CURRENT_CATALOG", "CURRENT_SCHEMA",
+             "LOCALTIME", "SYSDATE", "SESSIONTIMEZONE", "DBTIMEZONE", "UTC_DATE", "UTC_TIME", "UTC_TIMESTAMP", "UID", "ROWNUM"];
+
         // UPDATE 文の SET 句の中の、括弧の外の AND、同じ列への複数回の代入、自分自身への代入を検出する。
         private IEnumerable<CommandTextIssue> FindSetClauseProblems()
         {
@@ -73,17 +80,39 @@ namespace DataAccessTracing.Formatting
                 return false;
             }
 
-            // 代入する値が、代入先と同じ列だけか (Name = Name)。
+            // 代入する値が、代入先と同じ列だけか (Name = Name)。囲みの違い ([Name] = Name) は、同じ列とみなす。
             // A = A + 1 のように続きがある式と、 A += A のような複合代入は除く。
-            bool IsSelfAssignment(string column, int operatorIndex)
+            bool IsSelfAssignment(int columnIndex, int operatorIndex)
             {
-                int index = operatorIndex + 1;
-                return IsSymbol(operatorIndex, '=')
-                    && (IsQualifierSeparator(index + 1) || !IsAnyWord(index, s_currentDateTimeWords))
-                    && TryReadReference(ref index, out string value)
-                    && value == column
-                    && IsEndOfAssignment(index);
+                int valueIndex = operatorIndex + 1;
+                int endIndex = valueIndex;
+                if (!IsSymbol(operatorIndex, '=') || IsReservedValue(columnIndex, valueIndex) || MayBeStringLiteral(columnIndex, valueIndex)
+                    || !TryReadColumnReference(ref endIndex, out _) || !IsEndOfAssignment(endIndex)
+                    || endIndex - valueIndex != operatorIndex - columnIndex)
+                    return false;
+
+                // 囲みの中の . ([A.B]) を修飾の区切りと混同しないよう、字句ごとに比べる。
+                for (int offset = 0; columnIndex + offset < operatorIndex; offset++)
+                {
+                    if (GetUnquotedName(columnIndex + offset) != GetUnquotedName(valueIndex + offset))
+                        return false;
+                }
+                return true;
             }
+
+            // 代入する値が、同じ名前の列があっても、列ではなく現在の日時や関数などの値になる語か。
+            bool IsReservedValue(int columnIndex, int valueIndex)
+                => !IsQualifierSeparator(valueIndex + 1)
+                    && (IsAnyWord(valueIndex, s_currentDateTimeWords)
+                        || (Is(columnIndex, SqlTokenKind.Quoted) && IsAnyWord(valueIndex, s_reservedValueWords)));
+
+            // 代入する値の "Name" が、列ではなく文字列かもしれないか (MySQL の既定の設定では文字列になる)。
+            // 代入先も " で囲まれているか、修飾されていれば ("T".Name)、文字列としては構文エラーになるため、列と分かる。
+            bool MayBeStringLiteral(int columnIndex, int valueIndex)
+                => IsDoubleQuoted(valueIndex) && !IsQualifierSeparator(valueIndex + 1) && !IsDoubleQuoted(columnIndex);
+
+            bool IsDoubleQuoted(int index)
+                => Is(index, SqlTokenKind.Quoted) && _commandText[_tokens[index].Start] == '"';
 
             // A AND B や A COLLATE X のように式が続く語と区別するため、句や文の始まりの語だけを代入の終わりとする。
             bool IsEndOfAssignment(int index)
@@ -127,7 +156,7 @@ namespace DataAccessTracing.Formatting
                 {
                     if (!level.TryAddAssignedColumn(assignedColumn))
                         yield return CommandTextIssue.DuplicateColumnInSetClause;
-                    if (!level.IsInUpsert && IsSelfAssignment(assignedColumn, i + 1))
+                    if (!level.IsInUpsert && IsSelfAssignment(level.ColumnIndex, i + 1))
                         yield return CommandTextIssue.SelfAssignmentInSetClause;
                     continue;
                 }

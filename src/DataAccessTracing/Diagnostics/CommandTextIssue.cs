@@ -119,7 +119,7 @@
         /// </summary>
         /// <remarks>
         /// Such an assignment does not change the value, so the prefix of a parameter (such as <c>@</c>) may be missing.
-        /// Column names are matched as written in the command text. <c>ON DUPLICATE KEY UPDATE</c> and <c>ON CONFLICT ... DO UPDATE</c> are not checked.
+        /// Column names are matched as written, except for quotation marks (<c>[Name] = Name</c>). <c>ON DUPLICATE KEY UPDATE</c> and <c>ON CONFLICT ... DO UPDATE</c> are not checked.
         /// If it is intended, such as to keep a timestamp column of MySQL unchanged, suppress the command with <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextHashes"/>
         /// or <see cref="DataAccessTracingOptions.ValidationSuppressedCallerMethods"/>.
         /// </remarks>

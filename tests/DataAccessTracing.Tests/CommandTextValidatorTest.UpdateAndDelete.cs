@@ -254,6 +254,93 @@
         }
 
         [Fact]
+        public void DetectsSelfAssignmentWithDifferentQuotationMarksInSetClause()
+        {
+            AssertSelfAssignmentInSetClause(
+                "UPDATE T SET [Name] = Name WHERE Id = @id",
+                "UPDATE T SET \"Name\" = Name WHERE Id = @id",
+                "UPDATE T SET `Name` = Name WHERE Id = @id",
+                "UPDATE T SET Name = [Name] WHERE Id = @id",
+                "UPDATE T SET \"Name\" = [Name] WHERE Id = @id",
+                "UPDATE T SET T.[Name] = T.Name WHERE Id = @id",
+                "UPDATE T SET [T].[Name] = T.Name WHERE Id = @id",
+                "UPDATE T SET T.Name = T.\"Name\" WHERE Id = @id",
+                "UPDATE T SET T.Name = \"T\".Name WHERE Id = @id",
+                "UPDATE T SET [Age] = @age, [Name] = Name WHERE Id = @id",
+                "UPDATE T SET \"a\"\"b\" = [a\"b] WHERE Id = @id",
+                "UPDATE T SET \"a]b\" = [a]]b] WHERE Id = @id",
+                "UPDATE T SET User = [User] WHERE Id = @id",
+                "UPDATE T SET User = User WHERE Id = @id",
+                "UPDATE T SET T.[User] = T.User WHERE Id = @id");
+        }
+
+        [Fact]
+        public void DoesNotDetectAssignmentsOfOtherValuesToQuotedColumnInSetClause()
+        {
+            AssertNotDetected(
+                "UPDATE T SET [Name] = @Name WHERE Id = @id",
+                "UPDATE T SET [Name] = 'Name' WHERE Id = @id",
+                "UPDATE T SET [Name] = name WHERE Id = @id",
+                "UPDATE T SET [Name] = T.Name WHERE Id = @id",
+                "UPDATE T SET [Name] = Name + 'x' WHERE Id = @id",
+                "UPDATE T SET [Upper] = Upper(Name) WHERE Id = @id",
+                "UPDATE T SET [CASE] = CASE WHEN A = 1 THEN 1 END WHERE Id = @id",
+                "INSERT INTO T (Id) VALUES (@id) ON DUPLICATE KEY UPDATE `Id` = Id");
+            // 囲みの中の . は、修飾の区切りではない。
+            AssertNotDetected("UPDATE T SET [Address.City] = Address.City FROM T JOIN Address ON T.Id = Address.Id");
+        }
+
+        [Fact]
+        public void DoesNotDetectAssignmentsOfParametersToQuotedColumnInSetClause()
+        {
+            AssertNotDetected(
+                "UPDATE T SET [@Name] = @Name WHERE Id = @id",
+                "UPDATE T SET [$1] = $1 WHERE Id = $2",
+                "UPDATE T SET [:Name] = :Name WHERE Id = :id");
+        }
+
+        [Fact]
+        public void DoesNotDetectAssignmentsOfDoubleQuotedStringInSetClause()
+        {
+            // MySQL の既定の設定では、 "Name" は列ではなく文字列。
+            AssertNotDetected(
+                "UPDATE T SET Name = \"Name\" WHERE Id = @id",
+                "UPDATE T SET `Name` = \"Name\" WHERE Id = @id",
+                "UPDATE T SET [Name] = \"Name\" WHERE Id = @id");
+        }
+
+        [Fact]
+        public void DoesNotTreatQuotationMarksInColumnNameAsEnclosingMarks()
+        {
+            // 外側の 1 組だけが囲みで、中の記号は列名の一部。
+            AssertNotDetected(
+                "UPDATE T SET \"[Name]\" = Name WHERE Id = @id",
+                "UPDATE T SET \"\"\"Name\"\"\" = Name WHERE Id = @id",
+                "UPDATE T SET \"Name]\" = Name WHERE Id = @id",
+                "UPDATE T SET [`Name`] = Name WHERE Id = @id");
+            // 閉じていない囲み。
+            AssertNotDetected(
+                "UPDATE T JOIN U ON T.Id = U.Id SET Name = \"",
+                "UPDATE T JOIN U ON T.Id = U.Id SET Name = [Name");
+        }
+
+        [Fact]
+        public void DoesNotDetectAssignmentsOfReservedValuesToQuotedColumnInSetClause()
+        {
+            // 囲まない右辺は、同じ名前の列ではなく、関数などの値になる。
+            AssertNotDetected(
+                "UPDATE T SET [DEFAULT] = DEFAULT WHERE Id = @id",
+                "UPDATE T SET [User] = User WHERE Id = @id",
+                "UPDATE T SET [CURRENT_USER] = CURRENT_USER, [SESSION_USER] = SESSION_USER, [SYSTEM_USER] = SYSTEM_USER WHERE Id = @id",
+                "UPDATE T SET [CURRENT_TIMESTAMP] = CURRENT_TIMESTAMP WHERE Id = @id",
+                "UPDATE T SET \"CURRENT_ROLE\" = CURRENT_ROLE, \"CURRENT_CATALOG\" = CURRENT_CATALOG, \"CURRENT_SCHEMA\" = CURRENT_SCHEMA WHERE Id = @id",
+                "UPDATE T SET \"LOCALTIME\" = LOCALTIME, \"LOCALTIMESTAMP\" = LOCALTIMESTAMP WHERE Id = @id",
+                "UPDATE T SET \"SYSDATE\" = SYSDATE, \"SESSIONTIMEZONE\" = SESSIONTIMEZONE, \"DBTIMEZONE\" = DBTIMEZONE WHERE Id = @id",
+                "UPDATE T SET \"UID\" = UID, \"ROWNUM\" = ROWNUM WHERE Id = @id",
+                "UPDATE T SET `UTC_DATE` = UTC_DATE, `UTC_TIME` = UTC_TIME, `UTC_TIMESTAMP` = UTC_TIMESTAMP WHERE Id = @id");
+        }
+
+        [Fact]
         public void DoesNotDetectAssignmentsOfOtherValuesInSetClause()
         {
             AssertNotDetected(

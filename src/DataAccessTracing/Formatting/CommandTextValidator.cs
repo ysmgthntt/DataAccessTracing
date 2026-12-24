@@ -260,6 +260,22 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
+        // 識別子の外側の囲み ("A"、 [A]、 `A`) を外した名前。
+        private string GetUnquotedName(int index)
+        {
+            SqlToken token = _tokens[index];
+            string text = _commandText.Substring(token.Start, token.Length);
+            if (token.Kind != SqlTokenKind.Quoted)
+                return text;
+
+            // 閉じていない囲みは、外さずにそのまま返す。
+            char close = text[0] == '[' ? ']' : text[0];
+            if (text.Length < 2 || text[text.Length - 1] != close)
+                return text;
+            // 囲みの中で二重にした記号 ("a""b"、 [a]]b]) は、 1 文字を表す。
+            return text.Substring(1, text.Length - 2).Replace(new string(close, 2), close.ToString());
+        }
+
         // 1 文字 (second が null) か 2 文字の記号を、比較演算子の文字列にする。比較演算子でなければ null を返す。
         // 字句ごとに文字列を作らないよう、文字で判定して定数を返す。
         // SQLite の == は = と同じ意味のため、 = にそろえる (ほかのデータベースではエラーになる)。
