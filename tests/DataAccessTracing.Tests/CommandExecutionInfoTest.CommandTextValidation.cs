@@ -260,6 +260,161 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForParameterInStringLiteral()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE N LIKE '%@name%'", CommandType.Text, [new TestParameter { ParameterName = "@name", Value = "abc" }],
+                nameof(CommandTextIssueExceptionMessageForParameterInStringLiteral), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.ParameterInStringLiteral, ex.Reason);
+            Assert.Equal($"A parameter name appears only inside a string literal, such as '@name' or '%@name%', so the value of the parameter is not used. Move the parameter outside the quotes. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        private static CommandTextIssue[] GetNotifiedIssues(string commandText, string[] parameterNames, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
+            CommandType commandType = CommandType.Text, CommandTextIssue[]? suppressedIssues = null)
+        {
+            var parameters = new TestParameterCollection();
+            foreach (var name in parameterNames)
+                parameters.Add(new TestParameter { ParameterName = name, Value = "abc" });
+            var notifications = new List<CommandTextIssue>();
+            var handler = new TestTraceHandler { CommandTextIssueDetected = details => notifications.Add(details.Reason) };
+            CreateCommandExecutionInfo(commandText, commandType, parameters, nameof(GetNotifiedIssues), handler, false, bindingMode,
+                isCommandTextValidationEnabled: true, validationSuppressedCommandTextIssues: suppressedIssues).Begin();
+            return notifications.ToArray();
+        }
+
+        private static void AssertParameterInStringLiteral(bool expected, string parameterName, params string[] commandTexts)
+        {
+            foreach (var commandText in commandTexts)
+            {
+                CommandTextIssue[] expectedIssues = expected ? [CommandTextIssue.ParameterInStringLiteral] : [];
+                Assert.True(expectedIssues.SequenceEqual(GetNotifiedIssues(commandText, [parameterName])), $"{parameterName}: {commandText}");
+            }
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInStringLiteral()
+        {
+            AssertParameterInStringLiteral(true, "@name",
+                "SELECT A FROM T WHERE N = '@name'",
+                "SELECT A FROM T WHERE N LIKE '%@name%'",
+                "SELECT A FROM T WHERE N LIKE N'@name%'",
+                // PostgreSQL の E'...' の中も、置き換えられない。
+                "SELECT A FROM T WHERE N LIKE E'%@name%'",
+                "SELECT A FROM T WHERE N = '@NAME'",
+                "SELECT A FROM T WHERE N = 'it''s @name'",
+                "INSERT INTO T (N) VALUES ('@name')",
+                "UPDATE T SET N = '@name' WHERE Id = 1",
+                // コメントの中の名前は、参照とみなさない。
+                "SELECT A FROM T WHERE N = '@name' -- @name",
+                "/* @name */ SELECT A FROM T WHERE N = '@name'",
+                // 列名や、名前の一部だけが同じもの。
+                "SELECT name FROM T WHERE name = '@name'",
+                "SELECT A FROM T WHERE N = '@name' AND M = @name2");
+            AssertParameterInStringLiteral(true, ":name", "SELECT A FROM T WHERE N = ':name'");
+            AssertParameterInStringLiteral(true, "$name", "SELECT A FROM T WHERE N = '$name'");
+            AssertParameterInStringLiteral(true, "?name", "SELECT A FROM T WHERE N = '?name'");
+            // 記号を付けずに登録した名前 (Dapper など)。
+            AssertParameterInStringLiteral(true, "name",
+                "SELECT A FROM T WHERE N = '@name'",
+                "SELECT A FROM T WHERE N = ':name'");
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInStringLiteralWhenOtherParametersAreReferenced()
+        {
+            CommandTextIssue[] issues = GetNotifiedIssues("SELECT A FROM T WHERE Id = @id AND N LIKE '%@name%' AND M = '@other'", ["@id", "@name"]);
+
+            Assert.Equal(new[] { CommandTextIssue.ParameterInStringLiteral }, issues);
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyParameterReferencedOutsideStringLiteral()
+        {
+            AssertParameterInStringLiteral(false, "@name",
+                "SELECT A FROM T WHERE N = @name",
+                "SELECT A FROM T WHERE N = @name AND M = '@name'",
+                "SELECT '@name' AS Label FROM T WHERE N = @NAME",
+                "SELECT A FROM T WHERE N LIKE '%' + @name + '%'",
+                "SELECT A FROM T WHERE M = '@name' AND N ='x'+@name",
+                "EXEC sp_executesql N'SELECT A FROM T WHERE N = @name', N'@name nvarchar(10)', @name",
+                // 同じ名前に別の記号を付けて参照できるプロバイダーがある。
+                "SELECT A FROM T WHERE N = :name AND M = '@name'",
+                "SELECT A FROM T WHERE N = ?name AND M = '@name'",
+                // 引用符付きの識別子は、文字列リテラルの外とみなす。
+                "SELECT A FROM T WHERE N = \"@name\" AND M = '@name'");
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyParameterReferencedInDollarQuotedString()
+        {
+            // PostgreSQL のドル引用は、文字列リテラルの外とみなす。引用の記号の $ は、名前に含めない。
+            AssertParameterInStringLiteral(false, "@name",
+                "SELECT '@name', $$ @name $$",
+                "SELECT '@name', $$@name$$",
+                "SELECT '@name', $tag$@name$tag$",
+                "SELECT $$@name$$, '@name'");
+            AssertParameterInStringLiteral(true, "@name",
+                "SELECT '@name', $$name$$",
+                "SELECT '@name', $$$$",
+                "SELECT '@name', $name$x$name$");
+        }
+
+        [Fact]
+        public void CommandTextValidationDistinguishesCaseOfParameterInStringLiteralInNamedCaseSensitiveMode()
+        {
+            const string commandText = "SELECT '@name', @NAME";
+
+            Assert.Equal(new[] { CommandTextIssue.ParameterInStringLiteral }, GetNotifiedIssues(commandText, ["@name", "@NAME"], ParameterBindingMode.NamedCaseSensitive));
+            Assert.Empty(GetNotifiedIssues(commandText, ["@NAME"], ParameterBindingMode.NamedCaseSensitive));
+            Assert.Empty(GetNotifiedIssues(commandText, ["@name"], ParameterBindingMode.Named));
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyStringLiteralWithoutParameterName()
+        {
+            AssertParameterInStringLiteral(false, "@name",
+                "SELECT A FROM T WHERE N LIKE '%@gmail%'",
+                "SELECT A FROM T WHERE N = '@names'",
+                "SELECT A FROM T WHERE N = '@@name'",
+                "SELECT A FROM T WHERE N = 'name'",
+                "SELECT A FROM T WHERE N = ''",
+                "SELECT A FROM T WHERE N = '@'",
+                "SELECT A FROM T WHERE N = @ OR N = '",
+                // コメントの中だけにある名前は、条件を一時的に外しただけのことが多い。
+                "SELECT A FROM T -- WHERE N = @name",
+                "SELECT A FROM T -- WHERE N = '@name'",
+                "SELECT A FROM T /* WHERE N = '@name' */",
+                // バックスラッシュのエスケープは、方言によってリテラルの終わりが変わる。
+                "SELECT A FROM T WHERE N = 'a\\'@name'");
+            Assert.Empty(GetNotifiedIssues("SELECT A FROM T WHERE N = '@name'", []));
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInStringLiteralOnlyInNamedMode()
+        {
+            const string commandText = "SELECT A FROM T WHERE N = ':name'";
+
+            Assert.Equal(new[] { CommandTextIssue.ParameterInStringLiteral }, GetNotifiedIssues(commandText, [":name"], ParameterBindingMode.NamedCaseSensitive));
+            Assert.Empty(GetNotifiedIssues(commandText, [":NAME"], ParameterBindingMode.NamedCaseSensitive));
+            Assert.Empty(GetNotifiedIssues(commandText, [":name"], ParameterBindingMode.Positional));
+            Assert.Empty(GetNotifiedIssues(commandText, [":name"], ParameterBindingMode.OraclePositional));
+            Assert.Empty(GetNotifiedIssues(commandText, [":name"], commandType: CommandType.StoredProcedure));
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInStringLiteralAfterOtherIssues()
+        {
+            const string commandText = "SELECT A FROM T WHERE N = '@name' AND 1 = 1";
+
+            Assert.Equal(new[] { CommandTextIssue.AlwaysTrueCondition }, GetNotifiedIssues(commandText, ["@name"]));
+            Assert.Equal(new[] { CommandTextIssue.ParameterInStringLiteral },
+                GetNotifiedIssues(commandText, ["@name"], suppressedIssues: [CommandTextIssue.AlwaysTrueCondition]));
+            Assert.Empty(GetNotifiedIssues(commandText, ["@name"],
+                suppressedIssues: [CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.ParameterInStringLiteral]));
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionThrowsWhenDetailsIsNull()
         {
             Assert.Throws<ArgumentNullException>("details", () => new CommandTextIssueException(null!));

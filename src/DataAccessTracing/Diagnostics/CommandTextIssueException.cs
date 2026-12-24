@@ -53,6 +53,7 @@ namespace DataAccessTracing.Diagnostics
                 CommandTextIssue.DuplicateColumnInSetClause => "A SET clause of an UPDATE statement assigns the same column more than once.",
                 CommandTextIssue.StringLiteralInOrderOrGroupByClause => "An ORDER BY or GROUP BY clause contains a standalone string literal. Use a column name instead of a single-quoted string.",
                 CommandTextIssue.ParameterInOrderOrGroupByClause => "An ORDER BY or GROUP BY clause contains a standalone parameter, which is treated as a value, not as a column name. Write the column name in the command text instead.",
+                CommandTextIssue.ParameterInStringLiteral => "A parameter name appears only inside a string literal, such as '@name' or '%@name%', so the value of the parameter is not used. Move the parameter outside the quotes.",
                 _ => $"A command text issue was detected ({details.Reason}).",
             };
             // ValidationSuppressedCommandTextHashes に指定するハッシュ。

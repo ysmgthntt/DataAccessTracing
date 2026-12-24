@@ -42,20 +42,24 @@ namespace DataAccessTracing.Formatting
         // ParameterBindingMode によって結果が変わるため、最後に使ったモードの結果だけを持つ (1 つのアプリケーションでは、ふつう 1 つのモードだけを使う)。
         private ValidationResult? _validationResult;
 
-        // 書き方の誤りの理由を、 CommandTextValidator.Validate が返す順に並べたもの。
-        internal CommandTextIssue[] GetIssues(ParameterBindingMode bindingMode)
+        internal ValidationResult GetValidationResult(ParameterBindingMode bindingMode)
         {
             ValidationResult? result = _validationResult;
             if (result is null || result.BindingMode != bindingMode)
-                _validationResult = result = new(bindingMode, CommandTextValidator.Validate(_commandText, bindingMode).ToArray());
-            return result.Issues;
+                _validationResult = result = new(_commandText, bindingMode);
+            return result;
         }
 
         // モードと結果の組み合わせがほかのスレッドから食い違って見えないよう、 1 つの参照で差し替える。
-        private sealed class ValidationResult(ParameterBindingMode bindingMode, CommandTextIssue[] issues)
+        internal sealed class ValidationResult(string commandText, ParameterBindingMode bindingMode)
         {
-            public ParameterBindingMode BindingMode { get; } = bindingMode;
-            public CommandTextIssue[] Issues { get; } = issues;
+            internal ParameterBindingMode BindingMode { get; } = bindingMode;
+
+            // 書き方の誤りの理由を、 CommandTextValidator.Validate が返す順に並べたもの。
+            internal CommandTextIssue[] Issues => field ??= CommandTextValidator.Validate(commandText, BindingMode).ToArray();
+
+            // パラメーターを登録したコマンドでだけ使う。ほとんどのコマンドテキストでは空になる。
+            internal string[] NamesOnlyInStringLiterals => field ??= CommandTextValidator.FindNamesOnlyInStringLiterals(commandText, BindingMode);
         }
 #endif
     }

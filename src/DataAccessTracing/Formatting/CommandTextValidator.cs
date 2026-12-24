@@ -65,7 +65,7 @@ namespace DataAccessTracing.Formatting
         // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
         internal static IEnumerable<CommandTextIssue> Validate(string commandText, ParameterBindingMode bindingMode)
         {
-            if (!HasRequiredWord(commandText))
+            if (!HasRequiredWord(commandText) || !TryTokenize(commandText, out List<SqlToken> tokens))
                 yield break;
 
             static bool HasRequiredWord(string text)
@@ -76,24 +76,6 @@ namespace DataAccessTracing.Formatting
                         return true;
                 }
                 return false;
-            }
-
-            List<SqlToken> tokens = SqlTokenizer.Tokenize(commandText);
-
-            // 方言によって字句の区切りが変わる場合は、文字列やコメントの中を条件と誤認しないよう検証しない。
-            // コメント自体も検査するため、空白とコメントを取り除く前の字句を使う。
-            // 入れ子のコメント (/* /* */ */) は、 PostgreSQL や SQL Server では入れ子になるが、 MySQL や Oracle では最初の */ で終わる。
-            // 単独の # は MySQL では行末までのコメントになる (PostgreSQL では演算子)。 #T (SQL Server の一時テーブル) は 1 つの語になるため該当しない。
-            for (int i = 0; i < tokens.Count; i++)
-            {
-                var token = tokens[i];
-                if (SqlTokenizer.IsAmbiguousLiteral(commandText, tokens, i))
-                    yield break;
-                if (token.Kind == SqlTokenKind.Comment && commandText[token.Start] == '/'
-                    && commandText.IndexOf("/*", token.Start + 2, token.Length - 2, StringComparison.Ordinal) >= 0)
-                    yield break;
-                if (token.Kind == SqlTokenKind.Word && token.Length == 1 && commandText[token.Start] == '#')
-                    yield break;
             }
 
             // 空白とコメントは条件の判定に関係しないため除く。 <> や小数のように複数の字句からなるものは、位置が隣接しているかで判定する。
@@ -112,6 +94,27 @@ namespace DataAccessTracing.Formatting
                 yield return reason;
             foreach (var reason in validator.FindOrderOrGroupByProblems())
                 yield return reason;
+        }
+
+        // コマンドテキストを、空白とコメントを含む字句に分ける。
+        // 方言によって字句の区切りが変わる場合は、文字列やコメントの中を条件などと誤認しないよう、検証の対象外として false を返す。
+        // 入れ子のコメント (/* /* */ */) は、 PostgreSQL や SQL Server では入れ子になるが、 MySQL や Oracle では最初の */ で終わる。
+        // 単独の # は MySQL では行末までのコメントになる (PostgreSQL では演算子)。 #T (SQL Server の一時テーブル) は 1 つの語になるため該当しない。
+        private static bool TryTokenize(string commandText, out List<SqlToken> tokens)
+        {
+            tokens = SqlTokenizer.Tokenize(commandText);
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                var token = tokens[i];
+                if (SqlTokenizer.IsAmbiguousLiteral(commandText, tokens, i))
+                    return false;
+                if (token.Kind == SqlTokenKind.Comment && commandText[token.Start] == '/'
+                    && commandText.IndexOf("/*", token.Start + 2, token.Length - 2, StringComparison.Ordinal) >= 0)
+                    return false;
+                if (token.Kind == SqlTokenKind.Word && token.Length == 1 && commandText[token.Start] == '#')
+                    return false;
+            }
+            return true;
         }
 
         private bool Is(int index, SqlTokenKind kind) => index >= 0 && index < _tokens.Count && _tokens[index].Kind == kind;

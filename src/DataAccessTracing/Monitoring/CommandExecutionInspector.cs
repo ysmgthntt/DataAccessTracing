@@ -121,15 +121,48 @@ namespace DataAccessTracing.Monitoring
                 || suppression.AreAllCommandTextIssuesSuppressed
                 || suppression.AreAllReasonsSuppressedByCallerMethod(info.CallerMethod))
                 return;
+            var result = info.Analysis.GetValidationResult(context.ParameterBindingMode);
             // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を調べる。通知は最初の 1 つだけとする。
-            foreach (var reason in info.Analysis.GetIssues(context.ParameterBindingMode))
+            foreach (var reason in result.Issues)
             {
-                if (!suppression.IsSuppressed(info, reason))
-                {
-                    context.TraceHandler.OnCommandTextIssueDetected(new CommandTextIssueDetails(info, reason));
+                if (TryNotify(reason))
                     return;
-                }
             }
+            if (HasParameterInStringLiteral())
+                TryNotify(CommandTextIssue.ParameterInStringLiteral);
+
+            bool TryNotify(CommandTextIssue reason)
+            {
+                if (suppression.IsSuppressed(info, reason))
+                    return false;
+                context.TraceHandler.OnCommandTextIssueDetected(new CommandTextIssueDetails(info, reason));
+                return true;
+            }
+
+            // 登録済みのパラメーターの名前が、文字列リテラルの中だけにあるか。引用符の中は置き換えられず、パラメーターの値は使われない。
+            // 位置指定では、名前ではなく順番で対応させるため対象外とする。
+            bool HasParameterInStringLiteral()
+            {
+                if (context.ParameterBindingMode is not (ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive)
+                    || info.ParameterCollection is not { Count: > 0 }
+                    || result.NamesOnlyInStringLiterals is not { Length: > 0 } names)
+                    return false;
+
+                foreach (ParameterInfo parameter in info.ExpansionParameters)
+                {
+                    foreach (var name in names)
+                    {
+                        if (IsNameOf(parameter, name))
+                            return true;
+                    }
+                }
+                return false;
+            }
+
+            // 記号を付けずに登録した名前 (Dapper など) は、展開と同じく @ と : の後の名前に対応させる。
+            bool IsNameOf(ParameterInfo parameter, string name)
+                => string.Equals(name, parameter.ParameterName, context.ParameterNameComparison)
+                    || (name[0] is '@' or ':' && string.Equals(name.Substring(1), parameter.ParameterName, context.ParameterNameComparison));
         }
 #endif
 

@@ -10,12 +10,14 @@ namespace DataAccessTracing.Tests
         [Fact]
         public void SameInstanceIsAnalyzedOnce()
         {
-            string commandText = "SELECT A FROM T WHERE Id = 1 AND 1 = 1";
+            string commandText = "SELECT A FROM T WHERE Id = 1 AND 1 = 1 AND N = '@name'";
             var analysis = CommandTextAnalysis.Get(commandText);
 
             Assert.Same(analysis, CommandTextAnalysis.Get(commandText));
             Assert.Same(analysis.Shape, analysis.Shape);
-            Assert.Same(analysis.GetIssues(ParameterBindingMode.Named), analysis.GetIssues(ParameterBindingMode.Named));
+            Assert.Same(analysis.GetValidationResult(ParameterBindingMode.Named).Issues, analysis.GetValidationResult(ParameterBindingMode.Named).Issues);
+            Assert.Equal(new[] { "@name" }, analysis.GetValidationResult(ParameterBindingMode.Named).NamesOnlyInStringLiterals);
+            Assert.Same(analysis.GetValidationResult(ParameterBindingMode.Named).NamesOnlyInStringLiterals, analysis.GetValidationResult(ParameterBindingMode.Named).NamesOnlyInStringLiterals);
         }
 
         [Fact]
@@ -36,7 +38,7 @@ namespace DataAccessTracing.Tests
                 string commandText = string.Concat("SELECT A FROM T WHERE 1 = 1 AND Id = ", Guid.NewGuid().ToString("N"));
                 var analysis = CommandTextAnalysis.Get(commandText);
                 Assert.NotEmpty(analysis.Shape.Literals);
-                Assert.NotEmpty(analysis.GetIssues(ParameterBindingMode.Named));
+                Assert.NotEmpty(analysis.GetValidationResult(ParameterBindingMode.Named).Issues);
                 return [new WeakReference(commandText), new WeakReference(analysis)];
             }
         }
@@ -67,9 +69,9 @@ namespace DataAccessTracing.Tests
             // OraclePositional では、同じ名前のプレースホルダーにも別々の値が割り当てられるため、同じ値同士の比較にならない。
             var analysis = CommandTextAnalysis.Get("SELECT A FROM T WHERE :p = :p");
 
-            Assert.Equal(new[] { CommandTextIssue.SelfComparison }, analysis.GetIssues(ParameterBindingMode.Named));
-            Assert.Empty(analysis.GetIssues(ParameterBindingMode.OraclePositional));
-            Assert.Equal(new[] { CommandTextIssue.SelfComparison }, analysis.GetIssues(ParameterBindingMode.Named));
+            Assert.Equal(new[] { CommandTextIssue.SelfComparison }, analysis.GetValidationResult(ParameterBindingMode.Named).Issues);
+            Assert.Empty(analysis.GetValidationResult(ParameterBindingMode.OraclePositional).Issues);
+            Assert.Equal(new[] { CommandTextIssue.SelfComparison }, analysis.GetValidationResult(ParameterBindingMode.Named).Issues);
         }
 
         [Fact]
@@ -80,7 +82,7 @@ namespace DataAccessTracing.Tests
             // 抑止された理由の次の理由を通知できるよう、最初の 1 つだけでなくすべて持つ。
             Assert.Equal(
                 new[] { CommandTextIssue.MissingWhereClause, CommandTextIssue.AndInSetClause },
-                CommandTextAnalysis.Get(commandText).GetIssues(ParameterBindingMode.Named));
+                CommandTextAnalysis.Get(commandText).GetValidationResult(ParameterBindingMode.Named).Issues);
         }
     }
 }

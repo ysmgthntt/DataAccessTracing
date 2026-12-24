@@ -250,7 +250,8 @@ namespace DataAccessTracing.Formatting
             static bool HasPrefix(string name) => name[0] == '$' || !SqlTokenizer.IsIdentifierCharacter(name[0]);
         }
 
-        private static bool IsPartOfPrecedingWord(char preceding, char prefix)
+        // prefix の文字が、名前の始まりではなく、直前の文字から続く語の一部 (@@ROWCOUNT、 x::int、 total$id など) か。
+        internal static bool IsPartOfPrecedingWord(char preceding, char prefix)
             => SqlTokenizer.IsIdentifierCharacter(prefix) ? SqlTokenizer.IsIdentifierCharacter(preceding) : preceding == prefix;
 
         // position にパラメーターがあれば、コマンドテキスト上の長さを返す。なければ 0 を返す。

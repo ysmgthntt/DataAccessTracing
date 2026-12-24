@@ -134,5 +134,17 @@
         /// The ORDER BY of a window, such as <c>OVER (ORDER BY @x)</c>, is not reported.
         /// </remarks>
         ParameterInOrderOrGroupByClause,
+
+        // ---- パラメーター ----
+        // 登録済みのパラメーターとの照合が必要なため、 CommandTextValidator.Validate ではなく CommandExecutionInspector で、ほかの理由の後に判定する。
+        /// <summary>
+        /// The name of a parameter appears only inside a string literal, such as <c>N = '@name'</c> or <c>N LIKE '%@name%'</c>.
+        /// </summary>
+        /// <remarks>
+        /// A name inside a string literal is plain text, so the value of the parameter is not used, and many providers do not report an error.
+        /// Only parameters added to the command are checked, and only in named mode.
+        /// A parameter whose name also appears outside string literals and comments is not reported.
+        /// </remarks>
+        ParameterInStringLiteral,
     }
 }
