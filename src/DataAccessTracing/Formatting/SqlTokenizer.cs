@@ -1,4 +1,6 @@
-﻿namespace DataAccessTracing.Formatting
+﻿using System.Globalization;
+
+namespace DataAccessTracing.Formatting
 {
     // OpenParenthesis / CloseParenthesis には、 ( ) のほかに ARRAY[...] の角かっこも含む。
     internal enum SqlTokenKind { Whitespace, Word, Quoted, Comment, OpenParenthesis, CloseParenthesis, Comma, Semicolon, Other }
@@ -19,7 +21,7 @@
         internal static List<SqlToken> Tokenize(string sql)
         {
             static bool IsWordCharacter(char character)
-                => character == '@' || CommandTextExpansion.IsIdentifierCharacter(character);
+                => character == '@' || IsIdentifierCharacter(character);
 
             // 閉じる文字を 2 つ重ねたものはエスケープとして読み飛ばす。閉じていない場合は末尾までとする。
             static int SkipQuoted(string sql, int start, char close)
@@ -144,6 +146,14 @@
             }
             return tokens;
         }
+
+        // 名前の続きになり得る文字。英字・数字・結合文字と _ $ # (Oracle の識別子の規則) を対象とする。
+        // CommandTextExpansion でも、パラメーターの名前の区切りを同じ規則で判定するために使う。
+        internal static bool IsIdentifierCharacter(char character)
+            => character is '_' or '$' or '#' || char.GetUnicodeCategory(character) is
+                UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or
+                UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark or
+                UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.DecimalDigitNumber;
 
         // 方言によって終わりが変わり、正しく区切れているか判断できないリテラルか。
         // バックスラッシュで引用符をエスケープする方言 (MySQL、 PostgreSQL の E'...') と、 Oracle の q'[...]' が該当する。

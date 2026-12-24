@@ -1,0 +1,235 @@
+﻿using System.Collections;
+using System.Data;
+using System.Globalization;
+using System.Text;
+
+namespace DataAccessTracing.Formatting
+{
+    // パラメーターの値を SQL の書き方の文字列にする。マスキングは行わないため、必要な場合は呼び出し側で判定する。
+    internal static class ParameterValueFormatter
+    {
+        // 展開後の SQL はそのまま実行できることを優先し、カルチャに依存しない書式にする。
+        // 日付は InvariantCulture だと米国式になるため ISO 8601 形式にする。小数部が 0 の場合は省略する。
+        // quote が true の場合は、文字列や日付を SQL リテラルとして ' で囲み、 ' をエスケープする。
+        internal static string Format(object? value, DbType dbType, bool quote)
+        {
+            if (value is null or DBNull)
+                return "NULL";
+
+            if (value is byte[] bytes)
+                return FormatBinary(bytes);
+
+            if (value is IList list)
+                return FormatArray(list, quote);
+
+            bool isQuotedType = value is Guid || dbType is
+                DbType.String or
+                DbType.StringFixedLength or
+                DbType.AnsiString or
+                DbType.AnsiStringFixedLength or
+                DbType.Date or
+                DbType.Time or
+                DbType.DateTime or
+                DbType.DateTime2 or
+                DbType.DateTimeOffset or
+                DbType.Guid;
+
+            if (!isQuotedType && value is Enum enumValue)
+                return $"{FormatEnumUnderlyingValue(enumValue)}/*{enumValue}*/";
+
+            var text = value switch
+            {
+                DateTime v => v.ToString(dbType switch
+                {
+                    DbType.Date => "yyyy-MM-dd",
+                    DbType.Time => "HH:mm:ss.FFFFFFF",
+                    _ => "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+                }, CultureInfo.InvariantCulture),
+                DateTimeOffset v => v.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture),
+#if NET
+                DateOnly v => v.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                TimeOnly v => v.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
+#endif
+                IFormattable v => v.ToString(null, CultureInfo.InvariantCulture),
+                _ => value.ToString(),
+            } ?? "";
+
+            return quote && isQuotedType ? "'" + text.Replace("'", "''") + "'" : text;
+
+            // バイナリは SQL Server のリテラルと同じ 0x 形式の 16 進数にする。
+            // 大きなデータでログがあふれないよう、 MaxBinaryDisplayLength バイトを超える部分は省略し、全体の長さをコメントで示す。
+            static string FormatBinary(byte[] bytes)
+            {
+                const int MaxBinaryDisplayLength = 32;
+                const string HexChars = "0123456789ABCDEF";
+
+                int length = Math.Min(bytes.Length, MaxBinaryDisplayLength);
+                var sb = new StringBuilder(2 + length * 2 + 32);
+                sb.Append("0x");
+                for (int i = 0; i < length; i++)
+                {
+                    byte b = bytes[i];
+                    sb.Append(HexChars[b >> 4]).Append(HexChars[b & 0xF]);
+                }
+                if (bytes.Length > MaxBinaryDisplayLength)
+                    sb.Append(".../*").Append(bytes.Length.ToString(CultureInfo.InvariantCulture)).Append(" bytes*/");
+                return sb.ToString();
+            }
+
+            // Convert.ToInt32 だと long, uint, ulong などを基になる型とする enum で OverflowException が発生するため、基になる型のまま文字列化する。
+            static string? FormatEnumUnderlyingValue(Enum value)
+            {
+                var underlyingValue = Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture);
+                return ((IFormattable)underlyingValue).ToString(null, CultureInfo.InvariantCulture);
+            }
+        }
+
+        // 配列をパラメーターに渡せるのは主に PostgreSQL のため、PostgreSQL の配列の書き方 (ARRAY[1, 2]) にする。
+        // 要素の DbType はわからないため、要素の型から引用符で囲むかを決める。
+        // 遅延評価のシーケンスを列挙しないよう、IList (配列や List<T>) だけを対象にする。
+        // 日時や Guid の配列は ARRAY['...'] だと text[] になり、列と比較できないため、Npgsql の既定の型で配列全体を型変換する。
+        // 型は最初の null でない要素から決める。PostgreSQL の配列の型は次元数を持たないため、入れ子の配列でも外側だけを型変換する。
+        // 空やすべての要素が null の配列は、ARRAY[] では型が決まらず、ARRAY[NULL] では text[] になるため、文字列の形 ('{}' や '{NULL}') にする。
+        // 比較の相手がない場所 (cardinality(...) など) でも型が決まるよう、配列や List<T> の宣言された要素の型で型変換する。
+        // UTC の日時は、セッションのタイムゾーンで解釈されないよう +00 を付ける。
+        private static string FormatArray(IList list, bool quote)
+        {
+            var firstValue = FindFirstValue(list);
+            string text;
+            string? typeName;
+            if (firstValue is null)
+            {
+                text = Quote(FormatNullElements(list));
+                typeName = GetDeclaredElementType(list.GetType()) is { } elementType ? GetPostgreSqlTypeName(elementType) : null;
+            }
+            else
+            {
+                text = FormatElements(list);
+                typeName = firstValue is DateTime { Kind: DateTimeKind.Utc } ? "timestamptz" : GetQuotedPostgreSqlTypeName(firstValue.GetType());
+            }
+            return quote && typeName is not null ? text + "::" + typeName + "[]" : text;
+
+            string Quote(string value) => quote ? "'" + value + "'" : value;
+
+            string FormatElements(IList elements)
+            {
+                if (elements.Count == 0)
+                    return Quote("{}");
+
+                var sb = new StringBuilder("ARRAY[");
+                string separator = "";
+                foreach (var element in elements)
+                {
+                    sb.Append(separator).Append(element switch
+                    {
+                        IList inner and not byte[] => FormatElements(inner),
+                        DateTime { Kind: DateTimeKind.Utc } utc => Quote(utc.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture) + "+00"),
+                        TimeSpan span => Quote(FormatInterval(span)),
+                        _ => Format(element, GetElementDbType(element), quote),
+                    });
+                    separator = ", ";
+                }
+                return sb.Append(']').ToString();
+            }
+
+            static object? FindFirstValue(IList elements)
+            {
+                foreach (var element in elements)
+                {
+                    if (element is IList inner and not byte[])
+                    {
+                        if (FindFirstValue(inner) is { } innerValue)
+                            return innerValue;
+                    }
+                    else if (element is not (null or DBNull))
+                    {
+                        return element;
+                    }
+                }
+                return null;
+            }
+
+            static string FormatNullElements(IList elements)
+            {
+                var sb = new StringBuilder("{");
+                string separator = "";
+                foreach (var element in elements)
+                {
+                    sb.Append(separator).Append((element is IList inner and not byte[]) ? FormatNullElements(inner) : "NULL");
+                    separator = ", ";
+                }
+                return sb.Append('}').ToString();
+            }
+
+            // 配列や List<T> の宣言された要素の型。入れ子の配列は内側までたどり、null 許容型は基になる型にする。わからない場合は null を返す。
+            static Type? GetDeclaredElementType(Type listType)
+            {
+                Type? type = listType;
+                while (type is not null && type != typeof(byte[]) && typeof(IList).IsAssignableFrom(type))
+                {
+                    type = type.IsArray ? type.GetElementType()
+                        : type.IsGenericType && type.GetGenericArguments() is { Length: 1 } arguments ? arguments[0]
+                        : null;
+                }
+                return type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
+            }
+
+            // 値がない配列で、要素の型から決める PostgreSQL の型。値の UTC かどうかはわからないため、DateTime は timestamp にする。
+            static string? GetPostgreSqlTypeName(Type type)
+                => GetQuotedPostgreSqlTypeName(type) ?? (type.IsEnum ? null : Type.GetTypeCode(type) switch
+                {
+                    TypeCode.Int16 => "smallint",
+                    TypeCode.Int32 => "integer",
+                    TypeCode.Int64 => "bigint",
+                    TypeCode.Decimal => "numeric",
+                    TypeCode.Single => "real",
+                    TypeCode.Double => "double precision",
+                    TypeCode.Boolean => "boolean",
+                    TypeCode.String => "text",
+                    _ => null,
+                });
+
+            // 値を引用符で囲む型のうち、text[] にならないよう型変換が必要な型の PostgreSQL の型。それ以外は null を返す。
+            static string? GetQuotedPostgreSqlTypeName(Type type)
+                => type == typeof(DateTime) ? "timestamp"
+                    : type == typeof(DateTimeOffset) ? "timestamptz"
+                    : type == typeof(Guid) ? "uuid"
+                    : type == typeof(TimeSpan) ? "interval"
+#if NET
+                    : type == typeof(DateOnly) ? "date"
+                    : type == typeof(TimeOnly) ? "time"
+#endif
+                    : null;
+
+            // PostgreSQL の interval は 1.02:03:04 の形式の日数を正しく解釈しないため、日数を空白で区切る (1 02:03:04)。
+            // 負の値は、日数と時刻のそれぞれに符号を付ける (-1 -02:03:04)。
+            static string FormatInterval(TimeSpan span)
+            {
+                string sign = span.Ticks < 0 ? "-" : "";
+                var sb = new StringBuilder();
+                if (span.Days != 0)
+                    sb.Append(sign).Append(Math.Abs(span.Days).ToString(CultureInfo.InvariantCulture)).Append(' ');
+                sb.Append(sign)
+                    .Append(Math.Abs(span.Hours).ToString("00", CultureInfo.InvariantCulture)).Append(':')
+                    .Append(Math.Abs(span.Minutes).ToString("00", CultureInfo.InvariantCulture)).Append(':')
+                    .Append(Math.Abs(span.Seconds).ToString("00", CultureInfo.InvariantCulture));
+                long fraction = Math.Abs(span.Ticks % TimeSpan.TicksPerSecond);
+                if (fraction != 0)
+                    sb.Append('.').Append(fraction.ToString("0000000", CultureInfo.InvariantCulture).TrimEnd('0'));
+                return sb.ToString();
+            }
+
+            static DbType GetElementDbType(object? element) => element switch
+            {
+                string or char => DbType.String,
+                DateTime => DbType.DateTime,
+                DateTimeOffset => DbType.DateTimeOffset,
+#if NET
+                DateOnly => DbType.Date,
+                TimeOnly => DbType.Time,
+#endif
+                _ => DbType.Object,
+            };
+        }
+    }
+}

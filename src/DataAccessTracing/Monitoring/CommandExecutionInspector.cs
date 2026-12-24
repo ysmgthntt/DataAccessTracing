@@ -173,7 +173,7 @@ namespace DataAccessTracing.Monitoring
                         {
                             DbParameter parameter = parameters[i];
                             if (parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput)
-                                AppendPart(CommandTextExpansion.FormatRawParameterValue(parameter.Value, parameter.DbType, quote: true));
+                                AppendPart(ParameterValueFormatter.Format(parameter.Value, parameter.DbType, quote: true));
                         }
                     }
                     return HashKey.Compute(sb);
