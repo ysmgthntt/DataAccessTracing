@@ -112,5 +112,15 @@
         /// The named column then has no effect on sorting or grouping.
         /// </remarks>
         StringLiteralInOrderOrGroupByClause,
+
+        /// <summary>
+        /// An ORDER BY or GROUP BY clause contains a standalone parameter, such as <c>ORDER BY @sort DESC</c>.
+        /// </summary>
+        /// <remarks>
+        /// A parameter is a value, not a column name, so it has no effect on sorting or grouping, or causes an error in some databases (such as SQL Server).
+        /// With MySQL, an integer parameter can work as a column position, but not when the command is prepared.
+        /// The ORDER BY of a window, such as <c>OVER (ORDER BY @x)</c>, is not reported.
+        /// </remarks>
+        ParameterInOrderOrGroupByClause,
     }
 }

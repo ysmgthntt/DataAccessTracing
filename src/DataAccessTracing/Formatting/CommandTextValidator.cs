@@ -41,6 +41,7 @@ namespace DataAccessTracing.Formatting
 
         // コマンドテキストの書き方の誤りの理由を、次の一覧の順に返す (同じ理由を複数回返すこともある)。
         // ただし、条件の問題 (AlwaysTrueCondition から MixedAndOrWithoutParentheses まで) は 1 回の走査で見つけた順に返す。 DuplicateCondition、 ContradictoryCondition、 NotEqualJoinedByOr は、括弧などの段が終わったときにこの順で返す。
+        // SET 句の問題と ORDER BY / GROUP BY 句の問題も、それぞれ 1 回の走査で見つけた順に返す。
         // 呼び出し側が、 ValidationSuppressedCommandTextHashes などで抑止された理由を飛ばして次の理由を通知できるよう、最初の 1 つだけでなくすべて返す。
         // 結果は CommandTextAnalysis がキャッシュする。
         // 検査を追加するときは、 CommandTextIssue の並びも合わせる。
@@ -55,6 +56,7 @@ namespace DataAccessTracing.Formatting
         // - AndInSetClause: UPDATE 文の SET 句の中の、括弧の外の AND (UPDATE T SET A = 1 AND B = 2 など)
         // - DuplicateColumnInSetClause: UPDATE 文の SET 句の中の、同じ列への複数回の代入 (UPDATE T SET A = 1, A = 2 など)
         // - StringLiteralInOrderOrGroupByClause: ORDER BY / GROUP BY 句の単独の文字列リテラル (ORDER BY 'CreatedAt' DESC など)
+        // - ParameterInOrderOrGroupByClause: ORDER BY / GROUP BY 句の単独のパラメーター (ORDER BY @sort DESC など)。ウィンドウの定義 (OVER (ORDER BY @x) など) は対象外
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
         internal static IEnumerable<CommandTextIssue> Validate(string commandText, ParameterBindingMode bindingMode)
@@ -102,8 +104,8 @@ namespace DataAccessTracing.Formatting
                 yield return CommandTextIssue.MissingWhereClause;
             foreach (var reason in validator.FindSetClauseProblems())
                 yield return reason;
-            if (validator.HasStringLiteralInOrderOrGroupByClause())
-                yield return CommandTextIssue.StringLiteralInOrderOrGroupByClause;
+            foreach (var reason in validator.FindOrderOrGroupByProblems())
+                yield return reason;
         }
 
         private bool Is(int index, SqlTokenKind kind) => index >= 0 && index < _tokens.Count && _tokens[index].Kind == kind;

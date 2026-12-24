@@ -238,6 +238,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForParameterInOrderOrGroupByClause()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T ORDER BY @sort DESC", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForParameterInOrderOrGroupByClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.ParameterInOrderOrGroupByClause, ex.Reason);
+            Assert.Equal($"An ORDER BY or GROUP BY clause contains a standalone parameter, which is treated as a value, not as a column name. Write the column name in the command text instead. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionThrowsWhenDetailsIsNull()
         {
             Assert.Throws<ArgumentNullException>("details", () => new CommandTextIssueException(null!));

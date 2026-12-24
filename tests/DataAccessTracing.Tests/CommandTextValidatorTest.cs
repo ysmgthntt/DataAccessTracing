@@ -47,6 +47,9 @@ namespace DataAccessTracing.Tests
         private static void AssertStringLiteralInOrderOrGroupByClause(params string[] commandTexts)
             => AssertReason(CommandTextIssue.StringLiteralInOrderOrGroupByClause, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertParameterInOrderOrGroupByClause(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.ParameterInOrderOrGroupByClause, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -137,6 +140,12 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.StringLiteralInOrderOrGroupByClause },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.StringLiteralInOrderOrGroupByClause, CommandTextIssue.ParameterInOrderOrGroupByClause },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A', B, @sort", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.ParameterInOrderOrGroupByClause, CommandTextIssue.StringLiteralInOrderOrGroupByClause },
+                CommandTextValidator.Validate("SELECT A FROM T GROUP BY (@category) ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
 
@@ -149,6 +158,8 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T ORDER BY 'CreatedAt' ASC NULLS LAST",
                 "SELECT A FROM T ORDER BY 'CreatedAt' NULLS FIRST",
                 "SELECT A FROM T ORDER BY 'CreatedAt' COLLATE Latin1_General_CS_AS",
+                "SELECT A FROM T ORDER BY ('CreatedAt') COLLATE pg_catalog.\"C\" DESC",
+                "SELECT A FROM T ORDER BY ('CreatedAt' COLLATE NOCASE)",
                 "SELECT A FROM T ORDER BY A, 'CreatedAt' DESC",
                 "SELECT A FROM T ORDER BY Rows, 'CreatedAt'",
                 "SELECT A FROM T ORDER BY Range, 'CreatedAt'",
@@ -202,6 +213,9 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T ORDER BY 'a' + B",
                 "SELECT A FROM T ORDER BY ('a') || B",
                 "SELECT A FROM T ORDER BY ('a' || B)",
+                "SELECT A FROM T ORDER BY 'a' COLLATE NOCASE = A DESC",
+                "SELECT A FROM T ORDER BY ('a') COLLATE \"C\" || B",
+                "SELECT A FROM T ORDER BY ('a' COLLATE NOCASE) || B",
                 "SELECT A FROM T ORDER BY N, N.A, N DESC",
                 "SELECT A FROM T ORDER BY N'a' + B",
                 "SELECT A FROM T ORDER BY COALESCE(A, 'default')",
@@ -227,6 +241,114 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE B = :order AND C = :by",
                 "SELECT A FROM T ORDER BY A -- 'B'",
                 "SELECT 'ORDER BY ''A''' FROM T");
+        }
+
+        [Fact]
+        public void DetectsParameterInOrderBy()
+        {
+            AssertParameterInOrderOrGroupByClause(
+                "SELECT A FROM T ORDER BY @sort",
+                "select a from t order by @sort desc",
+                "SELECT A FROM T ORDER BY @sort ASC NULLS LAST",
+                "SELECT A FROM T ORDER BY @sort COLLATE Latin1_General_CS_AS",
+                "SELECT A FROM T ORDER BY @sort COLLATE \"en-x-icu\" NULLS LAST",
+                "SELECT A FROM T ORDER BY (@sort) COLLATE pg_catalog.\"C\", A",
+                "SELECT A FROM T ORDER BY (@sort COLLATE NOCASE)",
+                "SELECT A FROM T ORDER BY ((@sort) COLLATE \"C\") DESC, A",
+                "SELECT A FROM T ORDER BY A, @sort DESC",
+                "SELECT A FROM T ORDER BY @sort, A",
+                "SELECT A FROM T ORDER BY (@sort) DESC",
+                "SELECT A FROM T ORDER BY ((@sort))",
+                "SELECT A FROM T ORDER BY @sort LIMIT @count",
+                "SELECT A FROM T ORDER BY @sort OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY",
+                "SELECT A FROM T ORDER BY CASE WHEN A = 1 THEN @a END, @sort",
+                "SELECT A FROM T WHERE B = @b ORDER BY @sort;",
+                "SELECT A FROM T ORDER BY :sort",
+                "SELECT A FROM T ORDER BY (:sort) DESC",
+                "SELECT A FROM T ORDER BY :order, A",
+                "SELECT A FROM T ORDER BY $1",
+                "SELECT A FROM T ORDER BY A, $12 DESC",
+                "SELECT A FROM T ORDER BY ?",
+                "SELECT A FROM T ORDER BY (?) DESC");
+            AssertReason(CommandTextIssue.ParameterInOrderOrGroupByClause, ParameterBindingMode.Positional, ["SELECT A FROM T WHERE B = ? ORDER BY ? DESC"]);
+            AssertReason(CommandTextIssue.ParameterInOrderOrGroupByClause, ParameterBindingMode.OraclePositional, ["SELECT A FROM T ORDER BY :sort", "SELECT A FROM T ORDER BY :1"]);
+        }
+
+        [Fact]
+        public void DetectsParameterInGroupBy()
+        {
+            AssertParameterInOrderOrGroupByClause(
+                "SELECT COUNT(*) FROM T GROUP BY @category",
+                "SELECT COUNT(*) FROM T GROUP BY A, :category",
+                "SELECT COUNT(*) FROM T GROUP BY (@category) HAVING COUNT(*) > 1",
+                "SELECT COUNT(*) FROM T GROUP BY ALL ?",
+                "SELECT COUNT(*) FROM T GROUP BY $1 ORDER BY A");
+        }
+
+        [Fact]
+        public void DetectsParameterInNestedOrderBy()
+        {
+            AssertParameterInOrderOrGroupByClause(
+                "SELECT STRING_AGG(A, ',' ORDER BY @sort) FROM T",
+                "SELECT A FROM (SELECT A FROM T ORDER BY @sort) X",
+                "WITH X AS (SELECT TOP 10 A FROM T ORDER BY @sort) SELECT A FROM X",
+                "WITH X AS (WITH Y AS (SELECT A FROM T) SELECT A FROM Y ORDER BY @sort LIMIT 1) SELECT A FROM X",
+                "SELECT ROW_NUMBER() OVER (ORDER BY A) FROM T ORDER BY @sort",
+                "SELECT ROW_NUMBER() OVER (ORDER BY (SELECT TOP 1 A FROM U ORDER BY @sort)) FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectParameterInWindowOrderBy()
+        {
+            // SQL Server では、行の順序を決めないことを表すために、変数やパラメーターを書くことがある。
+            AssertNotDetected(
+                "SELECT ROW_NUMBER() OVER (ORDER BY @x) FROM T",
+                "SELECT ROW_NUMBER() OVER (ORDER BY (@x) DESC) FROM T",
+                "SELECT ROW_NUMBER() OVER (PARTITION BY A ORDER BY B, @x) FROM T",
+                "SELECT SUM(A) OVER (ORDER BY @x ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM T",
+                "SELECT ROW_NUMBER() OVER (ORDER BY CASE WHEN A = 1 THEN 1 END, ?) FROM T",
+                "SELECT ROW_NUMBER() OVER W FROM T WINDOW W AS (ORDER BY @x)",
+                "SELECT ROW_NUMBER() OVER V FROM T WINDOW W AS (PARTITION BY A), V AS (W ORDER BY @x)");
+        }
+
+        [Fact]
+        public void DoesNotDetectNonStandaloneParameterInOrderOrGroupByClause()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T ORDER BY CASE @sort WHEN 1 THEN A ELSE B END",
+                "SELECT A FROM T ORDER BY CASE WHEN @sort = 1 THEN A END DESC, B",
+                "SELECT A FROM T ORDER BY @base + A",
+                "SELECT A FROM T ORDER BY A - @base",
+                "SELECT A FROM T ORDER BY (@base) + A",
+                "SELECT A FROM T ORDER BY A = @a DESC",
+                "SELECT A FROM T ORDER BY @a = A",
+                "SELECT A FROM T ORDER BY ? = A",
+                "SELECT A FROM T ORDER BY @a COLLATE NOCASE = A DESC",
+                "SELECT A FROM T ORDER BY (@a) COLLATE NOCASE || A",
+                "SELECT A FROM T ORDER BY (@a COLLATE NOCASE) || A",
+                "SELECT A FROM T ORDER BY (@a COLLATE NOCASE = A) DESC",
+                "SELECT A FROM T ORDER BY COALESCE(A, @default)",
+                "SELECT A FROM T ORDER BY FIELD(A, @a, @b)",
+                "SELECT A FROM T ORDER BY T.A, \"@sort\", [@sort]",
+                "SELECT A FROM T GROUP BY COALESCE(Category, :default)",
+                // SQL Server のシステム関数と疑似列。
+                "SELECT A FROM T ORDER BY @@SPID",
+                "SELECT A FROM T ORDER BY $IDENTITY");
+        }
+
+        [Fact]
+        public void DoesNotDetectParametersOutsideOrderOrGroupBy()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T ORDER BY A LIMIT @count",
+                "SELECT A FROM T ORDER BY A LIMIT @offset, @count",
+                "SELECT A FROM T ORDER BY A LIMIT ? OFFSET ?",
+                "SELECT A FROM T ORDER BY A OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY",
+                "SELECT STRING_AGG(A, @separator) WITHIN GROUP (ORDER BY A) FROM T",
+                "SELECT GROUP_CONCAT(A ORDER BY B SEPARATOR ', '), @p FROM T",
+                "SELECT A FROM T GROUP BY A HAVING MAX(B) = @b",
+                "SELECT A FROM T ORDER BY A; SELECT @a, @b",
+                "SELECT A FROM T ORDER BY A EXEC P @a, @b");
         }
     }
 }
