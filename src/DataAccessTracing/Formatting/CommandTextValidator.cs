@@ -251,9 +251,10 @@ namespace DataAccessTracing.Formatting
 
         // 1 文字 (second が null) か 2 文字の記号を、比較演算子の文字列にする。比較演算子でなければ null を返す。
         // 字句ごとに文字列を作らないよう、文字で判定して定数を返す。
+        // SQLite の == は = と同じ意味のため、 = にそろえる (ほかのデータベースではエラーになる)。
         private static string? ToComparisonOperator(char first, char? second = null) => first switch
         {
-            '=' when second is null => "=",
+            '=' when second is null or '=' => "=",
             '!' when second == '=' => "!=",
             '<' => second switch
             {

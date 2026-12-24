@@ -57,6 +57,39 @@ namespace DataAccessTracing.Tests
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
         [Fact]
+        public void TreatsDoubleEqualSignsAsEqualityOperator()
+        {
+            // SQLite の == は = と同じ意味。
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE 1 == 1",
+                "SELECT A FROM T WHERE 'a'=='a' AND A == 1");
+            AssertSelfComparison(
+                "SELECT A FROM T WHERE A == A",
+                "SELECT A FROM T JOIN U ON T.Id == T.Id");
+            AssertDuplicateCondition(
+                "SELECT A FROM T WHERE A == 1 AND A == 1",
+                "SELECT A FROM T WHERE A = @a OR A == @a");
+            AssertContradictoryCondition(
+                "SELECT A FROM T WHERE A == 1 AND A == 2",
+                "SELECT A FROM T WHERE A == 1 AND A = 2",
+                "SELECT A FROM T WHERE A == 1 AND A <> 1",
+                "SELECT A FROM T WHERE A == -1 AND A > 0",
+                "SELECT A FROM T WHERE A == 1 AND A IS NULL");
+            AssertNullComparison(
+                "SELECT A FROM T WHERE A == NULL",
+                "SELECT A FROM T WHERE NULL == A",
+                "SELECT A FROM T WHERE A == (NULL)");
+            AssertJoinConditionWithoutJoinedTable(
+                "SELECT A FROM T JOIN U ON T.UId == U.Id JOIN V ON T.VId == U.Id");
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A == 1 AND B == @b",
+                "SELECT A FROM T WHERE A == 1 OR A == 2",
+                "SELECT A FROM T WHERE 1 == 0",
+                "SELECT A FROM T JOIN U ON T.UId == U.Id",
+                "SELECT A FROM T JOIN U ON 1 == 1");
+        }
+
+        [Fact]
         public void DoesNotValidateCommandTextWithAmbiguousLiterals()
         {
             // バックスラッシュのエスケープや Oracle の q'...' は、方言によってリテラルの終わりが変わる。
