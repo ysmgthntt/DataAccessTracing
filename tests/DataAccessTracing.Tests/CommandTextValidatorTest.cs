@@ -26,6 +26,9 @@ namespace DataAccessTracing.Tests
         private static void AssertContradictoryCondition(params string[] commandTexts)
             => AssertReason(CommandTextIssue.ContradictoryCondition, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertNotEqualJoinedByOr(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.NotEqualJoinedByOr, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertMixedAndOrWithoutParentheses(params string[] commandTexts)
             => AssertReason(CommandTextIssue.MixedAndOrWithoutParentheses, ParameterBindingMode.Named, commandTexts);
 
@@ -107,6 +110,12 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { CommandTextIssue.DuplicateCondition, CommandTextIssue.ContradictoryCondition },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND A = 1 AND A = 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.DuplicateCondition, CommandTextIssue.NotEqualJoinedByOr },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE A <> 1 OR A <> 1 OR A <> 2", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.MixedAndOrWithoutParentheses },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE A <> 1 OR A <> 2 AND B = 3", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
                 new[] { CommandTextIssue.MixedAndOrWithoutParentheses },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 AND B = 2 OR A = 1 AND C = 3", ParameterBindingMode.Named).ToArray());

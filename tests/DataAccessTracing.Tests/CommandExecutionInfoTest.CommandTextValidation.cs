@@ -227,6 +227,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForNotEqualJoinedByOr()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE Status <> 1 OR Status <> 2", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForNotEqualJoinedByOr), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.NotEqualJoinedByOr, ex.Reason);
+            Assert.Equal($"Conditions joined by OR compare the same column or parameter with different values using <>, such as A <> 1 OR A <> 2, and are true for any value except NULL. Use AND or NOT IN instead. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionThrowsWhenDetailsIsNull()
         {
             Assert.Throws<ArgumentNullException>("details", () => new CommandTextIssueException(null!));

@@ -45,6 +45,15 @@
         ContradictoryCondition,
 
         /// <summary>
+        /// Conditions joined by OR in a WHERE, HAVING, ON or WHEN clause compare the same column or parameter with different values using <c>&lt;&gt;</c>, such as <c>A &lt;&gt; 1 OR A &lt;&gt; 2</c>.
+        /// </summary>
+        /// <remarks>
+        /// Such conditions are true for any value except <c>NULL</c>. Use AND or <c>NOT IN</c> to exclude all of the values.
+        /// Only comparisons with literals are checked, and only within the same parentheses.
+        /// </remarks>
+        NotEqualJoinedByOr,
+
+        /// <summary>
         /// A condition in a WHERE, HAVING, ON or WHEN clause mixes AND and OR at the same level without parentheses, such as <c>A = 1 AND B = 2 OR C = 3</c>.
         /// </summary>
         /// <remarks>

@@ -138,6 +138,7 @@
                 "SELECT A FROM T WHERE A = @a OR 1 = 1",
                 "SELECT A FROM T WHERE A = @a AND (1 = 1 OR B = @b)",
                 "SELECT A FROM T WHERE (A = @a) OR (TRUE)",
+                "SELECT A FROM T WHERE COALESCE(A = @a OR 1 = 1, B)",
                 "SELECT A FROM T WHERE B BETWEEN 1 AND 2 AND 1 = 1");
             AssertSelfComparison(
                 "SELECT A FROM T WHERE B = 1 AND A = A",
@@ -311,6 +312,8 @@
                 "SELECT A FROM T JOIN U ON TRUE = TRUE",
                 "SELECT A FROM T JOIN U ON 1 = 1",
                 "SELECT A FROM T JOIN U ON (1 = 1)",
+                "SELECT A FROM T JOIN U ON 1 = 1, V",
+                "SELECT A FROM T LEFT JOIN LATERAL (SELECT B FROM U WHERE U.Id = T.Id) X ON TRUE, V",
                 "SELECT A FROM T JOIN U ON 1 = 1 WHERE T.A = 1",
                 "SELECT A FROM T LEFT JOIN LATERAL (SELECT B FROM U WHERE U.Id = T.Id) X ON TRUE WHERE T.A = 1",
                 "SELECT A FROM T LEFT JOIN U ON TRUE LEFT JOIN V ON V.Id = U.Id",
@@ -320,6 +323,16 @@
                 "SELECT A FROM T LEFT HASH JOIN U ON 1 = 1",
                 "SELECT A FROM T JOIN U JOIN V ON U.Id = V.Id ON TRUE",
                 "MERGE INTO T USING U JOIN V ON TRUE ON T.Id = V.Id WHEN MATCHED THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectArguments()
+        {
+            // 引数やリストの要素は、単独では条件ではなく値として書かれる。
+            AssertNotDetected(
+                "SELECT A FROM T WHERE COALESCE(A, TRUE)",
+                "SELECT A FROM T WHERE COALESCE(A, TRUE, FALSE) AND B = 1",
+                "SELECT A FROM T WHERE A IN (FALSE, TRUE)");
         }
 
         [Fact]

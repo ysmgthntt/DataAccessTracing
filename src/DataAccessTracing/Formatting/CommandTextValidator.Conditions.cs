@@ -11,7 +11,7 @@ namespace DataAccessTracing.Formatting
 
         // 括弧と CASE の段ごとに、条件を書く句の中かと AND / OR を追いながら、条件の問題を位置の順に検出する。
         // 条件の始まり (WHERE / HAVING / ON / WHEN、 AND / OR) では常に真になる条件と同じもの同士の比較を判定し、
-        // 段の中で AND と OR がそろえば混在を返し、段が終わってから条件の重複と矛盾を判定する。
+        // 段の中で AND と OR がそろえば混在を返し、段が終わってから条件同士を比べて、重複、矛盾、 OR で結んだ <> を判定する。
         private IEnumerable<CommandTextIssue> FindConditionProblems()
         {
             static bool IsAscii(string text)
@@ -91,7 +91,7 @@ namespace DataAccessTracing.Formatting
 
             // 条件の後に演算子などが続く場合 (1 = 1 + A、 TRUE IS FALSE など) は、式の一部のため対象外とする。
             bool IsConditionEnd(int index)
-                => index >= _tokens.Count || _tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Semicolon
+                => index >= _tokens.Count || _tokens[index].Kind is SqlTokenKind.CloseParenthesis or SqlTokenKind.Comma or SqlTokenKind.Semicolon
                     || IsWord(index, "AND") || IsWord(index, "OR")
                     || IsConditionClauseWord(index) || IsOtherClauseWord(index)
                     || IsAnyWord(index, s_joinModifierWords);
@@ -250,9 +250,17 @@ namespace DataAccessTracing.Formatting
                     return TryReadReference(ref position, out reference);
                 }
 
+                bool IsItemEnd(int position) => Is(position, SqlTokenKind.Comma) || Is(position, SqlTokenKind.CloseParenthesis);
+
                 condition = default;
                 int index = startIndex;
                 int depth = SkipOpenRoundParentheses(ref index);
+
+                // 条件は 3 つ以上の字句 (A = 1、 A IS NULL など) からなるため、 1 つか 2 つの字句で終わる項目 (IN のリストの 1、 N'a'、 -1 など) は条件ではない。
+                // 長いリストで、要素ごとに値の文字列などを作らないよう、オペランドを読む前に除く。
+                if (IsItemEnd(index + 1) || IsItemEnd(index + 2))
+                    return false;
+
                 if (IsWord(index, "NOT") || !TryReadOperand(ref index, out var left, out var leftLiteral))
                     return false;
 
@@ -302,8 +310,12 @@ namespace DataAccessTracing.Formatting
                 if (!target.IsInCondition || target.Conditions is not { Count: >= 2 } conditions || target.HasAnd == target.HasOr)
                     yield break;
 
+                // 違う値と比べる条件を結ぶと問題になる演算子。
+                // A = 1 AND A = 2 は決して真にならず、 A <> 1 OR A <> 2 は A が NULL の場合を除いて常に真になる。
+                string exclusiveOperator = target.HasAnd ? "=" : "<>";
                 bool duplicate = false;
                 bool contradiction = false;
+                bool notEqualJoinedByOr = false;
                 for (int i = 0; i < conditions.Count; i++)
                 {
                     var first = conditions[i];
@@ -318,15 +330,11 @@ namespace DataAccessTracing.Formatting
                             duplicate |= first.Operator == second.Operator;
                             contradiction |= target.HasAnd && Conflicts(first.Operator, second.Operator);
                         }
-                        else if (target.HasAnd && first.Operator == "=" && second.Operator == "=")
+                        else if (first.Operator == exclusiveOperator && second.Operator == exclusiveOperator
+                            && AreDifferentLiterals(first.Literal, second.Literal))
                         {
-                            contradiction |= first.Literal switch
-                            {
-                                decimal x when second.Literal is decimal y => x != y,
-                                string x when second.Literal is string y => AreDifferentStrings(x, y),
-                                bool x when second.Literal is bool y => x != y,
-                                _ => false,
-                            };
+                            contradiction |= target.HasAnd;
+                            notEqualJoinedByOr |= target.HasOr;
                         }
                     }
                 }
@@ -334,6 +342,8 @@ namespace DataAccessTracing.Formatting
                     yield return CommandTextIssue.DuplicateCondition;
                 if (contradiction)
                     yield return CommandTextIssue.ContradictoryCondition;
+                if (notEqualJoinedByOr)
+                    yield return CommandTextIssue.NotEqualJoinedByOr;
 
                 static bool Conflicts(string first, string second) => first switch
                 {
@@ -345,6 +355,15 @@ namespace DataAccessTracing.Formatting
                     ">=" => second == "<",
                     "IS NULL" => second == "IS NOT NULL",
                     "IS NOT NULL" => second == "IS NULL",
+                    _ => false,
+                };
+
+                // 確実に違う値と言えるリテラル同士か。型の違うリテラル (1 と '1' など) は、変換によって等しくなることがあるため含めない。
+                static bool AreDifferentLiterals(object? first, object? second) => first switch
+                {
+                    decimal x when second is decimal y => x != y,
+                    string x when second is string y => AreDifferentStrings(x, y),
+                    bool x when second is bool y => x != y,
                     _ => false,
                 };
 
@@ -360,7 +379,7 @@ namespace DataAccessTracing.Formatting
             var level = new ConditionLevel(isInCondition: false);
             for (int i = 0; i < _tokens.Count; i++)
             {
-                // 後から AND と OR が混在することがあるため、条件の重複と矛盾は段が終わってから判定する。
+                // 後から AND と OR が混在することがあるため、条件同士の比較は段が終わってから行う。
                 switch (_tokens[i].Kind)
                 {
                     case SqlTokenKind.OpenParenthesis:
@@ -379,6 +398,16 @@ namespace DataAccessTracing.Formatting
                             yield return reason;
                         level = outer is { Count: > 0 } ? outer.Pop() : new(isInCondition: false);
                         continue;
+                    // 関数の引数などを区切るカンマの前後の条件は、互いに関係しないため、段を分ける (COALESCE(A <> 1 OR B, C OR A <> 2) など)。
+                    // IN (1, 2, 3, ...) のような長いリストで、カンマごとに反復子を作らないよう、比べる条件のない段 (AND も OR もない段) は判定しない。
+                    case SqlTokenKind.Comma when level.IsInCondition:
+                        if (level.HasAnd || level.HasOr)
+                        {
+                            foreach (var reason in EvaluateLevel(level))
+                                yield return reason;
+                        }
+                        level = new(isInCondition: true, level.IsSimpleCase);
+                        break;
                     case SqlTokenKind.Semicolon:
                         foreach (var reason in EvaluateLevel(level))
                             yield return reason;
@@ -437,9 +466,10 @@ namespace DataAccessTracing.Formatting
                         continue;
                 }
 
-                // break した字句 (条件を書く句の始まり、 AND / OR、条件の中の丸括弧) の直後を、条件の始まりとして読む。
-                // 丸括弧の中の条件は、外側の条件の始まりから括弧を外して判定済みのため、常に真になる条件などを二重に返さない。
-                if (!Is(i, SqlTokenKind.OpenParenthesis) && FindConstantCondition(i) is { } constantCondition)
+                // break した字句 (条件を書く句の始まり、 AND / OR、条件の中の丸括弧とカンマ) の直後を、条件の始まりとして読む。
+                // 常に真になる条件と同じもの同士の比較は、句の始まりと AND / OR の直後だけで判定する。
+                // 丸括弧の中の条件は、外側の条件の始まりから括弧を外して判定済みで、カンマの直後は、条件ではなく値のことが多い (COALESCE(A, TRUE) など)。
+                if (Is(i, SqlTokenKind.Word) && FindConstantCondition(i) is { } constantCondition)
                     yield return constantCondition;
                 if (TryReadSimpleCondition(i + 1, out var condition))
                     (level.Conditions ??= []).Add(condition);
@@ -472,7 +502,7 @@ namespace DataAccessTracing.Formatting
 
             public bool HasOr { get; set; }
 
-            // 重複と矛盾の比較のために読んだ単純な条件。
+            // 条件同士を比べるために読んだ単純な条件。
             public List<NormalizedCondition>? Conditions { get; set; }
         }
 

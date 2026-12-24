@@ -19,6 +19,8 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE [A] = [A]",
                 "SELECT A FROM T WHERE `A` = `A`",
                 "SELECT A FROM T WHERE (A = A)",
+                "SELECT A FROM T WHERE COALESCE(B OR A = A, C)",
+                "SELECT A FROM T JOIN U ON T.A = T.A, V",
                 "SELECT A FROM T WHERE A >= A",
                 "SELECT A FROM T WHERE A <= A ORDER BY A");
         }
@@ -105,6 +107,9 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND T.K1 = U.K1",
                 "SELECT A FROM T JOIN U ON T.K1 = U.K1 AND U.K1 = T.K1",
                 "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 1",
+                "SELECT A FROM T WHERE IF(A = 1 AND A = 1, B, C)",
+                "SELECT A FROM T WHERE COALESCE(A IS NULL OR A IS NULL, (A IS NULL))",
+                "SELECT A FROM T WHERE IF(B, A = 1 OR A = 1, C)",
                 "SELECT CASE WHEN A = 1 OR A = 1 THEN 1 END FROM T");
         }
 
@@ -139,6 +144,9 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE A IS NOT NULL AND A IS NULL",
                 "SELECT A FROM T JOIN U ON T.A = 1 AND T.A = 2",
                 "SELECT A FROM T GROUP BY A HAVING A = 1 AND A = 2",
+                "SELECT A FROM T WHERE IF(A = 1 AND A = 2, B, C)",
+                "SELECT A FROM T WHERE COALESCE(B, A = 1 AND A = 2)",
+                "SELECT A FROM T JOIN U ON T.A = 1 AND T.A = 2, V",
                 "SELECT CASE WHEN A = 1 AND A = 2 THEN 1 END FROM T",
                 "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND T.Status = 1 AND T.Status = 2 THEN DELETE");
         }
@@ -176,6 +184,9 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE A = 1 AND NOT A = 1",
                 "SELECT A FROM T WHERE A = 1 AND A = 1 + B",
                 "SELECT A FROM T WHERE (A = 1) IS FALSE AND A = 2",
+                "SELECT A FROM T WHERE COALESCE(A = 1 AND B, C AND A = 1)",
+                "SELECT A FROM T WHERE COALESCE(A = 1 AND B, C AND A = 2)",
+                "SELECT A FROM T WHERE IF(A = 1, A = 1 AND B = 2, A = 2 AND B = 1)",
                 "SELECT A FROM T WHERE A = 1 AND B BETWEEN 1 AND 2",
                 "SELECT A FROM T WHERE A = 1 AND B = 2; SELECT A FROM T WHERE A = 1 AND C = 3",
                 "SELECT A FROM T WHERE A = 1 AND B = 2 GROUP BY A HAVING A = 1 AND C = 3",
@@ -185,6 +196,65 @@ namespace DataAccessTracing.Tests
             AssertReason(null, ParameterBindingMode.OraclePositional, [
                 "SELECT A FROM T WHERE A = :p AND A = :p",
                 "SELECT A FROM T WHERE A = :p AND A <> :p"]);
+        }
+
+        [Fact]
+        public void DetectsNotEqualJoinedByOr()
+        {
+            AssertNotEqualJoinedByOr(
+                "SELECT A FROM T WHERE Status <> 1 OR Status <> 2",
+                "SELECT A FROM T WHERE Status != 1 OR Status <> 2",
+                "SELECT A FROM T WHERE 1 <> Status OR Status <> 2",
+                "SELECT A FROM T WHERE Status <> 1 OR Status <> 1.5",
+                "SELECT A FROM T WHERE Status <> 'open' OR Status <> 'closed'",
+                "SELECT A FROM T WHERE Status <> N'open' OR Status <> 'closed'",
+                "SELECT A FROM T WHERE A <> TRUE OR A <> FALSE",
+                "SELECT A FROM T WHERE T.Status <> 1 OR T.Status <> 2",
+                "SELECT A FROM T WHERE @p <> 1 OR @p <> 2",
+                "SELECT A FROM T WHERE (Status <> 1) OR (Status <> 2)",
+                "SELECT A FROM T WHERE B = 3 AND (Status <> 1 OR Status <> 2)",
+                "SELECT A FROM T WHERE Status <> 1 OR B = 3 OR Status <> 2",
+                "SELECT A FROM T WHERE Status IS NULL OR Status <> 1 OR Status <> 2",
+                "SELECT A FROM T WHERE Status <> 1 OR B IN (1, 2) OR Status <> 2",
+                "SELECT A FROM T WHERE COALESCE(Status <> 1 OR Status <> 2, FALSE)",
+                "SELECT A FROM T WHERE COALESCE(B, Status <> 1 OR Status <> 2)",
+                "SELECT A FROM T WHERE COALESCE(B, (Status <> 1) OR (Status <> 2), C)",
+                "SELECT A FROM T WHERE COALESCE(Status <> 1 OR Status <> 2 OR B, C)",
+                "SELECT A FROM T WHERE COALESCE(B, C OR Status <> 1 OR Status <> 2)",
+                "DELETE FROM T WHERE Status <> 1 OR Status <> 2",
+                "SELECT A FROM T JOIN U ON T.Status <> 1 OR T.Status <> 2",
+                "SELECT A FROM T GROUP BY A HAVING A <> 1 OR A <> 2",
+                "SELECT CASE WHEN A <> 1 OR A <> 2 THEN 1 END FROM T",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED AND (T.Status <> 1 OR T.Status <> 2) THEN DELETE");
+        }
+
+        [Fact]
+        public void DoesNotDetectValidNotEqualConditions()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE Status <> 1 AND Status <> 2",
+                "SELECT A FROM T WHERE Status <> 1 OR B <> 2",
+                "SELECT A FROM T WHERE Status <> 1 OR T.Status <> 2",
+                "SELECT A FROM T WHERE Status <> 1 OR Status > 2",
+                "SELECT A FROM T WHERE Status <> 1 OR Status = 2",
+                "SELECT A FROM T WHERE Status <> 1 OR NOT Status <> 2",
+                "SELECT A FROM T WHERE Status <> 1 OR Status <> 2 + B",
+                "SELECT A FROM T WHERE (Status <> 1 AND B = 1) OR (Status <> 2 AND B = 2)",
+                "SELECT A FROM T WHERE COALESCE(Status <> 1 OR B, C OR Status <> 2)",
+                "SELECT A FROM T WHERE COALESCE(Status <> 1, B OR Status <> 2)",
+                "SELECT A FROM T WHERE COALESCE(B OR Status <> 1, Status <> 2)",
+                "SELECT A FROM T WHERE COALESCE(B OR Status <> 1, Status <> 2 OR C)",
+                // 値が同じなら意味のある条件になる。
+                "SELECT A FROM T WHERE Status <> @a OR Status <> @b",
+                "SELECT A FROM T WHERE Status <> 1 OR Status <> @b",
+                "SELECT A FROM T WHERE Status <> ? OR Status <> ?",
+                "SELECT A FROM T WHERE Status <> 1 OR Status <> B",
+                // 型の変換や照合順序によっては、値が等しくなる。
+                "SELECT A FROM T WHERE Status <> 1 OR Status <> '1'",
+                "SELECT A FROM T WHERE Status <> 'a' OR Status <> 'A'",
+                "SELECT A FROM T WHERE Status <> 'a' OR Status <> 'a '",
+                "SELECT A FROM T WHERE Status <> 'ア' OR Status <> 'ｱ'",
+                "SELECT A FROM T WHERE Status <> N'あ' OR Status <> 'あ'");
         }
 
         [Fact]
@@ -201,6 +271,9 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T GROUP BY A HAVING COUNT(*) > 1 AND MAX(B) = 2 OR MIN(B) = 0",
                 "SELECT A FROM T JOIN U ON T.A = U.A AND U.B = 1 OR U.C = 2",
                 "SELECT CASE WHEN A = 1 OR B = 2 AND C = 3 THEN 1 END FROM T",
+                "SELECT A FROM T WHERE A = 1 AND COALESCE(B, C) = 1 OR D = 1",
+                "SELECT A FROM T WHERE IF(A = 1 AND B = 2 OR C = 3, D, E)",
+                "SELECT A FROM T WHERE IF(D, A = 1 AND B = 2 OR C = 3, E)",
                 "SELECT A FROM T WHERE B IN (SELECT B FROM U WHERE C = 1 AND D = 2 OR E = 3)",
                 "UPDATE T SET A = 1 WHERE B = 2 AND C = 3 OR D = 4",
                 "DELETE FROM T WHERE B = 2 OR C = 3 AND D = 4",
@@ -218,6 +291,14 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE A = 1 OR B = 2 OR C = 3",
                 "SELECT A FROM T WHERE A = 1 AND B IN (SELECT B FROM U WHERE C = 1 OR D = 2)",
                 "SELECT A FROM T WHERE CASE WHEN A = 1 OR B = 2 THEN 1 END = 1 AND C = 3");
+        }
+
+        [Fact]
+        public void DoesNotDetectAndOrInDifferentArguments()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE IF(A = 1 AND B = 2, C = 3 OR D = 4, E)",
+                "SELECT A FROM T WHERE COALESCE(A = 1 OR B, C AND D = 1)");
         }
 
         [Fact]
