@@ -193,6 +193,16 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
+        private static bool IsAscii(string text)
+        {
+            foreach (char c in text)
+            {
+                if (c > '\x7F')
+                    return false;
+            }
+            return true;
+        }
+
         // T.A のような修飾名を区切る . か。
         private bool IsQualifierSeparator(int index) => IsSymbol(index, '.') && FollowsWithoutSpace(index);
 
