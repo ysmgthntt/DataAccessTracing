@@ -48,7 +48,7 @@ namespace DataAccessTracing.Formatting
         // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士・真偽値同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a'、 TRUE = TRUE など)
         // - SelfComparison: 条件を書く句の中の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
-        // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2 など)
+        // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2、 A > 10 AND A < 5、 A = 1 AND A IS NULL など)
         // - NotEqualJoinedByOr: 同じ段で OR で結んだ、同じ列やパラメーターと違う値との <> (A <> 1 OR A <> 2 など)
         // - MixedAndOrWithoutParentheses: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
         // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL

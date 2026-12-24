@@ -223,7 +223,7 @@ namespace DataAccessTracing.Tests
 
             var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
             Assert.Equal(CommandTextIssue.ContradictoryCondition, ex.Reason);
-            Assert.Equal($"Conditions joined by AND contradict each other, such as A = 1 AND A = 2, and are never true. (CommandText hash: {info.CommandTextHash})", ex.Message);
+            Assert.Equal($"Conditions joined by AND contradict each other, such as A = 1 AND A = 2. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
         [Fact]

@@ -37,10 +37,12 @@
         DuplicateCondition,
 
         /// <summary>
-        /// Conditions joined by AND in a WHERE, HAVING, ON or WHEN clause contradict each other, such as <c>A = 1 AND A = 2</c> or <c>A IS NULL AND A IS NOT NULL</c>.
+        /// Conditions joined by AND in a WHERE, HAVING, ON or WHEN clause contradict each other, such as <c>A = 1 AND A = 2</c>, <c>A &gt; 10 AND A &lt; 5</c> or <c>A = 1 AND A IS NULL</c>.
         /// </summary>
         /// <remarks>
-        /// Such conditions are never true. Only conditions within the same parentheses are compared.
+        /// Such conditions are never true, except that ranges can match when the database compares the column as text, such as a <c>TEXT</c> column in SQLite.
+        /// Only conditions within the same parentheses are compared.
+        /// Ranges are compared only for numeric literals, because the order of strings depends on the collation.
         /// </remarks>
         ContradictoryCondition,
 

@@ -152,6 +152,88 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DetectsContradictoryNumericRanges()
+        {
+            AssertContradictoryCondition(
+                "SELECT A FROM T WHERE A > 10 AND A < 5",
+                "SELECT A FROM T WHERE A < 5 AND A > 10",
+                "SELECT A FROM T WHERE A >= 10 AND A <= 5",
+                "SELECT A FROM T WHERE 10 < A AND 5 > A",
+                "SELECT A FROM T WHERE A = 1 AND A > 5",
+                "SELECT A FROM T WHERE A >= 5 AND A = 1",
+                "SELECT A FROM T WHERE A = 10 AND A < 5",
+                "SELECT A FROM T WHERE A > -1 AND A < -1.5",
+                "SELECT A FROM T WHERE T.A > 10 AND B = @b AND T.A < 5",
+                "SELECT A FROM T WHERE @p > 10 AND @p < 5",
+                "SELECT A FROM T WHERE (A > 10) AND (A < 5)",
+                "SELECT A FROM T JOIN U ON T.A > 10 AND T.A < 5",
+                "SELECT A FROM T GROUP BY A HAVING A > 10 AND A < 5",
+                "SELECT CASE WHEN A > 10 AND A < 5 THEN 1 END FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectCompatibleNumericRanges()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A > 5 AND A < 10",
+                "SELECT A FROM T WHERE A >= 5 AND A <= 10",
+                "SELECT A FROM T WHERE A > 5 AND A > 10",
+                "SELECT A FROM T WHERE A < 5 AND A <= 10",
+                "SELECT A FROM T WHERE A = 7 AND A > 5",
+                "SELECT A FROM T WHERE A = 7 AND A <= 10",
+                "SELECT A FROM T WHERE A <> 10 AND A < 5",
+                "SELECT A FROM T WHERE A > 10 AND A <> 5",
+                "SELECT A FROM T WHERE A < 5 OR A > 10",
+                "SELECT A FROM T WHERE A > 10 AND B < 5",
+                "SELECT A FROM T WHERE A > 10 AND (A < 5 OR B = 1)",
+                "SELECT A FROM T WHERE A > 10 AND A < 5 + B",
+                // 列が整数とは限らないため、間に整数がない範囲も矛盾としない。
+                "SELECT A FROM T WHERE A > 1 AND A < 2",
+                // 文字列の大小は、照合順序によって変わる。
+                "SELECT A FROM T WHERE A > 'b' AND A < 'a'",
+                "SELECT A FROM T WHERE A > 10 AND A < '5'",
+                "SELECT A FROM T WHERE A > @a AND A < @b");
+        }
+
+        [Fact]
+        public void DetectsComparisonJoinedWithNullCheck()
+        {
+            AssertContradictoryCondition(
+                "SELECT A FROM T WHERE A = 1 AND A IS NULL",
+                "SELECT A FROM T WHERE A IS NULL AND A = 1",
+                "SELECT A FROM T WHERE A <> 'x' AND A IS NULL",
+                "SELECT A FROM T WHERE A > @p AND A IS NULL",
+                "SELECT A FROM T WHERE @p IS NULL AND A = @p",
+                "SELECT A FROM T WHERE A = B AND B IS NULL",
+                "SELECT A FROM T WHERE A IS NULL AND B = 1 AND A = B",
+                "SELECT A FROM T WHERE (A = 1) AND (A IS NULL)",
+                "SELECT A FROM T LEFT JOIN U ON T.Id = U.Id AND U.Id IS NULL",
+                "SELECT A FROM T GROUP BY A HAVING A = 1 AND A IS NULL",
+                "SELECT CASE WHEN A = 1 AND A IS NULL THEN 1 END FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectValidNullChecks()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = 1 OR A IS NULL",
+                "SELECT A FROM T WHERE @p IS NULL OR A = @p",
+                "SELECT A FROM T WHERE A = 1 AND A IS NOT NULL",
+                "SELECT A FROM T WHERE A = 1 AND B IS NULL",
+                "SELECT A FROM T WHERE A IS NULL AND B IS NULL",
+                "SELECT A FROM T WHERE A IS NULL AND B IS NOT NULL",
+                "SELECT A FROM T WHERE T.A = 1 AND U.A IS NULL",
+                "SELECT A FROM T WHERE A = B OR (A IS NULL AND B IS NULL)",
+                "SELECT A FROM T WHERE A IS NULL AND (A = 1 OR B = 1)",
+                "SELECT A FROM T WHERE A IS NULL AND COALESCE(A, 1) = 1",
+                // 一致する行がないことを調べる結合。
+                "SELECT A FROM T LEFT JOIN U ON T.Id = U.Id WHERE U.Id IS NULL",
+                "SELECT A FROM T, U WHERE T.Id = U.Id(+) AND U.Id IS NULL",
+                "SELECT A FROM T, U WHERE U.Id(+) = T.Id AND U.Id IS NULL",
+                "SELECT A FROM T, U WHERE T.Id *= U.Id AND U.Id IS NULL");
+        }
+
+        [Fact]
         public void DoesNotDetectUnrelatedOrCompatibleConditions()
         {
             AssertNotDetected(

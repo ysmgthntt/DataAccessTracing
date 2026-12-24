@@ -43,7 +43,7 @@ namespace DataAccessTracing.Diagnostics
                 CommandTextIssue.AlwaysTrueCondition => "A condition is always true.",
                 CommandTextIssue.SelfComparison => "A condition compares the same column or parameter.",
                 CommandTextIssue.DuplicateCondition => "A condition is repeated, such as A = 1 AND A = 1.",
-                CommandTextIssue.ContradictoryCondition => "Conditions joined by AND contradict each other, such as A = 1 AND A = 2, and are never true.",
+                CommandTextIssue.ContradictoryCondition => "Conditions joined by AND contradict each other, such as A = 1 AND A = 2.",
                 CommandTextIssue.NotEqualJoinedByOr => "Conditions joined by OR compare the same column or parameter with different values using <>, such as A <> 1 OR A <> 2, and are true for any value except NULL. Use AND or NOT IN instead.",
                 CommandTextIssue.MixedAndOrWithoutParentheses => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
                 CommandTextIssue.NullComparison => "A condition compares a value with NULL using a comparison operator, IN / NOT IN, or CASE ... WHEN NULL. Use IS NULL or IS NOT NULL instead.",

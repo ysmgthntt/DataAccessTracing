@@ -42,6 +42,11 @@ namespace DataAccessTracing.Formatting
                     for (int j = i + 1; j < conditions.Count; j++)
                     {
                         var second = conditions[j];
+                        if (HasAnd && (ComparesNullReference(first, second) || ComparesNullReference(second, first)))
+                        {
+                            contradiction = true;
+                            continue;
+                        }
                         if (first.Left != second.Left)
                             continue;
 
@@ -49,6 +54,10 @@ namespace DataAccessTracing.Formatting
                         {
                             duplicate |= first.Operator == second.Operator;
                             contradiction |= HasAnd && Conflicts(first.Operator, second.Operator);
+                        }
+                        else if (HasAnd && AreDisjointRanges(first, second))
+                        {
+                            contradiction = true;
                         }
                         else if (first.Operator == exclusiveOperator && second.Operator == exclusiveOperator
                             && AreDifferentLiterals(first.Literal, second.Literal))
@@ -65,6 +74,28 @@ namespace DataAccessTracing.Formatting
                 if (notEqualJoinedByOr)
                     yield return CommandTextIssue.NotEqualJoinedByOr;
 
+                // IS NULL を調べる列やパラメーターを、もう一方の条件で比べているか (A IS NULL AND A = 1、 B IS NULL AND A = B など)。
+                // NULL との比較は真にならないため、演算子や比べる相手を問わず矛盾する。
+                static bool ComparesNullReference(NormalizedCondition nullCheck, NormalizedCondition comparison)
+                    => nullCheck.Operator == "IS NULL"
+                        && comparison.Operator is not ("IS NULL" or "IS NOT NULL")
+                        && (comparison.Left == nullCheck.Left || comparison.Right == nullCheck.Left);
+
+                // 違う数値と比べる条件で、範囲が重ならないか (A > 10 AND A < 5、 A = 1 AND A > 5 など)。同じ数値と比べる条件は Conflicts で判定する。
+                // 文字列の大小は照合順序によって変わるため、数値だけを対象とする。列が整数とは限らないため、 A > 1 AND A < 2 は重なるものとする。
+                static bool AreDisjointRanges(NormalizedCondition first, NormalizedCondition second)
+                {
+                    static bool HasUpperBound(NormalizedCondition condition) => condition.Operator is "=" or "<" or "<=";
+                    static bool HasLowerBound(NormalizedCondition condition) => condition.Operator is "=" or ">" or ">=";
+
+                    if (first.Literal is not decimal x || second.Literal is not decimal y)
+                        return false;
+                    return x < y
+                        ? HasUpperBound(first) && HasLowerBound(second)
+                        : HasLowerBound(first) && HasUpperBound(second);
+                }
+
+                // 同じ値と比べる条件同士で、 AND で結ぶと決して真にならない演算子の組み合わせか。
                 static bool Conflicts(string first, string second) => first switch
                 {
                     "=" => second is "<>" or "<" or ">",
