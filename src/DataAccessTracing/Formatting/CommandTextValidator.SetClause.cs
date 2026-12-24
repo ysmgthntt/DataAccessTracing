@@ -8,7 +8,10 @@ namespace DataAccessTracing.Formatting
         // UPDATE の SET 句を終わらせる語。 UPDATE と OUTPUT は別に処理する (OUTPUT は列名 SET Output = 1 ... と区別するため)。
         private static readonly string[] s_setClauseEndWords = ["WHERE", "FROM", "WHEN", "RETURNING", "SELECT", "INSERT", "DELETE", "MERGE"];
 
-        // UPDATE 文の SET 句の中の、括弧の外の AND と、同じ列への複数回の代入を検出する。
+        // 列名にもできる (SQLite、 Oracle) が、修飾も引用もせずに値として書くと、列ではなく現在の日時になる語。
+        private static readonly string[] s_currentDateTimeWords = ["CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "LOCALTIMESTAMP", "SYSTIMESTAMP"];
+
+        // UPDATE 文の SET 句の中の、括弧の外の AND、同じ列への複数回の代入、自分自身への代入を検出する。
         private IEnumerable<CommandTextIssue> FindSetClauseProblems()
         {
             // ON DUPLICATE KEY UPDATE は先に判定済みのため、 KEY の直後の UPDATE (FOR NO KEY UPDATE) も除外できる。
@@ -28,6 +31,10 @@ namespace DataAccessTracing.Formatting
 
             bool IsOnDuplicateKeyUpdate(int index)
                 => IsWord(index - 1, "KEY") && IsWord(index - 2, "DUPLICATE") && IsWord(index - 3, "ON");
+
+            // ON CONFLICT ... DO UPDATE SET の SET か。
+            bool IsSetOfDoUpdate(int index)
+                => IsWord(index - 1, "UPDATE") && IsWord(index - 2, "DO");
 
             // IS [NOT] DISTINCT FROM の FROM と、結合ヒントの MERGE (LEFT MERGE JOIN) は、 SET 句の終わりではない。
             bool IsSetClauseEndWord(int index)
@@ -66,9 +73,25 @@ namespace DataAccessTracing.Formatting
                 return false;
             }
 
-            // 代入先の列名を読み進めて登録し、すでに同じ列名が登録済みかを返す。
-            bool TryReadDuplicateAssignedColumn(ref SetClauseLevel target, ref int index)
-                => TryReadAssignedColumn(ref index, out var column) && !target.TryAddAssignedColumn(column);
+            // 代入する値が、代入先と同じ列だけか (Name = Name)。
+            // A = A + 1 のように続きがある式と、 A += A のような複合代入は除く。
+            bool IsSelfAssignment(string column, int operatorIndex)
+            {
+                int index = operatorIndex + 1;
+                return IsSymbol(operatorIndex, '=')
+                    && (IsQualifierSeparator(index + 1) || !IsAnyWord(index, s_currentDateTimeWords))
+                    && TryReadReference(ref index, out string value)
+                    && value == column
+                    && IsEndOfAssignment(index);
+            }
+
+            // A AND B や A COLLATE X のように式が続く語と区別するため、句や文の始まりの語だけを代入の終わりとする。
+            bool IsEndOfAssignment(int index)
+                => index >= _tokens.Count
+                    || _tokens[index].Kind is SqlTokenKind.Comma or SqlTokenKind.Semicolon or SqlTokenKind.CloseParenthesis
+                    || IsConditionClauseWord(index)
+                    || IsOtherClauseWord(index)
+                    || IsWord(index, "OUTPUT");
 
             // 複数列への同時代入 (SET (A, B) = (1, 2)) の左辺の列一覧を読む。
             bool TryReadColumnTuple(int openIndex, out List<string> columns, out int closeIndex)
@@ -99,6 +122,16 @@ namespace DataAccessTracing.Formatting
             var level = SetClauseLevel.Outside;
             for (int i = 0; i < _tokens.Count; i++)
             {
+                // End や Output のように、キーワードと同じ名前の列もあるため、語の判定より先に読む。
+                if (i == level.ColumnIndex && TryReadAssignedColumn(ref i, out string assignedColumn))
+                {
+                    if (!level.TryAddAssignedColumn(assignedColumn))
+                        yield return CommandTextIssue.DuplicateColumnInSetClause;
+                    if (!level.IsInUpsert && IsSelfAssignment(assignedColumn, i + 1))
+                        yield return CommandTextIssue.SelfAssignmentInSetClause;
+                    continue;
+                }
+
                 switch (_tokens[i].Kind)
                 {
                     case SqlTokenKind.OpenParenthesis:
@@ -143,14 +176,14 @@ namespace DataAccessTracing.Formatting
                         else if (IsWord(i, "UPDATE"))
                         {
                             if (IsOnDuplicateKeyUpdate(i))
-                                level = new SetClauseLevel(isInSet: true, columnIndex: i + 1);
+                                level = new SetClauseLevel(isInSet: true, isInUpsert: true, columnIndex: i + 1);
                             else if (!IsNonRowUpdate(i))
                                 level = new SetClauseLevel(isInUpdate: true);
                         }
                         else if (IsWord(i, "SET"))
                         {
                             if (level.IsInUpdate)
-                                level = new SetClauseLevel(isInSet: true, columnIndex: i + 1);
+                                level = new SetClauseLevel(isInSet: true, isInUpsert: IsSetOfDoUpdate(i), columnIndex: i + 1);
                         }
                         else if (IsSetClauseEndWord(i) || (level.IsInSet && i != level.ColumnIndex && !Is(i - 1, SqlTokenKind.Other) && IsWord(i, "OUTPUT")))
                         {
@@ -171,21 +204,13 @@ namespace DataAccessTracing.Formatting
                                     yield return CommandTextIssue.AndInSetClause;
                             }
                         }
-                        else if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(ref level, ref i))
-                        {
-                            yield return CommandTextIssue.DuplicateColumnInSetClause;
-                        }
-                        break;
-                    case SqlTokenKind.Quoted:
-                        if (i == level.ColumnIndex && TryReadDuplicateAssignedColumn(ref level, ref i))
-                            yield return CommandTextIssue.DuplicateColumnInSetClause;
                         break;
                 }
             }
         }
 
-        // UPDATE の SET 句の検証 (AND と同じ列への重複代入) で、括弧や CASE の段ごとに持つ状態。
-        private struct SetClauseLevel(bool isInUpdate = false, bool isInSet = false, int columnIndex = -1)
+        // UPDATE の SET 句の検証 (AND、同じ列への重複代入、自分自身への代入) で、括弧や CASE の段ごとに持つ状態。
+        private struct SetClauseLevel(bool isInUpdate = false, bool isInSet = false, bool isInUpsert = false, int columnIndex = -1)
         {
             // SET 句の外。構造体の new SetClauseLevel() は引数の既定値を使わず、 ColumnIndex が -1 ではなく 0 になるため、代わりにこれを使う。
             public static SetClauseLevel Outside { get; } = new(isInUpdate: false, isInSet: false, columnIndex: -1);
@@ -195,6 +220,10 @@ namespace DataAccessTracing.Formatting
             public bool IsInUpdate { get; } = isInUpdate;
 
             public bool IsInSet { get; } = isInSet;
+
+            // 重複した行の更新 (ON DUPLICATE KEY UPDATE、 ON CONFLICT ... DO UPDATE SET) の代入の中か。
+            // 行を変えずに残すために Id = Id と書くことがあるため、自分自身への代入を検出しない。
+            public bool IsInUpsert { get; } = isInUpsert;
 
             // BETWEEN の後で、対になる AND をまだ読んでいないか。
             public bool IsInBetween { get; set; }

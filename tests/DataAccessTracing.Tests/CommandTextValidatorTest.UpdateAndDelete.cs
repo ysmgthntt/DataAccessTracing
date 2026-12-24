@@ -225,6 +225,82 @@
         }
 
         [Fact]
+        public void DetectsSelfAssignmentInSetClause()
+        {
+            AssertSelfAssignmentInSetClause(
+                "UPDATE T SET Name = Name WHERE Id = @id",
+                "update t set name=name where id = @id",
+                "UPDATE T SET Name = Name, Age = @age WHERE Id = @id",
+                "UPDATE T SET Age = @age, Name = Name WHERE Id = @id",
+                "UPDATE T SET Age = COALESCE(@age, Age), Name = Name WHERE Id = @id",
+                "UPDATE T SET T.Name = T.Name WHERE Id = @id",
+                "UPDATE T SET [Name] = [Name] WHERE Id = @id",
+                "UPDATE T SET \"Name\" = \"Name\" WHERE Id = @id",
+                "UPDATE T SET `Name` = `Name` WHERE Id = @id",
+                "UPDATE T SET Name = Name /* @name */ WHERE Id = @id",
+                "UPDATE T SET Output = Output WHERE Id = @id",
+                "UPDATE T SET End = End WHERE Id = @id",
+                "UPDATE T SET T.CURRENT_TIMESTAMP = T.CURRENT_TIMESTAMP WHERE Id = @id",
+                "UPDATE T SET [CURRENT_DATE] = [CURRENT_DATE] WHERE Id = @id",
+                "UPDATE T SYSTIMESTAMP SET SYSTIMESTAMP.Name = SYSTIMESTAMP.Name WHERE Id = @id",
+                "UPDATE T SET Name = Name OUTPUT INSERTED.Name WHERE Id = @id",
+                "UPDATE T SET Name = Name FROM T JOIN U ON T.Id = U.Id",
+                "UPDATE T JOIN U ON T.Id = U.Id SET T.Name = T.Name",
+                "UPDATE T JOIN U ON T.Id = U.Id SET T.Name = T.Name;",
+                "UPDATE T JOIN U ON T.Id = U.Id SET T.Name = T.Name ORDER BY T.Id LIMIT 1",
+                "WITH X AS (UPDATE T SET Name = Name WHERE Id = @id RETURNING *) SELECT * FROM X",
+                "MERGE INTO T USING U ON T.Id = U.Id WHEN MATCHED THEN UPDATE SET T.Name = T.Name WHEN NOT MATCHED THEN INSERT (Id) VALUES (U.Id)",
+                "INSERT INTO T (Id) VALUES (1) ON CONFLICT (Id) DO UPDATE SET Id = Id; UPDATE T SET Name = Name WHERE Id = @id");
+        }
+
+        [Fact]
+        public void DoesNotDetectAssignmentsOfOtherValuesInSetClause()
+        {
+            AssertNotDetected(
+                "UPDATE T SET Name = @Name WHERE Id = @id",
+                "UPDATE T SET Name = :Name WHERE Id = :id",
+                "UPDATE T SET Name = 'Name' WHERE Id = @id",
+                "UPDATE T SET Name = U.Name FROM U WHERE T.Id = U.Id",
+                "UPDATE T SET A = B, B = A WHERE Id = @id",
+                "UPDATE T SET A = A + 1 WHERE Id = @id",
+                "UPDATE T SET A = A || 'x' WHERE Id = @id",
+                "UPDATE T SET A = A::text WHERE Id = @id",
+                "UPDATE T SET A = A DIV 2 WHERE Id = @id",
+                "UPDATE T SET A = A COLLATE NOCASE WHERE Id = @id",
+                "UPDATE T SET A = A AT TIME ZONE 'UTC' WHERE Id = @id",
+                "UPDATE T SET A = A IS NULL WHERE Id = @id",
+                "UPDATE T SET A = A IS DISTINCT FROM B WHERE Id = @id",
+                "UPDATE T SET A = A[1] WHERE Id = @id",
+                "UPDATE T SET Upper = Upper(Name) WHERE Id = @id",
+                "UPDATE T SET A += A WHERE Id = @id",
+                "UPDATE T SET A = B = B WHERE Id = @id",
+                "UPDATE T SET A = CASE WHEN B = @b THEN A ELSE @a END WHERE Id = @id",
+                "UPDATE T SET @x = @x WHERE Id = @id",
+                "UPDATE T SET A = 1 OUTPUT A = INSERTED.A WHERE Id = @id");
+        }
+
+        [Fact]
+        public void DoesNotDetectAssignmentsOfCurrentDateAndTimeInSetClause()
+        {
+            // SQLite や Oracle では CURRENT_TIMESTAMP という名前の列も作れるが、修飾も引用もしない右辺は現在の日時になる。
+            AssertNotDetected(
+                "UPDATE T SET CURRENT_TIMESTAMP = CURRENT_TIMESTAMP WHERE Id = @id",
+                "UPDATE T SET CURRENT_DATE = CURRENT_DATE, CURRENT_TIME = CURRENT_TIME WHERE Id = @id",
+                "UPDATE T SET LOCALTIMESTAMP = LOCALTIMESTAMP, SYSTIMESTAMP = SYSTIMESTAMP WHERE Id = @id",
+                "update t set current_timestamp = current_timestamp where id = @id");
+        }
+
+        [Fact]
+        public void DoesNotDetectSelfAssignmentInUpsert()
+        {
+            // 重複した行を変えずに残すため (SQLite では RETURNING で既存の行を返すためにも)、意図して書くことがある。
+            AssertNotDetected(
+                "INSERT INTO T (Id, Name) VALUES (@id, @name) ON DUPLICATE KEY UPDATE Id = Id",
+                "INSERT INTO T (Id, Name) VALUES (@id, @name) ON DUPLICATE KEY UPDATE Name = @name, T.Id = T.Id",
+                "INSERT INTO T (Id, Name) VALUES (@id, @name) ON CONFLICT (Name) DO UPDATE SET Name = Name RETURNING Id");
+        }
+
+        [Fact]
         public void DoesNotDetectUpdateAndDeleteKeywordsInOtherStatements()
         {
             AssertNotDetected(

@@ -194,6 +194,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForSelfAssignmentInSetClause()
+        {
+            var info = CreateCommandExecutionInfo("UPDATE T SET Name = Name WHERE Id = @id", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForSelfAssignmentInSetClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.SelfAssignmentInSetClause, ex.Reason);
+            Assert.Equal($"A SET clause of an UPDATE statement assigns a column to itself, such as Name = Name, which does not change the value. Check whether the prefix of a parameter (such as @) is missing. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionMessageForStringLiteralInOrderOrGroupByClause()
         {
             var info = CreateCommandExecutionInfo("SELECT A FROM T ORDER BY 'CreatedAt'", CommandType.Text, [],

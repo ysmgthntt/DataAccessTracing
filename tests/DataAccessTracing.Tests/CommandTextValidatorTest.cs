@@ -47,6 +47,9 @@ namespace DataAccessTracing.Tests
         private static void AssertDuplicateColumnInSetClause(params string[] commandTexts)
             => AssertReason(CommandTextIssue.DuplicateColumnInSetClause, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertSelfAssignmentInSetClause(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.SelfAssignmentInSetClause, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertStringLiteralInOrderOrGroupByClause(params string[] commandTexts)
             => AssertReason(CommandTextIssue.StringLiteralInOrderOrGroupByClause, ParameterBindingMode.Named, commandTexts);
 
@@ -173,6 +176,12 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { CommandTextIssue.AndInSetClause, CommandTextIssue.DuplicateColumnInSetClause },
                 CommandTextValidator.Validate("UPDATE T SET A = 1 AND B = 2, A = 3 WHERE Id = @id", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.MissingWhereClause, CommandTextIssue.SelfAssignmentInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = A", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.DuplicateColumnInSetClause, CommandTextIssue.SelfAssignmentInSetClause },
+                CommandTextValidator.Validate("UPDATE T SET A = 1, A = A WHERE Id = @id", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
                 new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.StringLiteralInOrderOrGroupByClause },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
