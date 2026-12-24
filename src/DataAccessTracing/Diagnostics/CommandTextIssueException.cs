@@ -54,6 +54,7 @@ namespace DataAccessTracing.Diagnostics
                 CommandTextIssue.SelfAssignmentInSetClause => "A SET clause of an UPDATE statement assigns a column to itself, such as Name = Name, which does not change the value. Check whether the prefix of a parameter (such as @) is missing.",
                 CommandTextIssue.StringLiteralInOrderOrGroupByClause => "An ORDER BY or GROUP BY clause contains a standalone string literal. Use a column name instead of a single-quoted string.",
                 CommandTextIssue.ParameterInOrderOrGroupByClause => "An ORDER BY or GROUP BY clause contains a standalone parameter, which is treated as a value, not as a column name. Write the column name in the command text instead.",
+                CommandTextIssue.OffsetWithoutOrderByClause => "A query skips rows with OFFSET but has no ORDER BY clause, so the order of the rows is not determined and pages may overlap or miss rows. Add an ORDER BY clause.",
                 CommandTextIssue.ParameterInStringLiteral => "A parameter name appears only inside a string literal, such as '@name' or '%@name%', so the value of the parameter is not used. Move the parameter outside the quotes.",
                 _ => $"A command text issue was detected ({details.Reason}).",
             };

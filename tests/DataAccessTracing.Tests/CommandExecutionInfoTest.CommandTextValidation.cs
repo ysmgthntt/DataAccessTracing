@@ -271,6 +271,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForOffsetWithoutOrderByClause()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T LIMIT 10 OFFSET 20", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForOffsetWithoutOrderByClause), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.OffsetWithoutOrderByClause, ex.Reason);
+            Assert.Equal($"A query skips rows with OFFSET but has no ORDER BY clause, so the order of the rows is not determined and pages may overlap or miss rows. Add an ORDER BY clause. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionMessageForParameterInStringLiteral()
         {
             var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE N LIKE '%@name%'", CommandType.Text, [new TestParameter { ParameterName = "@name", Value = "abc" }],

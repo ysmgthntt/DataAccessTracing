@@ -23,37 +23,6 @@ namespace DataAccessTracing.Formatting
                     || IsWord(index, "ASC") || IsWord(index, "DESC") || IsWord(index, "NULLS")
                     || IsAnyWord(index, s_orderOrGroupByEndWordsByFirstChar);
 
-            // @p か $1 の形のパラメーターか。 SQL Server のシステム関数 (@@SPID など) と疑似列 ($IDENTITY など) は含めない。
-            bool IsPrefixedParameter(int index)
-            {
-                if (!Is(index, SqlTokenKind.Word) || _tokens[index].Length < 2)
-                    return false;
-                int start = _tokens[index].Start;
-                char second = _commandText[start + 1];
-                return _commandText[start] switch
-                {
-                    '@' => second != '@',
-                    '$' => second is >= '0' and <= '9',
-                    _ => false,
-                };
-            }
-
-            // パラメーター (@p、 $1、 ?、 :p) を読む。
-            bool TryReadParameter(ref int index)
-            {
-                if (IsPrefixedParameter(index) || IsSymbol(index, '?'))
-                {
-                    index++;
-                    return true;
-                }
-                if (IsSymbol(index, ':') && Is(index + 1, SqlTokenKind.Word) && FollowsWithoutSpace(index + 1))
-                {
-                    index += 2;
-                    return true;
-                }
-                return false;
-            }
-
             // COLLATE と照合順序の名前 (NOCASE、 "en-x-icu"、 pg_catalog."C" など) があれば飛ばす。
             bool TrySkipCollation(ref int index)
             {

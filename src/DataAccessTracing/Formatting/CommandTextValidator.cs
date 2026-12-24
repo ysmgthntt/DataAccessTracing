@@ -22,8 +22,11 @@ namespace DataAccessTracing.Formatting
         private static readonly string[] s_infixOperatorWords =
             ["AND", "OR", "XOR", "IS", "IN", "LIKE", "ILIKE", "GLOB", "REGEXP", "RLIKE", "MATCH", "ESCAPE", "BETWEEN", "DIV", "MOD"];
 
-        // CASE 式の中で、直後に値を書く語 (WHEN は s_conditionClauseWords に含む)。
-        private static readonly string[] s_caseOperandWords = ["CASE", "THEN", "ELSE"];
+        // 条件を書く句と演算子のほかに、直後に値を書く語 (CASE の中の WHEN は s_conditionClauseWords に含む)。
+        private static readonly string[] s_operandLeadingWords = ["CASE", "THEN", "ELSE", "SELECT", "BY"];
+
+        // 直後に件数を書く語。
+        private static readonly string[] s_rowCountLeadingWords = ["LIMIT", "OFFSET"];
 
         // 結合の種類を表す語。 ON 句の直後に次の結合が続く場合 (ON T.A = T.A LEFT JOIN ...) の条件の終わりとする。
         private static readonly string[] s_joinModifierWords = ["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "STRAIGHT_JOIN"];
@@ -33,7 +36,7 @@ namespace DataAccessTracing.Formatting
 
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
         // NULL と AND は、条件を書く句か UPDATE の中でしか検出につながらないため含めない。
-        private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "UPDATE", "DELETE", "ORDER", "GROUP"];
+        private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "UPDATE", "DELETE", "ORDER", "GROUP", "LIMIT", "OFFSET"];
 
         private readonly string _commandText;
 
@@ -69,6 +72,7 @@ namespace DataAccessTracing.Formatting
         // - SelfAssignmentInSetClause: UPDATE 文の SET 句の中の、自分自身への代入 (UPDATE T SET Name = Name など)。 ON DUPLICATE KEY UPDATE と ON CONFLICT ... DO UPDATE は対象外
         // - StringLiteralInOrderOrGroupByClause: ORDER BY / GROUP BY 句の単独の文字列リテラル (ORDER BY 'CreatedAt' DESC など)
         // - ParameterInOrderOrGroupByClause: ORDER BY / GROUP BY 句の単独のパラメーター (ORDER BY @sort DESC など)。ウィンドウの定義 (OVER (ORDER BY @x) など) は対象外
+        // - OffsetWithoutOrderByClause: ORDER BY のない OFFSET (LIMIT 10 OFFSET 20、 LIMIT 20, 10 など)。 OFFSET 0 と、 1 行だけを読む場合は対象外
         // AlwaysTrueCondition と SelfComparison の判定では、式 (1 + 1 = 2 など) や NOT の直後の条件、単純 CASE の WHEN 句は対象外。
         // 結合の ON 句の条件全体が常に真の場合 (JOIN ... ON TRUE、 JOIN ... ON 1 = 1) は、 AlwaysTrueCondition の対象外 (MERGE の ON は対象)。
         internal static IEnumerable<CommandTextIssue> Validate(string commandText, ParameterBindingMode bindingMode)
@@ -102,6 +106,8 @@ namespace DataAccessTracing.Formatting
                 yield return reason;
             foreach (var reason in validator.FindOrderOrGroupByProblems())
                 yield return reason;
+            if (validator.HasOffsetWithoutOrderBy())
+                yield return CommandTextIssue.OffsetWithoutOrderByClause;
         }
 
         // コマンドテキストを、空白とコメントを含む字句に分ける。
@@ -210,6 +216,37 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
+        // パラメーター (@p、 $1、 ?、 :p) を読む。
+        private bool TryReadParameter(ref int index)
+        {
+            // @p か $1 の形のパラメーターか。 SQL Server のシステム関数 (@@SPID など) と疑似列 ($IDENTITY など) は含めない。
+            bool IsPrefixedParameter(int index)
+            {
+                if (!Is(index, SqlTokenKind.Word) || _tokens[index].Length < 2)
+                    return false;
+                int start = _tokens[index].Start;
+                char second = _commandText[start + 1];
+                return _commandText[start] switch
+                {
+                    '@' => second != '@',
+                    '$' => second is >= '0' and <= '9',
+                    _ => false,
+                };
+            }
+
+            if (IsPrefixedParameter(index) || IsSymbol(index, '?'))
+            {
+                index++;
+                return true;
+            }
+            if (IsSymbol(index, ':') && Is(index + 1, SqlTokenKind.Word) && FollowsWithoutSpace(index + 1))
+            {
+                index += 2;
+                return true;
+            }
+            return false;
+        }
+
         private static bool IsAscii(string text)
         {
             foreach (char c in text)
@@ -222,6 +259,9 @@ namespace DataAccessTracing.Formatting
 
         // T.A のような修飾名を区切る . か。
         private bool IsQualifierSeparator(int index) => IsSymbol(index, '.') && FollowsWithoutSpace(index);
+
+        // T.A の A のように、修飾した名前の . の後の部分か。小数点で終わる数値 (0.) の直後の語は含まない。
+        private bool IsQualified(int index) => IsSymbol(index - 1, '.') && !IsDigits(index - 2);
 
         // 列 (T.A のように . で区切ったものを含む) やパラメーターを、コマンドテキスト上の文字列として読む。
         // 同じものかどうかは文字列が一致するかで判定するため、大文字と小文字の違いや別名による違い (A と a、 T.A と A など) は同じとみなさない。
@@ -352,19 +392,20 @@ namespace DataAccessTracing.Formatting
         private bool IsOperandStart(int index)
         {
             int previous = index - 1;
-            // ? は、値を書く位置にあれば位置指定のパラメーターで、そうでなければ PostgreSQL の jsonb の演算子。
+            // ? は、値を書く位置か LIMIT / OFFSET の直後にあれば位置指定のパラメーターで、そうでなければ PostgreSQL の jsonb の演算子。
             // . は、 0. のような数値の小数点でなければ、修飾名の区切り。
             if (Is(previous, SqlTokenKind.Other))
-                return !(IsSymbol(previous, '?') && IsOperandStart(previous)) && !(IsSymbol(previous, '.') && IsDigits(previous - 1));
+                return !(IsSymbol(previous, '?') && (IsOperandStart(previous) || IsAnyWord(previous - 1, s_rowCountLeadingWords)))
+                    && !(IsSymbol(previous, '.') && IsDigits(previous - 1));
             // T.Like や T.Not のように修飾した名前は、演算子などと同じ語でも列名。
-            if (IsSymbol(previous - 1, '.') && !IsDigits(previous - 2))
+            if (IsQualified(previous))
                 return false;
             // 値の後の NOT (A NOT LIKE B) は、演算子の一部で、直後には値ではなく LIKE などを書く。
             if (IsWord(previous, "NOT"))
                 return IsOperandStart(previous);
             // DISTINCT と FROM は、 IS DISTINCT FROM B のほか、関数の引数 (COUNT(DISTINCT B)、 TRIM('x' FROM B) など) にもある。
             return Is(previous, SqlTokenKind.OpenParenthesis) || Is(previous, SqlTokenKind.Comma)
-                || IsConditionClauseWord(previous) || IsAnyWord(previous, s_caseOperandWords)
+                || IsConditionClauseWord(previous) || IsAnyWord(previous, s_operandLeadingWords)
                 || IsWord(previous, "DISTINCT") || IsWord(previous, "FROM") || IsInfixOperator(previous);
         }
 

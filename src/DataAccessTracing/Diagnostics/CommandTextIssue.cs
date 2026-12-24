@@ -146,6 +146,16 @@
         /// </remarks>
         ParameterInOrderOrGroupByClause,
 
+        /// <summary>
+        /// A query skips rows with OFFSET but has no ORDER BY clause, such as <c>SELECT A FROM T LIMIT 10 OFFSET 20</c>.
+        /// </summary>
+        /// <remarks>
+        /// The order of the rows is not determined, so pages may overlap or miss rows. <c>LIMIT 20, 10</c> is also reported, but <c>LIMIT</c> without an offset is not.
+        /// <c>OFFSET 0</c> and queries limited to a single row, such as <c>LIMIT 1 OFFSET @n</c>, are not reported.
+        /// A query that reads from a subquery or common table expression with ORDER BY is not reported either.
+        /// </remarks>
+        OffsetWithoutOrderByClause,
+
         // ---- パラメーター ----
         // 登録済みのパラメーターとの照合が必要なため、 CommandTextValidator.Validate ではなく CommandExecutionInspector で、ほかの理由の後に判定する。
         /// <summary>

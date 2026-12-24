@@ -56,6 +56,9 @@ namespace DataAccessTracing.Tests
         private static void AssertParameterInOrderOrGroupByClause(params string[] commandTexts)
             => AssertReason(CommandTextIssue.ParameterInOrderOrGroupByClause, ParameterBindingMode.Named, commandTexts);
 
+        private static void AssertOffsetWithoutOrderByClause(params string[] commandTexts)
+            => AssertReason(CommandTextIssue.OffsetWithoutOrderByClause, ParameterBindingMode.Named, commandTexts);
+
         private static void AssertNotDetected(params string[] commandTexts)
             => AssertReason(null, ParameterBindingMode.Named, commandTexts);
 
@@ -264,6 +267,9 @@ namespace DataAccessTracing.Tests
             Assert.Equal(
                 new[] { CommandTextIssue.ParameterInOrderOrGroupByClause, CommandTextIssue.StringLiteralInOrderOrGroupByClause },
                 CommandTextValidator.Validate("SELECT A FROM T GROUP BY (@category) ORDER BY 'A'", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
+                new[] { CommandTextIssue.ParameterInOrderOrGroupByClause, CommandTextIssue.OffsetWithoutOrderByClause },
+                CommandTextValidator.Validate("SELECT A FROM T GROUP BY @category LIMIT 10 OFFSET 20", ParameterBindingMode.Named).ToArray());
             Assert.Empty(CommandTextValidator.Validate("SELECT A FROM T WHERE B = @b", ParameterBindingMode.Named));
         }
 

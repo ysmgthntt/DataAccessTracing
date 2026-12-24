@@ -1,0 +1,165 @@
+﻿#if COMMAND_TEXT_VALIDATION
+namespace DataAccessTracing.Formatting
+{
+    internal sealed partial class CommandTextValidator
+    {
+        // FROM のほかに、直後の副問い合わせから行を読む語 (JOIN (SELECT ...)、 WITH X AS (SELECT ...)、 AS MATERIALIZED (SELECT ...) など)。
+        // LATERAL (SELECT ...) の ORDER BY は、左側の表の 1 行ごとの並び順で、結果全体の並び順を決めないため含めない。
+        private static readonly string[] s_rowSourceLeadingWords = ["JOIN", "AS", "MATERIALIZED"];
+
+        private static readonly string[] s_setOperatorWords = ["UNION", "INTERSECT", "EXCEPT", "MINUS"];
+
+        // ORDER BY のない OFFSET (MySQL と SQLite の LIMIT 20, 10 を含む) があるか。
+        // 行の順序が決まらないため、ページごとに実行すると、同じ行が別のページにも出たり、どのページにも出ない行ができたりする。
+        private bool HasOffsetWithoutOrderBy()
+        {
+            // 件数の式全体が、 1 桁の数値 digit か。 (0) の不要な括弧は外す。 0 + 20 のような式や、 1 PERCENT は含めない。
+            bool IsRowCount(int index, char digit)
+            {
+                int parenthesisCount = SkipOpenRoundParentheses(ref index);
+                if (!Is(index, SqlTokenKind.Word) || _tokens[index].Length != 1 || _commandText[_tokens[index].Start] != digit)
+                    return false;
+                index++;
+                return TrySkipCloseRoundParentheses(ref index, parenthesisCount)
+                    && !Is(index, SqlTokenKind.Other) && !IsWord(index, "PERCENT");
+            }
+
+            // 件数の始まり (数値かパラメーター) を読む。
+            bool TryReadRowCount(ref int index)
+            {
+                if (!IsDigits(index))
+                    return TryReadParameter(ref index);
+                index++;
+                return true;
+            }
+
+            // OFFSET 句か。直後が件数なら、 Offset という名前の列や別名ではない (T.Offset ? 'a' の ? は、パラメーターではなく jsonb の演算子)。
+            // 括弧で始まる式 (OFFSET (@page - 1) * @size) は、関数 (Offset(A)) や、 INSERT INTO Offset (A) のテーブル名と区別する。
+            bool IsOffsetClause(int index, bool isAfterFrom)
+            {
+                int next = index + 1;
+                return IsWord(index, "OFFSET")
+                    && (TryReadRowCount(ref next) || (isAfterFrom && IsOpenRoundParenthesis(next) && !IsOperandStart(index)));
+            }
+
+            // FETCH NEXT 1 ROW ONLY か、件数を省略した FETCH FIRST ROW ONLY か。 ROW と ROWS は同じ意味で、件数を省略すると 1 行になる。
+            bool IsSingleRowFetch(int index)
+                => IsWord(index, "FETCH") && (IsWord(index + 1, "FIRST") || IsWord(index + 1, "NEXT"))
+                    && (IsWord(index + 2, "ROW") || IsWord(index + 2, "ROWS") || IsRowCount(index + 2, '1'));
+
+            bool IsFromClause(int index) => IsWord(index, "FROM") && !IsFromOfDistinctFrom(index);
+
+            // 集合演算か。 BigQuery の SELECT * EXCEPT (A) は含めない。
+            bool IsSetOperator(int index) => IsAnyWord(index, s_setOperatorWords) && !IsSymbol(index - 1, '*');
+
+            // 外側の問い合わせが行を読む副問い合わせ (FROM の副問い合わせと CTE) か、問い合わせ全体を囲む括弧か。
+            // 標準では、中の ORDER BY の並び順は外側に引き継がれないが、期待どおりに動くことが多いため、外側にも ORDER BY があるとみなす。
+            bool IsRowSource(int openIndex, bool isInFrom)
+                => (IsWord(openIndex + 1, "SELECT") || IsWord(openIndex + 1, "WITH") || IsOpenRoundParenthesis(openIndex + 1))
+                    && (openIndex == 0 || Is(openIndex - 1, SqlTokenKind.Semicolon) || IsOpenRoundParenthesis(openIndex - 1) || IsCloseRoundParenthesis(openIndex - 1)
+                        || IsFromClause(openIndex - 1) || (isInFrom && Is(openIndex - 1, SqlTokenKind.Comma))
+                        || IsAnyWord(openIndex - 1, s_rowSourceLeadingWords));
+
+            Stack<OffsetLevel>? outer = null;
+            var level = new OffsetLevel(isRowSource: false);
+            for (int i = 0; i < _tokens.Count; i++)
+            {
+                switch (_tokens[i].Kind)
+                {
+                    case SqlTokenKind.OpenParenthesis:
+                        (outer ??= new()).Push(level);
+                        level = new OffsetLevel(IsRowSource(i, level.IsInFrom));
+                        break;
+                    case SqlTokenKind.CloseParenthesis when outer is { Count: > 0 }:
+                        if (level.HasUnorderedOffset)
+                            return true;
+                        bool isOrderedSource = level.IsRowSource && level.IsOrdered;
+                        level = outer.Pop();
+                        level.HasOrderedSource |= isOrderedSource;
+                        break;
+                    case SqlTokenKind.Semicolon:
+                        if (level.HasUnorderedOffset)
+                            return true;
+                        outer?.Clear();
+                        level = new OffsetLevel(isRowSource: false);
+                        break;
+                    // T.Order のように修飾した名前は、句の始まりではなく列名。
+                    case SqlTokenKind.Word when !IsQualified(i):
+                        if (IsFromClause(i))
+                        {
+                            level.HasFrom = true;
+                            level.IsInFrom = true;
+                        }
+                        else if (IsWord(i, "GROUP") || IsWord(i, "SELECT"))
+                        {
+                            // FROM 句のほかに、カンマで区切って値を並べる句。 SELECT は、 UNION などで続く問い合わせの始まり。
+                            level.IsInFrom = false;
+                        }
+                        else if (IsSetOperator(i))
+                        {
+                            level.HasSetOperator = true;
+                        }
+                        else if (IsWord(i, "ORDER"))
+                        {
+                            level.HasOrderBy = true;
+                        }
+                        else if (IsOffsetClause(i, level.HasFrom || level.HasSetOperator))
+                        {
+                            level.HasOffset |= !IsRowCount(i + 1, '0');
+                        }
+                        else if (IsWord(i, "LIMIT"))
+                        {
+                            // LIMIT 20, 10 では、カンマの前が飛ばす行数で、後が読む行数。
+                            int countIndex = i + 1;
+                            if (TryReadRowCount(ref countIndex) && Is(countIndex, SqlTokenKind.Comma))
+                            {
+                                level.HasOffset |= !IsRowCount(i + 1, '0');
+                                level.IsSingleRow |= IsRowCount(countIndex + 1, '1');
+                            }
+                            else
+                            {
+                                level.IsSingleRow |= IsRowCount(i + 1, '1');
+                            }
+                        }
+                        else if (IsSingleRowFetch(i))
+                        {
+                            level.IsSingleRow = true;
+                        }
+                        break;
+                }
+            }
+            return level.HasUnorderedOffset;
+        }
+
+        // ORDER BY のない OFFSET の検出で、括弧の段ごとに持つ状態。
+        private struct OffsetLevel(bool isRowSource)
+        {
+            public bool IsRowSource { get; } = isRowSource;
+
+            // FROM 句か、それより後か。
+            public bool HasFrom { get; set; }
+
+            // FROM 句の中か。
+            public bool IsInFrom { get; set; }
+
+            public bool HasSetOperator { get; set; }
+
+            public bool HasOrderBy { get; set; }
+
+            // FROM の副問い合わせか CTE に ORDER BY があるか。
+            public bool HasOrderedSource { get; set; }
+
+            // OFFSET 0 以外の OFFSET があるか。
+            public bool HasOffset { get; set; }
+
+            // LIMIT 1 などで、 1 行だけを読むか。ランダムに 1 行を選ぶ場合や、 n 行より多いかを調べる場合など、並び順を決めなくてよいことがある。
+            public bool IsSingleRow { get; set; }
+
+            // 集合演算の結果の並び順は、対象の問い合わせが並んでいても決まらない。
+            public readonly bool IsOrdered => HasOrderBy || (HasOrderedSource && !HasSetOperator);
+
+            public readonly bool HasUnorderedOffset => HasOffset && !IsOrdered && !IsSingleRow;
+        }
+    }
+}
+#endif
