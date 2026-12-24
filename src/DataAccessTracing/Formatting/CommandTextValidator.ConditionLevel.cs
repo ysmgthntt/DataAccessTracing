@@ -126,18 +126,6 @@ namespace DataAccessTracing.Formatting
                         && !string.Equals(first.Substring(0, first.Length - 1).TrimEnd(' '), second.Substring(0, second.Length - 1).TrimEnd(' '), StringComparison.OrdinalIgnoreCase);
             }
         }
-
-        // 比較しやすいようにオペランドの順序と演算子をそろえた単純な条件。
-        private readonly struct NormalizedCondition(string left, string op, string? right = null, object? literal = null)
-        {
-            public string Left { get; } = left;
-
-            public string Operator { get; } = op;
-
-            public string? Right { get; } = right;
-
-            public object? Literal { get; } = literal;
-        }
     }
 }
 #endif
