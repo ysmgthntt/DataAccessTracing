@@ -10,7 +10,7 @@ namespace DataAccessTracing.Configuration
     {
         // 指定されていない属性は反映しないため、既定値は使わない。
         // 実験中
-        // 復活させるときは、27bce78 の DataAccessTracingSectionTest にある isCommandExceptionTraceEnabled のテストも、 traceCommandExceptions に名前を変えて戻す。
+        // 復活させるときは、aa06f22 の DataAccessTracingSectionTest にある isCommandExceptionTraceEnabled のテストも、 traceCommandExceptions に名前を変えて戻す。
         //private static readonly ConfigurationProperty s_traceCommandExceptions = new("traceCommandExceptions", typeof(bool), null, ConfigurationPropertyOptions.None);
         private static readonly ConfigurationProperty s_throwOnValidationFailure = new("throwOnValidationFailure", typeof(bool), null, ConfigurationPropertyOptions.None);
         // 実験中
