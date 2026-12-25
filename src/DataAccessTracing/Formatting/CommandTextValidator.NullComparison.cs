@@ -107,7 +107,7 @@ namespace DataAccessTracing.Formatting
                         level = NullComparisonLevel.Outside;
                         break;
                     case SqlTokenKind.Word:
-                        if (IsCaseKeyword(i))
+                        if (IsWord(i, "CASE"))
                         {
                             (outer ??= new()).Push(level);
                             level = NullComparisonLevel.Outside;

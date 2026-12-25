@@ -18,12 +18,16 @@ namespace DataAccessTracing.Formatting
 
         private static readonly string[]?[] s_otherClauseWordsByFirstChar = GroupByFirstChar(s_otherClauseWords);
 
+        // s_otherClauseWords のうち、副問い合わせか文の始まりの語。 ( や SET NOCOUNT ON の直後など、値を書く位置と同じ位置にも書く。
+        private static readonly string[] s_queryOrStatementWords =
+            ["SELECT", "VALUES", "SET", "UPDATE", "INSERT", "DELETE", "MERGE", "DO", "EXEC", "EXECUTE", "CALL", "DECLARE"];
+
         // 値と値の間に書く演算子の語。列名にもできるデータベースがある語 (LIKE など) を含むため、 IsInfixOperator で判定する。
         private static readonly string[] s_infixOperatorWords =
             ["AND", "OR", "XOR", "IS", "IN", "LIKE", "ILIKE", "GLOB", "REGEXP", "RLIKE", "MATCH", "ESCAPE", "BETWEEN", "DIV", "MOD"];
 
         // 条件を書く句と演算子のほかに、直後に値を書く語 (CASE の中の WHEN は s_conditionClauseWords に含む)。
-        private static readonly string[] s_operandLeadingWords = ["CASE", "THEN", "ELSE", "SELECT", "BY"];
+        private static readonly string[] s_operandLeadingWords = ["CASE", "THEN", "ELSE", "SELECT"];
 
         // 直後に件数を書く語。
         private static readonly string[] s_rowCountLeadingWords = ["LIMIT", "OFFSET"];
@@ -202,11 +206,16 @@ namespace DataAccessTracing.Formatting
             return (uint)bucket < 26 && wordsByFirstChar[bucket] is { } candidates && IsAnyWord(index, candidates);
         }
 
-        // : の直後の語 (:and、 :end、 :null など) は名前付きパラメーターの名前のため、キーワードとみなさない。
+        // 修飾した名前 (T.End、 T.Offset など) の . の後の部分と、名前付きパラメーター (:end など) の名前は、キーワードとみなさない。
+        // 小数点で終わる数値 (0.) の直後の語は、修飾した名前ではない。
         private bool MatchesWord(int index, SqlToken token, string word)
-            => token.Length == word.Length
-                && string.Compare(_commandText, token.Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0
+            => MatchesText(token, word)
+                && !(IsSymbol(index - 1, '.') && !IsDigits(index - 2))
                 && !(IsSymbol(index - 1, ':') && FollowsWithoutSpace(index));
+
+        private bool MatchesText(SqlToken token, string text)
+            => token.Length == text.Length
+                && string.Compare(_commandText, token.Start, text, 0, text.Length, StringComparison.OrdinalIgnoreCase) == 0;
 
         // Other は 1 文字ずつの字句になる。
         private bool IsSymbol(int index, char symbol) => Is(index, SqlTokenKind.Other) && _commandText[_tokens[index].Start] == symbol;
@@ -282,9 +291,6 @@ namespace DataAccessTracing.Formatting
 
         // T.A のような修飾名を区切る . か。
         private bool IsQualifierSeparator(int index) => IsSymbol(index, '.') && FollowsWithoutSpace(index);
-
-        // T.A の A のように、修飾した名前の . の後の部分か。小数点で終わる数値 (0.) の直後の語は含まない。
-        private bool IsQualified(int index) => IsSymbol(index - 1, '.') && !IsDigits(index - 2);
 
         // 列 (T.A のように . で区切ったものを含む) やパラメーターを、コマンドテキスト上の文字列として読む。
         // 同じものかどうかは文字列が一致するかで判定するため、大文字と小文字の違いや別名による違い (A と a、 T.A と A など) は同じとみなさない。
@@ -423,7 +429,9 @@ namespace DataAccessTracing.Formatting
 
         private bool IsConditionClauseWord(int index) => IsAnyWord(index, s_conditionClauseWords);
 
-        private bool IsOtherClauseWord(int index) => IsAnyWord(index, s_otherClauseWordsByFirstChar) && !IsFromOfDistinctFrom(index);
+        // 値を書く位置にある語 (A = Offset の Offset など) は、句の始まりではなく列名。 IS [NOT] DISTINCT FROM の FROM も、同じ判定で除かれる。
+        private bool IsOtherClauseWord(int index)
+            => IsAnyWord(index, s_otherClauseWordsByFirstChar) && (!IsOperandStart(index) || IsAnyWord(index, s_queryOrStatementWords));
 
         // 句の始まり、演算子、 CASE の中の語などの直後で、値を書く位置か。
         // この位置にある OFFSET、 LEFT、 END などの語は、句の始まりや CASE の終わりではなく、列 (T.A = Offset) か関数 (T.A = LEFT(T.B, 3))。
@@ -431,16 +439,17 @@ namespace DataAccessTracing.Formatting
         {
             int previous = index - 1;
             // ? は、値を書く位置か LIMIT / OFFSET の直後にあれば位置指定のパラメーターで、そうでなければ PostgreSQL の jsonb の演算子。
-            // . は、 0. のような数値の小数点でなければ、修飾名の区切り。
+            // . は、 0. のような数値の小数点でなければ、修飾名の区切り。 } は、 ODBC の {d '2020-01-01'} などの終わり。
             if (Is(previous, SqlTokenKind.Other))
                 return !(IsSymbol(previous, '?') && (IsOperandStart(previous) || IsAnyWord(previous - 1, s_rowCountLeadingWords)))
-                    && !(IsSymbol(previous, '.') && IsDigits(previous - 1));
-            // T.Like や T.Not のように修飾した名前は、演算子などと同じ語でも列名。
-            if (IsQualified(previous))
-                return false;
+                    && !(IsSymbol(previous, '.') && IsDigits(previous - 1))
+                    && !IsSymbol(previous, '}');
             // 値の後の NOT (A NOT LIKE B) は、演算子の一部で、直後には値ではなく LIKE などを書く。
             if (IsWord(previous, "NOT"))
                 return IsOperandStart(previous);
+            // ORDER BY や PARTITION BY などの BY。値を書く位置にある By (OR By THEN など) は、列名。
+            if (IsWord(previous, "BY"))
+                return !IsOperandStart(previous);
             // DISTINCT と FROM は、 IS DISTINCT FROM B のほか、関数の引数 (COUNT(DISTINCT B)、 TRIM('x' FROM B) など) にもある。
             return Is(previous, SqlTokenKind.OpenParenthesis) || Is(previous, SqlTokenKind.Comma)
                 || IsConditionClauseWord(previous) || IsAnyWord(previous, s_operandLeadingWords)
@@ -449,9 +458,6 @@ namespace DataAccessTracing.Formatting
 
         // 値を書く位置にある語 (ELSE Like END の Like など) は、演算子ではなく列名。
         private bool IsInfixOperator(int index) => IsAnyWord(index, s_infixOperatorWords) && !IsOperandStart(index);
-
-        // CASE 式の始まりか。 T.Case のように修飾した名前は列名。
-        private bool IsCaseKeyword(int index) => IsWord(index, "CASE") && !IsQualified(index);
 
         // CASE か BEGIN を閉じる END か。 End という名前の列 (T.End = 1、 MAX(End) など) と区別する。
         private bool IsEndKeyword(int index) => IsWord(index, "END") && EndKeywordIndexes.Contains(index);
@@ -477,7 +483,7 @@ namespace DataAccessTracing.Formatting
                     case SqlTokenKind.Semicolon:
                         isCaseLevels.Clear();
                         break;
-                    case SqlTokenKind.Word when IsCaseKeyword(i):
+                    case SqlTokenKind.Word when IsWord(i, "CASE"):
                         isCaseLevels.Push(true);
                         break;
                     case SqlTokenKind.Word when IsWord(i, "END") && !IsOperandStart(i):

@@ -83,8 +83,7 @@ namespace DataAccessTracing.Formatting
                         outer?.Clear();
                         level = new OffsetLevel(isRowSource: false);
                         break;
-                    // T.Order のように修飾した名前は、句の始まりではなく列名。
-                    case SqlTokenKind.Word when !IsQualified(i):
+                    case SqlTokenKind.Word:
                         if (IsFromClause(i))
                         {
                             level.HasFrom = true;

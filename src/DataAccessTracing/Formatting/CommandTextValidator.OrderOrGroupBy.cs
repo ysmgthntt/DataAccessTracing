@@ -90,7 +90,7 @@ namespace DataAccessTracing.Formatting
                             level.ItemIndex = i + 1;
                         break;
                     case SqlTokenKind.Word:
-                        if (IsCaseKeyword(i))
+                        if (IsWord(i, "CASE"))
                         {
                             (outer ??= new()).Push(level);
                             level = OrderOrGroupByLevel.Outside;
@@ -105,7 +105,7 @@ namespace DataAccessTracing.Formatting
                             int itemIndex = IsWord(i - 1, "GROUP") && (IsWord(i + 1, "ALL") || IsWord(i + 1, "DISTINCT")) ? i + 2 : i + 1;
                             level = new OrderOrGroupByLevel(isInClause: true, itemIndex: itemIndex, isInWindow: level.IsInWindow);
                         }
-                        else if (level.IsInClause && i != level.ItemIndex && !IsSymbol(i - 1, '.') && IsAnyWord(i, s_orderOrGroupByEndWordsByFirstChar))
+                        else if (level.IsInClause && i != level.ItemIndex && IsAnyWord(i, s_orderOrGroupByEndWordsByFirstChar))
                         {
                             level = OrderOrGroupByLevel.Outside;
                         }

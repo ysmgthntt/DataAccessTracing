@@ -191,7 +191,19 @@ namespace DataAccessTracing.Tests
             AssertNotDetected(
                 "SELECT CASE WHEN DBMS_RANDOM.VALUE < 0.5 THEN 1 WHEN DBMS_RANDOM.VALUE < 0.5 THEN 2 END FROM DUAL",
                 "SELECT CASE WHEN DBMS_RANDOM.VALUE >= 0.2 THEN 1 WHEN DBMS_RANDOM.VALUE >= 0.5 THEN 2 END FROM DUAL",
+                "SELECT CASE WHEN SYS.DBMS_RANDOM.VALUE < 0.5 THEN 1 WHEN SYS.DBMS_RANDOM.VALUE < 0.5 THEN 2 END FROM DUAL",
+                "SELECT CASE WHEN DBMS_RANDOM . VALUE < 0.5 THEN 1 WHEN DBMS_RANDOM . VALUE < 0.5 THEN 2 END FROM DUAL",
+                "SELECT CASE WHEN DBMS_RANDOM/* x */.VALUE < 0.5 THEN 1 WHEN DBMS_RANDOM/* x */.VALUE < 0.5 THEN 2 END FROM DUAL",
                 "SELECT CASE WHEN SYS.DBMS_RANDOM.VALUE(0, 1) < 0.5 THEN 1 WHEN SYS.DBMS_RANDOM.VALUE(0, 1) < 0.5 THEN 2 END FROM DUAL");
+        }
+
+        [Fact]
+        public void DetectsUnreachableWhenClauseWithNameSameAsRandomPackage()
+        {
+            // パッケージの DBMS_RANDOM には、必ず . が続く。
+            AssertUnreachableWhenClause(
+                "SELECT CASE WHEN A = :DBMS_RANDOM THEN 1 WHEN A = :DBMS_RANDOM THEN 2 END FROM T",
+                "SELECT CASE WHEN T.DBMS_RANDOM = 1 THEN 1 WHEN T.DBMS_RANDOM = 1 THEN 2 END FROM T");
         }
 
         [Fact]

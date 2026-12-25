@@ -52,13 +52,13 @@ namespace DataAccessTracing.Formatting
             // 同じ字面でも、 WHEN 句ごとに別の値になることがある条件か。
             // ? と OraclePositional の :p には、出てくる順に別の値が割り当てられる。
             // 引数に列のない関数は、値の変わらない関数ならどの行でも同じ値になり、条件に書く意味がほとんどないため、乱数のように値の変わる関数とみなす。
-            // Oracle の DBMS_RANDOM.VALUE は、括弧を付けずに書けるため、名前で判定する。
+            // Oracle の DBMS_RANDOM.VALUE は、括弧を付けずに書けるため、名前 (SYS.DBMS_RANDOM のように修飾したものを含む) で判定する。後に . がなければ、パラメーター (:DBMS_RANDOM) か列。
             bool MayDifferEachTime(int start, int end)
             {
                 for (int i = start; i < end; i++)
                 {
                     if (IsSymbol(i, '?') || (IsSymbol(i, ':') && _bindingMode == ParameterBindingMode.OraclePositional)
-                        || IsWord(i, "DBMS_RANDOM") || IsFunctionWithoutColumn(i))
+                        || (MatchesText(_tokens[i], "DBMS_RANDOM") && IsSymbol(i + 1, '.')) || IsFunctionWithoutColumn(i))
                         return true;
                 }
                 return false;
@@ -134,8 +134,7 @@ namespace DataAccessTracing.Formatting
                         outer.Clear();
                         level = null;
                         break;
-                    // T.When のように修飾した名前は、列名。
-                    case SqlTokenKind.Word when !IsQualified(i):
+                    case SqlTokenKind.Word:
                         if (IsWord(i, "CASE"))
                         {
                             outer.Push(level);

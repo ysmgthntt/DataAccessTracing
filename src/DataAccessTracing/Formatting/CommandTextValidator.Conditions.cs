@@ -158,7 +158,7 @@ namespace DataAccessTracing.Formatting
                         if (!IsOpenRoundParenthesis(i) || !level.IsInCondition)
                             continue;
                         break;
-                    case SqlTokenKind.Word when IsCaseKeyword(i):
+                    case SqlTokenKind.Word when IsWord(i, "CASE"):
                         (outer ??= new()).Push(level);
                         level = new(isInCondition: false, isSimpleCase: !IsWord(i + 1, "WHEN"));
                         continue;

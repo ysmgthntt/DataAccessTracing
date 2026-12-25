@@ -35,6 +35,7 @@
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.LiteralCondition.cs" Link="CommandTextValidatorTest.LiteralCondition.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.ChainedComparison.cs" Link="CommandTextValidatorTest.ChainedComparison.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.InList.cs" Link="CommandTextValidatorTest.InList.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.ColumnNames.cs" Link="CommandTextValidatorTest.ColumnNames.cs" />
     <Compile Include="..\DataAccessTracing.Tests\ConfiguredTracingProviderFactoryTest.cs" Link="ConfiguredTracingProviderFactoryTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceScopeTest.cs" Link="DataAccessTraceScopeTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\DataAccessTraceTest.cs" Link="DataAccessTraceTest.cs" />
