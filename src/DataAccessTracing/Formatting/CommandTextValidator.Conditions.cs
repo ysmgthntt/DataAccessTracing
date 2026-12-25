@@ -33,12 +33,13 @@ namespace DataAccessTracing.Formatting
                 _ => false,
             };
 
-            // 条件を囲む括弧は、閉じた後に続くもので判定する ((TRUE) IS FALSE は式の一部のため)。
-            int SkipCloseRoundParentheses(int index, int parenthesisDepth)
+            // 条件を囲む括弧を閉じ、そこで条件が終わるか。括弧は、閉じた後に続くもので判定する ((TRUE) IS FALSE は式の一部のため)。
+            // 括弧を閉じる前のカンマは、条件の終わりではなく、行値の区切り ((1, A) = (B, C) など)。
+            bool TryReadConditionEnd(ref int index, int parenthesisDepth)
             {
                 for (; parenthesisDepth > 0 && IsCloseRoundParenthesis(index); parenthesisDepth--)
                     index++;
-                return index;
+                return IsConditionEnd(index) && !(parenthesisDepth > 0 && Is(index, SqlTokenKind.Comma));
             }
 
             // 常に真になる条件を読み、 index を条件の後 (条件を囲む括弧を閉じた後) に進める。 mayBeValue が true なら、単独のリテラルは条件とみなさない。
@@ -57,14 +58,13 @@ namespace DataAccessTracing.Formatting
                     if (mayBeValue || !(TryReadLiteral(ref index, out var value) && value is true or (decimal and not 0m)))
                         return false;
                 }
-                index = SkipCloseRoundParentheses(index, parenthesisDepth);
-                return IsConditionEnd(index);
+                return TryReadConditionEnd(ref index, parenthesisDepth);
             }
 
             // 単独の数値か文字列か。 AND / OR の後では、 IN や列との比較の書き間違い (A = 1 OR 2 など) とみなす。
             bool IsLiteralCondition(int index, int parenthesisDepth)
                 => TryReadLiteral(ref index, out var value) && value is not bool
-                    && IsConditionEnd(SkipCloseRoundParentheses(index, parenthesisDepth));
+                    && TryReadConditionEnd(ref index, parenthesisDepth);
 
             // 常に偽になる比較 (A <> A など) は、リテラルの 1 = 0 と同じく対象外とする。
             // 同じものの比較でも NULL の場合は真にならないため、 AlwaysTrueCondition とは別の理由とする。
@@ -74,7 +74,7 @@ namespace DataAccessTracing.Formatting
                     && TryReadReference(ref index, out var right)
                     && left == right
                     && Evaluate(0, op)
-                    && IsConditionEnd(SkipCloseRoundParentheses(index, parenthesisDepth));
+                    && TryReadConditionEnd(ref index, parenthesisDepth);
 
             // ON TRUE や ON 1 = 1 のように結合の ON 句の条件全体が常に真の場合は、結合条件のない結合を書く慣用句のため対象外とする
             // (PostgreSQL の LEFT JOIN LATERAL (...) X ON TRUE は ON が必須の構文)。

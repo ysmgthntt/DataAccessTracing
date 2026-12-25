@@ -53,6 +53,29 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DoesNotTreatFirstLiteralOfRowValueAsCondition()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T WHERE (1, 2) = (A, B)",
+                "SELECT A FROM T WHERE ((1, 2)) = (A, B)",
+                "SELECT A FROM T WHERE (TRUE, A) = (B, C)",
+                "SELECT CASE WHEN (1, A) = (B, C) THEN 1 END FROM T",
+                "SELECT A FROM T WHERE A = 1 AND ('US', Id) IN (SELECT Country, Id FROM U)",
+                "SELECT A FROM T WHERE A = 1 AND (1, A) > (B, C)",
+                "SELECT A FROM T WHERE A = 1 OR (-1, A) IN ((1, 2), (3, 4))");
+        }
+
+        [Fact]
+        public void DetectsConditionFollowedByArgumentSeparator()
+        {
+            // 条件を囲む括弧をすべて閉じた後のカンマは、行値ではなく引数の区切り。
+            AssertLiteralUsedAsCondition("SELECT A FROM T WHERE COALESCE(A = 1 OR (2), FALSE)");
+            AssertAlwaysTrue(
+                "SELECT A FROM T WHERE COALESCE(A = 1 OR 1 = 1, FALSE)",
+                "SELECT A FROM T WHERE COALESCE(A = 1 OR (1 = 1), FALSE)");
+        }
+
+        [Fact]
         public void DetectsNonzeroNumberAsAlwaysTrueCondition()
         {
             AssertAlwaysTrue(

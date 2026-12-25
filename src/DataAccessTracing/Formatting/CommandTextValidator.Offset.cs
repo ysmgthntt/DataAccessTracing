@@ -8,6 +8,9 @@ namespace DataAccessTracing.Formatting
 
         private static readonly string[] s_setOperatorWords = ["UNION", "INTERSECT", "EXCEPT", "MINUS"];
 
+        // 直後にテーブル名、関数名、別名のどれかを書く語。 FROM とカンマは、 IsOperandStart で判定する。
+        private static readonly string[] s_tableNameLeadingWords = ["AS", "JOIN", "STRAIGHT_JOIN", "APPLY"];
+
         // ORDER BY のない OFFSET (MySQL と SQLite の LIMIT 20, 10 を含む) があるか。
         // 行の順序が決まらないため、ページごとに実行すると、同じ行が別のページにも出たり、どのページにも出ない行ができたりする。
         private bool HasOffsetWithoutOrderBy()
@@ -33,12 +36,13 @@ namespace DataAccessTracing.Formatting
             }
 
             // OFFSET 句か。直後が件数なら、 Offset という名前の列や別名ではない (T.Offset ? 'a' の ? は、パラメーターではなく jsonb の演算子)。
-            // 括弧で始まる式 (OFFSET (@page - 1) * @size) は、関数 (Offset(A)) や、 INSERT INTO Offset (A) のテーブル名と区別する。
+            // 括弧で始まる式 (OFFSET (@page - 1) * @size) は、関数 (Offset(A)) や、テーブル名 (INSERT INTO Offset (A))、別名 (AS Offset(A)) と区別する。
             bool IsOffsetClause(int index, bool isAfterFrom)
             {
                 int next = index + 1;
                 return IsWord(index, "OFFSET")
-                    && (TryReadRowCount(ref next) || (isAfterFrom && IsOpenRoundParenthesis(next) && !IsOperandStart(index)));
+                    && (TryReadRowCount(ref next)
+                        || (isAfterFrom && IsOpenRoundParenthesis(next) && !IsOperandStart(index) && !IsAnyWord(index - 1, s_tableNameLeadingWords)));
             }
 
             // FETCH NEXT 1 ROW ONLY か、件数を省略した FETCH FIRST ROW ONLY か。 ROW と ROWS は同じ意味で、件数を省略すると 1 行になる。

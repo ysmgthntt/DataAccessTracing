@@ -221,5 +221,21 @@
                 "SELECT 'LIMIT 10 OFFSET 20' FROM T",
                 "SELECT A FROM T -- LIMIT 10 OFFSET 20");
         }
+
+        [Fact]
+        public void DoesNotTreatTableNamesAndAliasesAsOffset()
+        {
+            AssertNotDetected(
+                "SELECT A FROM T JOIN (VALUES (1), (2)) AS Offset(n) ON T.Id = Offset.n",
+                "SELECT A FROM (VALUES (1, 2)) AS Offset (n, m)",
+                "SELECT A FROM T CROSS APPLY (SELECT 1) AS Offset(n)",
+                "SELECT A FROM T UNION ALL SELECT A FROM U AS Offset(A)",
+                "SELECT A FROM T JOIN Offset (NOLOCK) ON T.Id = Offset.Id",
+                "SELECT A FROM T CROSS JOIN Offset(1) X",
+                "SELECT A FROM T CROSS APPLY Offset(T.Id) X");
+            AssertOffsetWithoutOrderByClause(
+                "SELECT A FROM (SELECT A FROM T) OFFSET (@page - 1) * @size ROWS",
+                "SELECT A FROM (VALUES (1)) AS Offset(n) OFFSET (@page - 1) * @size ROWS");
+        }
     }
 }
