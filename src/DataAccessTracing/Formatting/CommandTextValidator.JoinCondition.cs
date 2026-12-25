@@ -99,8 +99,8 @@ namespace DataAccessTracing.Formatting
                         depth--;
                         index++;
                     }
-                    // 名前付きパラメーター (:p)。 PostgreSQL の型変換 (::int) の型名も、同じく列ではない。
-                    else if (IsSymbol(index, ':') && Is(index + 1, SqlTokenKind.Word) && FollowsWithoutSpace(index + 1))
+                    // 名前付きパラメーター (:p、 ?p)。 PostgreSQL の型変換 (::int) の型名も、同じく列ではない。
+                    else if (IsParameterName(index + 1))
                     {
                         index += 2;
                     }

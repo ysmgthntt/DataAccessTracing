@@ -29,8 +29,8 @@ namespace DataAccessTracing.Formatting
         // 条件を書く句と演算子のほかに、直後に値を書く語 (CASE の中の WHEN は s_conditionClauseWords に含む)。
         private static readonly string[] s_operandLeadingWords = ["CASE", "THEN", "ELSE", "SELECT"];
 
-        // 直後に件数を書く語。
-        private static readonly string[] s_rowCountLeadingWords = ["LIMIT", "OFFSET"];
+        // 値を書く位置 (IsOperandStart) のほかに、直後にパラメーターを書く語。 INTERVAL と BINARY は、 MySQL の INTERVAL ?days DAY と BINARY ?name。
+        private static readonly string[] s_parameterLeadingWords = ["LIMIT", "OFFSET", "INTERVAL", "BINARY"];
 
         // 結合の種類を表す語。 ON 句の直後に次の結合が続く場合 (ON T.A = T.A LEFT JOIN ...) の条件の終わりとする。
         private static readonly string[] s_joinModifierWords = ["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "STRAIGHT_JOIN"];
@@ -206,12 +206,36 @@ namespace DataAccessTracing.Formatting
             return (uint)bucket < 26 && wordsByFirstChar[bucket] is { } candidates && IsAnyWord(index, candidates);
         }
 
-        // 修飾した名前 (T.End、 T.Offset など) の . の後の部分と、名前付きパラメーター (:end など) の名前は、キーワードとみなさない。
+        // 修飾した名前 (T.End、 T.Offset など) の . の後の部分と、名前付きパラメーター (:end、 ?end など) の名前は、キーワードとみなさない。
         // 小数点で終わる数値 (0.) の直後の語は、修飾した名前ではない。
         private bool MatchesWord(int index, SqlToken token, string word)
             => MatchesText(token, word)
                 && !(IsSymbol(index - 1, '.') && !IsDigits(index - 2))
-                && !(IsSymbol(index - 1, ':') && FollowsWithoutSpace(index));
+                && !IsParameterName(index);
+
+        // : か ? に空白なしで続く、パラメーターの名前 (:name と、 MySQL の ?name) か。
+        // 位置指定では、 ? だけで 1 つのパラメーターになるため、続く語 (LIMIT ?OFFSET ? の OFFSET など) は名前ではない。
+        private bool IsParameterName(int index)
+            => Is(index, SqlTokenKind.Word) && (IsSymbol(index - 1, ':') || (_bindingMode != ParameterBindingMode.Positional && IsQuestionMarkParameter(index - 1)))
+                && FollowsWithoutSpace(index);
+
+        // パラメーターの ? (? だけのものと、 MySQL の ?name の ?) か。
+        // 値を書く位置にも LIMIT などの直後にもない ? は、 PostgreSQL の jsonb の演算子で、続く語 (T.Data ?CASE ... の CASE など) は名前ではない。
+        private bool IsQuestionMarkParameter(int index)
+        {
+            if (!IsSymbol(index, '?'))
+                return false;
+            if (!QuestionMarkParameters.TryGetValue(index, out bool isParameter))
+            {
+                isParameter = IsOperandStart(index) || IsAnyWord(index - 1, s_parameterLeadingWords);
+                QuestionMarkParameters.Add(index, isParameter);
+            }
+            return isParameter;
+        }
+
+        // ? の位置ごとの、 IsQuestionMarkParameter の結果。
+        // 判定は前の ? にさかのぼることがあり、覚えておかないと、 ? と演算子の語が続くとき (?AND ?AND ... など) に判定の回数が指数的に増える。
+        private Dictionary<int, bool> QuestionMarkParameters => field ??= [];
 
         private bool MatchesText(SqlToken token, string text)
             => token.Length == text.Length
@@ -248,7 +272,7 @@ namespace DataAccessTracing.Formatting
             return true;
         }
 
-        // パラメーター (@p、 $1、 ?、 :p) を読む。
+        // パラメーター (@p、 $1、 ?、 :p、 ?p) を読む。
         private bool TryReadParameter(ref int index)
         {
             // @p か $1 の形のパラメーターか。 SQL Server のシステム関数 (@@SPID など) と疑似列 ($IDENTITY など) は含めない。
@@ -266,14 +290,14 @@ namespace DataAccessTracing.Formatting
                 };
             }
 
+            if (IsParameterName(index + 1))
+            {
+                index += 2;
+                return true;
+            }
             if (IsPrefixedParameter(index) || IsSymbol(index, '?'))
             {
                 index++;
-                return true;
-            }
-            if (IsSymbol(index, ':') && Is(index + 1, SqlTokenKind.Word) && FollowsWithoutSpace(index + 1))
-            {
-                index += 2;
                 return true;
             }
             return false;
@@ -309,7 +333,7 @@ namespace DataAccessTracing.Formatting
 
             reference = "";
             int first = index;
-            if (IsSymbol(index, ':') && Is(index + 1, SqlTokenKind.Word) && FollowsWithoutSpace(index + 1))
+            if (IsParameterName(index + 1))
             {
                 // OraclePositional では、同じ名前のプレースホルダーにも出てくる順に別の値が割り当てられるため対象外とする。
                 if (_bindingMode == ParameterBindingMode.OraclePositional)
@@ -438,10 +462,9 @@ namespace DataAccessTracing.Formatting
         private bool IsOperandStart(int index)
         {
             int previous = index - 1;
-            // ? は、値を書く位置か LIMIT / OFFSET の直後にあれば位置指定のパラメーターで、そうでなければ PostgreSQL の jsonb の演算子。
             // . は、 0. のような数値の小数点でなければ、修飾名の区切り。 } は、 ODBC の {d '2020-01-01'} などの終わり。
             if (Is(previous, SqlTokenKind.Other))
-                return !(IsSymbol(previous, '?') && (IsOperandStart(previous) || IsAnyWord(previous - 1, s_rowCountLeadingWords)))
+                return !IsQuestionMarkParameter(previous)
                     && !(IsSymbol(previous, '.') && IsDigits(previous - 1))
                     && !IsSymbol(previous, '}');
             // 値の後の NOT (A NOT LIKE B) は、演算子の一部で、直後には値ではなく LIKE などを書く。

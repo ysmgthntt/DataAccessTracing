@@ -30,6 +30,7 @@
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.JoinCondition.cs" Link="CommandTextValidatorTest.JoinCondition.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.NullComparison.cs" Link="CommandTextValidatorTest.NullComparison.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.Offset.cs" Link="CommandTextValidatorTest.Offset.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.QuestionMarkParameters.cs" Link="CommandTextValidatorTest.QuestionMarkParameters.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.UpdateAndDelete.cs" Link="CommandTextValidatorTest.UpdateAndDelete.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.WhenClause.cs" Link="CommandTextValidatorTest.WhenClause.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandTextValidatorTest.LiteralCondition.cs" Link="CommandTextValidatorTest.LiteralCondition.cs" />
