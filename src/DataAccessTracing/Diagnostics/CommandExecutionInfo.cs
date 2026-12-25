@@ -188,6 +188,7 @@ namespace DataAccessTracing.Diagnostics
         /// <remarks>
         /// Expansion is intended for diagnostics and follows the configured binding mode without parsing SQL, so literals and comments may be affected.
         /// Provider-specific conventions are not fully handled, so the result may not be directly executable.
+        /// In particular, backslashes in values are not escaped. MySQL treats them as escape characters by default, so executing the result may use different values or run part of a value as SQL.
         /// Parameter names registered without a prefix, as Dapper does, match only placeholders that start with <c>@</c> or <c>:</c>.
         /// Oracle positional expansion may differ from PL/SQL or provider behavior.
         /// Values of parameters whose names match a sensitive keyword are replaced with <c>'***'</c>.
