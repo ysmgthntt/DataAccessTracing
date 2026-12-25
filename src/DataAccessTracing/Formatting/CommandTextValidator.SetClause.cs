@@ -5,8 +5,9 @@ namespace DataAccessTracing.Formatting
 {
     internal sealed partial class CommandTextValidator
     {
-        // UPDATE の SET 句を終わらせる語。 UPDATE と OUTPUT は別に処理する (OUTPUT は列名 SET Output = 1 ... と区別するため)。
-        private static readonly string[] s_setClauseEndWords = ["WHERE", "FROM", "WHEN", "RETURNING", "SELECT", "INSERT", "DELETE", "MERGE"];
+        // UPDATE の SET 句を終わらせる語。 UPDATE、 OUTPUT、 IF、 WHILE は別に処理する (OUTPUT などは列名 SET Output = 1 ... と区別するため)。
+        // CASE の中は別の段になるため、 ELSE は SQL Server の IF ... ELSE の ELSE。
+        private static readonly string[] s_setClauseEndWords = ["WHERE", "FROM", "WHEN", "RETURNING", "SELECT", "INSERT", "DELETE", "MERGE", "ELSE"];
 
         // 列名にもできる (SQLite、 Oracle) が、修飾も引用もせずに値として書くと、列ではなく現在の日時になる語。
         private static readonly string[] s_currentDateTimeWords = ["CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "LOCALTIMESTAMP", "SYSTIMESTAMP"];
@@ -214,7 +215,8 @@ namespace DataAccessTracing.Formatting
                             if (level.IsInUpdate)
                                 level = new SetClauseLevel(isInSet: true, isInUpsert: IsSetOfDoUpdate(i), columnIndex: i + 1);
                         }
-                        else if (IsSetClauseEndWord(i) || (level.IsInSet && i != level.ColumnIndex && !Is(i - 1, SqlTokenKind.Other) && IsWord(i, "OUTPUT")))
+                        else if (IsSetClauseEndWord(i)
+                            || (level.IsInSet && i != level.ColumnIndex && (IsControlFlowStatement(i) || (!Is(i - 1, SqlTokenKind.Other) && IsWord(i, "OUTPUT")))))
                         {
                             level = SetClauseLevel.Outside;
                         }

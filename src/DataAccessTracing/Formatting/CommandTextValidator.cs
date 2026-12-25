@@ -13,12 +13,12 @@ namespace DataAccessTracing.Formatting
         // 条件を書く句を終わらせる語。代入 (SET A = NULL や EXEC P @a = NULL など) や値の指定を、条件と誤認しないようにする。
         // ON DUPLICATE KEY UPDATE や ON CONFLICT ... DO UPDATE SET の ON も、続く UPDATE や DO で条件の外になる。
         private static readonly string[] s_otherClauseWords =
-            ["SELECT", "FROM", "SET", "VALUES", "GROUP", "ORDER", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "WINDOW",
+            ["SELECT", "FROM", "SET", "VALUES", "GROUP", "QUALIFY", "ORDER", "UNION", "INTERSECT", "EXCEPT", "MINUS", "LIMIT", "OFFSET", "FETCH", "FOR", "WINDOW",
              "RETURNING", "OPTION", "THEN", "ELSE", "UPDATE", "INSERT", "DELETE", "MERGE", "INTO", "USING", "JOIN", "APPLY", "DO", "EXEC", "EXECUTE", "CALL", "DECLARE"];
 
         private static readonly string[]?[] s_otherClauseWordsByFirstChar = GroupByFirstChar(s_otherClauseWords);
 
-        // s_otherClauseWords のうち、副問い合わせか文の始まりの語。 ( や SET NOCOUNT ON の直後など、値を書く位置と同じ位置にも書く。
+        // s_otherClauseWords のうち、副問い合わせか文の始まりの語。 ( や SET IDENTITY_INSERT T ON の直後など、値を書く位置と同じ位置にも書く。
         private static readonly string[] s_queryOrStatementWords =
             ["SELECT", "VALUES", "SET", "UPDATE", "INSERT", "DELETE", "MERGE", "DO", "EXEC", "EXECUTE", "CALL", "DECLARE"];
 
@@ -451,11 +451,45 @@ namespace DataAccessTracing.Formatting
             while (depth > 0 && index < _tokens.Count);
         }
 
-        private bool IsConditionClauseWord(int index) => IsAnyWord(index, s_conditionClauseWords);
+        private bool IsConditionClauseWord(int index)
+        {
+            // SQL Server の SET NOCOUNT ON や SET NOCOUNT, XACT_ABORT ON の ON。後には条件ではなく、次の文が続く。
+            // JOIN か MERGE の USING の直後の Set は、テーブル名 (PostgreSQL の JOIN Set s ON ... など)。
+            bool IsOnOfSetOption(int index)
+            {
+                int setIndex = index - 2;
+                while (Is(setIndex, SqlTokenKind.Comma))
+                    setIndex -= 2;
+                return IsWord(index, "ON") && IsWord(setIndex, "SET") && !IsWord(setIndex - 1, "JOIN") && !IsWord(setIndex - 1, "USING");
+            }
 
+            return IsAnyWord(index, s_conditionClauseWords) && !IsOnOfSetOption(index);
+        }
+
+        // 条件を書く句を終わらせる、ほかの句か文の始まりか。
         // 値を書く位置にある語 (A = Offset の Offset など) は、句の始まりではなく列名。 IS [NOT] DISTINCT FROM の FROM も、同じ判定で除かれる。
+        // QUALIFY、 IF、 START WITH などの後にも条件を書くが、条件の終わりとしてだけ扱い、後の条件は検査しない (CONNECT BY 1 = 1 のような慣用句もあるため)。
         private bool IsOtherClauseWord(int index)
-            => IsAnyWord(index, s_otherClauseWordsByFirstChar) && (!IsOperandStart(index) || IsAnyWord(index, s_queryOrStatementWords));
+        {
+            // Oracle の階層問い合わせの句。 Start や Connect という名前の列と区別するため、 2 語で判定する。
+            bool IsHierarchicalClause(int index)
+                => (IsWord(index, "START") && IsWord(index + 1, "WITH")) || (IsWord(index, "CONNECT") && IsWord(index + 1, "BY"));
+
+            return (IsAnyWord(index, s_otherClauseWordsByFirstChar) && (!IsOperandStart(index) || IsAnyWord(index, s_queryOrStatementWords)))
+                || IsHierarchicalClause(index)
+                || IsControlFlowStatement(index);
+        }
+
+        // SQL Server の IF 文か WHILE 文の始まりか。前の文に、セミコロンなしで続けて書ける。
+        // 値を書く位置の語は、列名か関数 (MySQL の IF(...))。
+        private bool IsControlFlowStatement(int index)
+        {
+            // BINARY IF(...) と INTERVAL IF(...) DAY の IF。 IsOperandStart では、値を書く位置とみなされない。
+            bool IsFunctionAfterOperator(int index)
+                => IsOpenRoundParenthesis(index + 1) && (IsWord(index - 1, "BINARY") || IsWord(index - 1, "INTERVAL"));
+
+            return (IsWord(index, "WHILE") || (IsWord(index, "IF") && !IsFunctionAfterOperator(index))) && !IsOperandStart(index);
+        }
 
         // 句の始まり、演算子、 CASE の中の語などの直後で、値を書く位置か。
         // この位置にある OFFSET、 LEFT、 END などの語は、句の始まりや CASE の終わりではなく、列 (T.A = Offset) か関数 (T.A = LEFT(T.B, 3))。
