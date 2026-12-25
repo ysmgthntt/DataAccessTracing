@@ -6,7 +6,7 @@ internal の実験中の機能は README.md に書かない（`docs/ai/readme.md
 
 ## N+1 問題の検出（RepeatedQuery）
 
-`docs-repeated-command` ブランチ（fd6c875）の下書きを、現在の仕様（名称を `RepeatedCommandThreshold` → `RepeatedQueryThreshold`、`DataAccessTraceScope` の追加、リテラルを正規化した形で数える）に合わせて書き直したもの。
+最初に実装したときの下書きを、現在の仕様（名称を `RepeatedCommandThreshold` → `RepeatedQueryThreshold`、`DataAccessTraceScope` の追加、リテラルを正規化した形で数える）に合わせて書き直したもの。
 
 ### 公開時の作業
 
@@ -82,7 +82,6 @@ The scope flows to asynchronous code started within it. Commands without a conne
 
 ### 反映しなくてよいもの
 
-- `docs-repeated-command` ブランチの LongRunningTransactionThreshold の下書き（6af6838）: 現在の README.md の「Connection and Transaction Detection」にすでに反映済み。
 - 下書きにあった「値を埋め込んだコマンドは別のコマンドとして数える」: 現在はリテラルを正規化して同じクエリとして数えるため、逆の記述になっている（上の文案で置き換え済み）。
 - 閾値の異なるコンテキストの扱い、`ValidationSuppressed*` が適用されないこと、`DistinctValueSetCount` が概算である理由、破棄後のスコープの扱いなどの細かい仕様は、XML ドキュメントコメントに記載済み。
 - 数える形の上限（`RepeatedQueryCounter.Capacity` = 10,000 件）は XML ドキュメントコメントにも書いていない。公開時に、UnparameterizedQuery と同様に書くかを検討する。
