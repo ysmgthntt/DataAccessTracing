@@ -257,6 +257,9 @@ namespace DataAccessTracing.Tests
                 new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.MixedAndOrWithoutParentheses, CommandTextIssue.NullComparison },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND B = NULL OR C = 3", ParameterBindingMode.Named).ToArray());
             Assert.Equal(
+                new[] { CommandTextIssue.LiteralUsedAsCondition, CommandTextIssue.ChainedComparison, CommandTextIssue.MissingCommaInList, CommandTextIssue.NullComparison },
+                CommandTextValidator.Validate("SELECT A FROM T WHERE A = 1 OR 2 OR 1 < B < 3 OR N IN ('a' 'b') OR C = NULL", ParameterBindingMode.Named).ToArray());
+            Assert.Equal(
                 new[] { CommandTextIssue.AlwaysTrueCondition, CommandTextIssue.SelfComparison },
                 CommandTextValidator.Validate("SELECT A FROM T WHERE 1 = 1 AND A = A", ParameterBindingMode.Named).ToArray());
             Assert.Equal(

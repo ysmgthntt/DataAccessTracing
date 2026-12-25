@@ -16,8 +16,18 @@
         /// <remarks>
         /// The ON clause of a join whose whole condition is always true, such as <c>LEFT JOIN LATERAL (...) X ON TRUE</c>, is not reported.
         /// The ON clause of a MERGE statement is reported, because such a condition matches every target row.
+        /// A nonzero number used alone as the first condition of a clause, such as <c>WHERE 1</c>, is also reported.
         /// </remarks>
         AlwaysTrueCondition,
+
+        /// <summary>
+        /// A number or string literal is used alone as a condition after AND or OR, such as <c>A = 1 OR 2</c> or <c>N = 'a' OR 'b'</c>.
+        /// </summary>
+        /// <remarks>
+        /// The literal is not compared with the column. Use <c>IN</c>, or compare the column with each value.
+        /// In databases that accept such a condition (such as MySQL and SQLite), a nonzero number is always true and most strings are false.
+        /// </remarks>
+        LiteralUsedAsCondition,
 
         /// <summary>
         /// A condition in a WHERE, HAVING, ON or WHEN clause compares the same column or parameter, such as <c>A = A</c> or <c>@p = @p</c>.
@@ -64,6 +74,24 @@
         /// If this rule is not used, add it to <see cref="DataAccessTracingOptions.ValidationSuppressedCommandTextIssues"/>.
         /// </remarks>
         MixedAndOrWithoutParentheses,
+
+        /// <summary>
+        /// Comparisons are chained in a WHERE, HAVING, ON or WHEN clause, such as <c>1 &lt; A &lt; 10</c>.
+        /// </summary>
+        /// <remarks>
+        /// In databases that accept this (such as MySQL and SQLite), the result of the first comparison (1 or 0) is compared with the last value.
+        /// Join two comparisons with AND instead.
+        /// Comparisons in parentheses, such as <c>(A = 1) = (B = 1)</c>, are not reported.
+        /// </remarks>
+        ChainedComparison,
+
+        /// <summary>
+        /// String literals in an <c>IN</c> or <c>NOT IN</c> list are not separated by a comma, such as <c>IN ('a' 'b', 'c')</c>.
+        /// </summary>
+        /// <remarks>
+        /// MySQL joins such literals into one value (<c>'ab'</c>). PostgreSQL does the same if there is a line break between them.
+        /// </remarks>
+        MissingCommaInList,
 
         /// <summary>
         /// A condition in a WHERE, HAVING, ON or WHEN clause compares a value with <c>NULL</c> using a comparison operator (such as <c>A = NULL</c>), an <c>IN</c> / <c>NOT IN</c> list containing <c>NULL</c>, or <c>CASE ... WHEN NULL</c>.

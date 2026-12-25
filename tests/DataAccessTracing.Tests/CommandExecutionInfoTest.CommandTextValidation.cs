@@ -249,6 +249,39 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void CommandTextIssueExceptionMessageForLiteralUsedAsCondition()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE A = 1 OR 2", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForLiteralUsedAsCondition), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.LiteralUsedAsCondition, ex.Reason);
+            Assert.Equal($"A literal is used alone as a condition after AND or OR, such as A = 1 OR 2, so it is not compared with the column. Use IN, or compare the column with each value. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
+        public void CommandTextIssueExceptionMessageForChainedComparison()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE 1 < A < 10", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForChainedComparison), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.ChainedComparison, ex.Reason);
+            Assert.Equal($"Comparisons are chained, such as 1 < A < 10, so the result of the first comparison is compared with the last value. Join two comparisons with AND instead. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
+        public void CommandTextIssueExceptionMessageForMissingCommaInList()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T WHERE N IN ('a' 'b', 'c')", CommandType.Text, [],
+                nameof(CommandTextIssueExceptionMessageForMissingCommaInList), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.MissingCommaInList, ex.Reason);
+            Assert.Equal($"String literals in an IN list are not separated by a comma, such as IN ('a' 'b'), and some databases join them into one value. Add the missing comma. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
+        [Fact]
         public void CommandTextIssueExceptionMessageForJoinConditionWithoutJoinedTable()
         {
             var info = CreateCommandExecutionInfo("SELECT A FROM T JOIN U ON T.Id = U.TId JOIN V ON T.Id = U.TId", CommandType.Text, [],

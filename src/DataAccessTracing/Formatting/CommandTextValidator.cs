@@ -35,7 +35,7 @@ namespace DataAccessTracing.Formatting
         private static readonly string[] s_joinHintWords = ["LOOP", "HASH", "MERGE", "REMOTE"];
 
         // いずれかの検出に必要な語。どれも含まないコマンド (INSERT や単純な SELECT など) は、字句に分けずに済ませる。
-        // NULL と AND は、条件を書く句か UPDATE の中でしか検出につながらないため含めない。
+        // NULL と AND は、条件を書く句か UPDATE の中でしか検出につながらないため含めない。 IN は、 HasRequiredWord で別に探す。
         private static readonly string[] s_requiredWords = ["WHERE", "HAVING", "ON", "WHEN", "UPDATE", "DELETE", "ORDER", "GROUP", "LIMIT", "OFFSET"];
 
         private readonly string _commandText;
@@ -58,12 +58,15 @@ namespace DataAccessTracing.Formatting
         // 呼び出し側が、 ValidationSuppressedCommandTextHashes などで抑止された理由を飛ばして次の理由を通知できるよう、最初の 1 つだけでなくすべて返す。
         // 結果は CommandTextAnalysis がキャッシュする。
         // 検査を追加するときは、 CommandTextIssue の並びも合わせる。
-        // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士・真偽値同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a'、 TRUE = TRUE など)
+        // - AlwaysTrueCondition: 条件を書く句 (WHERE / HAVING / ON / WHEN) の中の、 TRUE と常に真になる数値同士・文字列同士・真偽値同士のリテラルの比較 (1 = 1、 2 > 1、 'a' = 'a'、 TRUE = TRUE など) と、句の最初の 0 以外の数値 (WHERE 1 など)
+        // - LiteralUsedAsCondition: 条件を書く句の中の、 AND / OR の後の単独の数値か文字列 (A = 1 OR 2、 N = 'a' OR 'b' など)
         // - SelfComparison: 条件を書く句の中の、同じ列やパラメーター同士の比較 (A = A、 T.A >= T.A、 @p = @p など)
         // - DuplicateCondition: 同じ段での条件の重複 (A = 1 OR A = 1 など)
         // - ContradictoryCondition: 同じ段で AND で結んだ条件の矛盾 (A = 1 AND A = 2、 A > 10 AND A < 5、 A = 1 AND A IS NULL など)
         // - NotEqualJoinedByOr: 同じ段で OR で結んだ、同じ列やパラメーターと違う値との <> (A <> 1 OR A <> 2 など)
         // - MixedAndOrWithoutParentheses: 条件を書く句の中の、括弧なしで AND と OR を混ぜた条件 (A = 1 AND B = 2 OR C = 3 など)
+        // - ChainedComparison: 条件を書く句の中の、続けて書いた比較 (1 < A < 10 など)
+        // - MissingCommaInList: IN / NOT IN のリストに、カンマなしで並んだ文字列リテラル (IN ('a' 'b', 'c') など)
         // - NullComparison: 条件を書く句の中の、比較演算子による NULL との比較 (A = NULL、 A <> NULL など)、 CASE の WHEN NULL、 IN / NOT IN のリスト内の NULL
         // - JoinConditionWithoutJoinedTable: 結合先のテーブルを一度も参照せず、ほかのテーブルの列同士を比べている結合の ON (JOIN V ON T.Id = U.TId など)
         // - UnreachableWhenClause: 前の WHEN 句が必ず先に当てはまるため選ばれない、 CASE の WHEN 句 (WHEN A = 1 ... WHEN A = 1、 WHEN A >= 60 ... WHEN A >= 80 など)
@@ -88,7 +91,20 @@ namespace DataAccessTracing.Formatting
                     if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
                         return true;
                 }
-                return false;
+                return HasInWord(text);
+
+                // INSERT、 INTO、 JOIN などの一部にもなるため、単独の語だけを探す。
+                static bool HasInWord(string text)
+                {
+                    for (int start = text.IndexOf("IN", StringComparison.OrdinalIgnoreCase); start >= 0; start = text.IndexOf("IN", start + 2, StringComparison.OrdinalIgnoreCase))
+                    {
+                        int end = start + 2;
+                        if ((start == 0 || !SqlTokenizer.IsIdentifierCharacter(text[start - 1]))
+                            && (end == text.Length || !SqlTokenizer.IsIdentifierCharacter(text[end])))
+                            return true;
+                    }
+                    return false;
+                }
             }
 
             // 空白とコメントは条件の判定に関係しないため除く。 <> や小数のように複数の字句からなるものは、位置が隣接しているかで判定する。
@@ -97,6 +113,10 @@ namespace DataAccessTracing.Formatting
             var validator = new CommandTextValidator(commandText, tokens, bindingMode);
             foreach (var reason in validator.FindConditionProblems())
                 yield return reason;
+            if (validator.HasChainedComparison())
+                yield return CommandTextIssue.ChainedComparison;
+            if (validator.HasMissingCommaInList())
+                yield return CommandTextIssue.MissingCommaInList;
             if (validator.HasNullComparison())
                 yield return CommandTextIssue.NullComparison;
             if (validator.HasJoinConditionWithoutJoinedTable())
@@ -384,6 +404,21 @@ namespace DataAccessTracing.Formatting
                     return false;
             }
             return true;
+        }
+
+        // 開き括弧から対応する閉じ括弧まで (index が括弧でなければ 1 つの字句) を飛ばす。
+        private void SkipParentheses(ref int index)
+        {
+            int depth = 0;
+            do
+            {
+                if (Is(index, SqlTokenKind.OpenParenthesis))
+                    depth++;
+                else if (Is(index, SqlTokenKind.CloseParenthesis))
+                    depth--;
+                index++;
+            }
+            while (depth > 0 && index < _tokens.Count);
         }
 
         private bool IsConditionClauseWord(int index) => IsAnyWord(index, s_conditionClauseWords);

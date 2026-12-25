@@ -52,13 +52,19 @@ namespace DataAccessTracing.Formatting
                     && Evaluate(comparison, op)))
                 {
                     // TRUE もリテラルとして読むため、比較でなければ単独の TRUE として読み直す。
+                    // 0 以外の数値も、条件に書けるデータベース (MySQL、 SQLite など) では真になる。
                     index = start;
-                    if (!(TryReadLiteral(ref index, out var value) && value is true))
+                    if (!(TryReadLiteral(ref index, out var value) && value is true or (decimal and not 0m)))
                         return false;
                 }
                 index = SkipCloseRoundParentheses(index, parenthesisDepth);
                 return IsConditionEnd(index);
             }
+
+            // 単独の数値か文字列か。 AND / OR の後では、 IN や列との比較の書き間違い (A = 1 OR 2 など) とみなす。
+            bool IsLiteralCondition(int index, int parenthesisDepth)
+                => TryReadLiteral(ref index, out var value) && value is not bool
+                    && IsConditionEnd(SkipCloseRoundParentheses(index, parenthesisDepth));
 
             // 常に偽になる比較 (A <> A など) は、リテラルの 1 = 0 と同じく対象外とする。
             // 同じものの比較でも NULL の場合は真にならないため、 AlwaysTrueCondition とは別の理由とする。
@@ -126,11 +132,13 @@ namespace DataAccessTracing.Formatting
                 return false;
             }
 
-            // 条件の始まりの字句 (WHERE / HAVING / ON / WHEN、 AND / OR) の直後の条件が、常に真になる条件か同じもの同士の比較かを判定する。
+            // 条件の始まりの字句 (WHERE / HAVING / ON / WHEN、 AND / OR) の直後の条件が、単独のリテラル、常に真になる条件、同じもの同士の比較のどれかを判定する。
             CommandTextIssue? FindConstantCondition(int startIndex)
             {
                 int condition = startIndex + 1;
                 int parenthesisDepth = SkipOpenRoundParentheses(ref condition);
+                if (!IsConditionClauseWord(startIndex) && IsLiteralCondition(condition, parenthesisDepth))
+                    return CommandTextIssue.LiteralUsedAsCondition;
                 int conditionEnd = condition;
                 if (TryReadAlwaysTrueCondition(ref conditionEnd, parenthesisDepth))
                     return IsWholeJoinCondition(startIndex, conditionEnd) ? null : CommandTextIssue.AlwaysTrueCondition;

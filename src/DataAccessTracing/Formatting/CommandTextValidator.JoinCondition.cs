@@ -67,20 +67,6 @@ namespace DataAccessTracing.Formatting
                     SkipParentheses(ref index);
                 }
                 return (table ?? alias) is not null && IsWord(index, "ON");
-
-                void SkipParentheses(ref int index)
-                {
-                    int depth = 0;
-                    do
-                    {
-                        if (Is(index, SqlTokenKind.OpenParenthesis))
-                            depth++;
-                        else if (Is(index, SqlTokenKind.CloseParenthesis))
-                            depth--;
-                        index++;
-                    }
-                    while (depth > 0 && index < _tokens.Count);
-                }
             }
 
             // index から始まる ON の条件が、列同士を比べていて、結合先を一度も参照していないか。

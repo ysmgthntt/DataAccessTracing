@@ -41,11 +41,14 @@ namespace DataAccessTracing.Diagnostics
             var message = details.Reason switch
             {
                 CommandTextIssue.AlwaysTrueCondition => "A condition is always true.",
+                CommandTextIssue.LiteralUsedAsCondition => "A literal is used alone as a condition after AND or OR, such as A = 1 OR 2, so it is not compared with the column. Use IN, or compare the column with each value.",
                 CommandTextIssue.SelfComparison => "A condition compares the same column or parameter.",
                 CommandTextIssue.DuplicateCondition => "A condition is repeated, such as A = 1 AND A = 1.",
                 CommandTextIssue.ContradictoryCondition => "Conditions joined by AND contradict each other, such as A = 1 AND A = 2.",
                 CommandTextIssue.NotEqualJoinedByOr => "Conditions joined by OR compare the same column or parameter with different values using <>, such as A <> 1 OR A <> 2, and are true for any value except NULL. Use AND or NOT IN instead.",
                 CommandTextIssue.MixedAndOrWithoutParentheses => "A condition mixes AND and OR without parentheses. Add parentheses to make the order of evaluation clear.",
+                CommandTextIssue.ChainedComparison => "Comparisons are chained, such as 1 < A < 10, so the result of the first comparison is compared with the last value. Join two comparisons with AND instead.",
+                CommandTextIssue.MissingCommaInList => "String literals in an IN list are not separated by a comma, such as IN ('a' 'b'), and some databases join them into one value. Add the missing comma.",
                 CommandTextIssue.NullComparison => "A condition compares a value with NULL using a comparison operator, IN / NOT IN, or CASE ... WHEN NULL. Use IS NULL or IS NOT NULL instead.",
                 CommandTextIssue.JoinConditionWithoutJoinedTable => "The ON clause of a join does not refer to the joined table, such as JOIN V ON T.Id = U.TId. Check the table names and aliases in the condition.",
                 CommandTextIssue.UnreachableWhenClause => "A WHEN clause of a CASE expression is never reached because an earlier WHEN clause always matches first, such as WHEN A >= 60 followed by WHEN A >= 80. Check the conditions and their order.",
