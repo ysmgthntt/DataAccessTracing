@@ -139,6 +139,26 @@
         }
 
         [Fact]
+        public void DoesNotDetectOffsetOfOrderedSubqueryInParenthesizedJoin()
+        {
+            AssertNotDetected(
+                "SELECT * FROM (T JOIN (SELECT A FROM U ORDER BY A) X ON T.A = X.A) LIMIT 10 OFFSET 20",
+                "SELECT * FROM ((T JOIN (SELECT A FROM U ORDER BY A) X ON T.A = X.A) JOIN V ON T.A = V.A) LIMIT 10 OFFSET 20",
+                "SELECT * FROM V JOIN (T JOIN (SELECT A FROM U ORDER BY A) X ON T.A = X.A) ON T.A = V.A LIMIT 10 OFFSET 20",
+                "SELECT * FROM V, (T JOIN (SELECT A FROM U ORDER BY A) X ON T.A = X.A) LIMIT 10 OFFSET 20",
+                "SELECT * FROM V LEFT JOIN (T, (SELECT A FROM U ORDER BY A) X) ON T.A = V.A LIMIT 10 OFFSET 20",
+                "SELECT * FROM T STRAIGHT_JOIN (SELECT A FROM U ORDER BY A) X ON T.A = X.A LIMIT 10 OFFSET 20");
+            // 結合の中でも、値を求める副問い合わせと LATERAL の ORDER BY は、結果の並び順を決めない。
+            AssertOffsetWithoutOrderByClause(
+                "SELECT * FROM (T JOIN U ON T.A = U.A) LIMIT 10 OFFSET 20",
+                "SELECT * FROM (T JOIN U ON T.A = (SELECT B FROM V ORDER BY C LIMIT 1)) LIMIT 10 OFFSET 20",
+                "SELECT * FROM (T JOIN U ON T.A = F(1, (SELECT B FROM V ORDER BY C LIMIT 1))) LIMIT 10 OFFSET 20",
+                "SELECT * FROM (T JOIN U ON (T.A, 1) IN ((SELECT B, C FROM V ORDER BY C LIMIT 1))) LIMIT 10 OFFSET 20",
+                "SELECT * FROM (T JOIN LATERAL (SELECT B FROM U WHERE U.TId = T.Id ORDER BY C LIMIT 1) X ON TRUE) LIMIT 10 OFFSET 20",
+                "SELECT * FROM (VALUES (1, 2), (3, (SELECT B FROM U ORDER BY C LIMIT 1))) X LIMIT 10 OFFSET 20");
+        }
+
+        [Fact]
         public void DoesNotDetectZeroOffset()
         {
             // PostgreSQL では、最適化を抑えるために OFFSET 0 と書くことがある。

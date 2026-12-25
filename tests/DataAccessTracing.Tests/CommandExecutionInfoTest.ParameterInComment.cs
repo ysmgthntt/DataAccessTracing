@@ -60,6 +60,9 @@ namespace DataAccessTracing.Tests
             AssertParameterInComment(true, "@id",
                 "SELECT A FROM T -- all rowsWHERE Id = @id",
                 "SELECT A FROM T -- rowsWHERE Id = @id",
+                "SELECT A FROM T -- rowsWHERE(Id = @id)",
+                "SELECT A FROM T -- rowsWHERE (Id = @id)",
+                "SELECT A FROM T -- rows WHERE(Id = @id)",
                 "SELECT A FROM T WHERE B = 1 -- 有効なユーザーのみAND Id = @id");
             AssertParameterInComment(false, "@id",
                 "SELECT A FROM T -- brand @id",
@@ -111,6 +114,34 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE -- EXISTS (SELECT 1 FROM U WHERE U.Id = @id) AND\r\nB = 1",
                 "SELECT A FROM T WHERE B = 1 AND -- C IS NULL OR Id = @id AND\r\nD = 2",
                 "SELECT A, -- COALESCE((SELECT MAX(B) FROM U WHERE Id = @id), 0),\r\nC FROM T");
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyParameterInCommentedOutExpression()
+        {
+            // CASE の WHEN、副問い合わせの中の句、関数で始まる式は、改行を忘れてコメントになった句ではない。
+            AssertParameterInComment(false, "@id",
+                "SELECT A, B -- CASE WHEN @id = 1 THEN C ELSE D END\r\nFROM T",
+                "SELECT A, B -- CASE A WHEN @id THEN C ELSE D END\r\nFROM T",
+                "SELECT A, B -- C + CASE WHEN @id > 0 THEN 1 ELSE 0 END\r\nFROM T",
+                "SELECT A, B -- MAX(CASE WHEN @id > 0 THEN C END)\r\nFROM T",
+                "SELECT A FROM T WHERE B = 1 -- EXISTS (SELECT 1 FROM U WHERE Id = @id)",
+                "SELECT A FROM T WHERE B = 1 -- NOT EXISTS (SELECT 1 FROM U WHERE Id = @id)",
+                "SELECT A FROM T WHERE B = 1 -- C IN ( SELECT C FROM U WHERE Id = @id)",
+                "SELECT A FROM T WHERE B = 1 -- DATEDIFF(day, C, D) BETWEEN 1 AND @id");
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInCommentAfterDescriptionSimilarToExpression()
+        {
+            AssertParameterInComment(true, "@id",
+                "SELECT A FROM T -- case insensitive WHERE N = @id",
+                "SELECT A FROM T -- please select rows WHERE Id = @id",
+                "SELECT A FROM T -- the row(s) WHERE Id = @id",
+                "SELECT A FROM T -- active (not deleted) WHERE Id = @id",
+                "SELECT A FROM T -- not deleted WHERE Id = @id",
+                "SELECT A FROM T -- 有効(削除済みを除く) WHERE Id = @id",
+                "SELECT A FROM T WHERE B = 1 -- active only AND EXISTS (SELECT 1 FROM U WHERE Id = @id)");
         }
 
         [Fact]

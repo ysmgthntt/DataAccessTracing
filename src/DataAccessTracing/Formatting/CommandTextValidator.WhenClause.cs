@@ -50,7 +50,7 @@ namespace DataAccessTracing.Formatting
             }
 
             // 同じ字面でも、 WHEN 句ごとに別の値になることがある条件か。
-            // ? と OraclePositional の :p には、出てくる順に別の値が割り当てられる。
+            // ? と OraclePositional の :p には、出てくる順に別の値が割り当てられる。 MySQL のユーザー変数への代入 (@r := @r + 1) は、評価するたびに変数の値を変える。
             // 引数に列のない関数は、値の変わらない関数ならどの行でも同じ値になり、条件に書く意味がほとんどないため、乱数のように値の変わる関数とみなす。
             // Oracle の DBMS_RANDOM.VALUE は、括弧を付けずに書けるため、名前 (SYS.DBMS_RANDOM のように修飾したものを含む) で判定する。後に . がなければ、パラメーター (:DBMS_RANDOM) か列。
             bool MayDifferEachTime(int start, int end)
@@ -58,6 +58,7 @@ namespace DataAccessTracing.Formatting
                 for (int i = start; i < end; i++)
                 {
                     if (IsSymbol(i, '?') || (IsSymbol(i, ':') && _bindingMode == ParameterBindingMode.OraclePositional)
+                        || (IsSymbol(i, ':') && IsSymbol(i + 1, '=') && FollowsWithoutSpace(i + 1))
                         || (MatchesText(_tokens[i], "DBMS_RANDOM") && IsSymbol(i + 1, '.')) || IsFunctionWithoutColumn(i))
                         return true;
                 }

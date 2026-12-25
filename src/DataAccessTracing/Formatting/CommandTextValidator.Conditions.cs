@@ -41,8 +41,8 @@ namespace DataAccessTracing.Formatting
                 return index;
             }
 
-            // 常に真になる条件を読み、 index を条件の後 (条件を囲む括弧を閉じた後) に進める。
-            bool TryReadAlwaysTrueCondition(ref int index, int parenthesisDepth)
+            // 常に真になる条件を読み、 index を条件の後 (条件を囲む括弧を閉じた後) に進める。 mayBeValue が true なら、単独のリテラルは条件とみなさない。
+            bool TryReadAlwaysTrueCondition(ref int index, int parenthesisDepth, bool mayBeValue)
             {
                 int start = index;
                 if (!(TryReadLiteral(ref index, out var left)
@@ -54,7 +54,7 @@ namespace DataAccessTracing.Formatting
                     // TRUE もリテラルとして読むため、比較でなければ単独の TRUE として読み直す。
                     // 0 以外の数値も、条件に書けるデータベース (MySQL、 SQLite など) では真になる。
                     index = start;
-                    if (!(TryReadLiteral(ref index, out var value) && value is true or (decimal and not 0m)))
+                    if (mayBeValue || !(TryReadLiteral(ref index, out var value) && value is true or (decimal and not 0m)))
                         return false;
                 }
                 index = SkipCloseRoundParentheses(index, parenthesisDepth);
@@ -133,14 +133,16 @@ namespace DataAccessTracing.Formatting
             }
 
             // 条件の始まりの字句 (WHERE / HAVING / ON / WHEN、 AND / OR) の直後の条件が、単独のリテラル、常に真になる条件、同じもの同士の比較のどれかを判定する。
-            CommandTextIssue? FindConstantCondition(int startIndex)
+            CommandTextIssue? FindConstantCondition(int startIndex, bool? isSimpleCase)
             {
+                // CASE 文 (PL/SQL など) の中の ; の後にある WHEN は、単純 CASE の WHEN (値) かもしれない。
+                bool mayBeValue = isSimpleCase is null && IsWord(startIndex, "WHEN");
                 int condition = startIndex + 1;
                 int parenthesisDepth = SkipOpenRoundParentheses(ref condition);
                 if (!IsConditionClauseWord(startIndex) && IsLiteralCondition(condition, parenthesisDepth))
                     return CommandTextIssue.LiteralUsedAsCondition;
                 int conditionEnd = condition;
-                if (TryReadAlwaysTrueCondition(ref conditionEnd, parenthesisDepth))
+                if (TryReadAlwaysTrueCondition(ref conditionEnd, parenthesisDepth, mayBeValue))
                     return IsWholeJoinCondition(startIndex, conditionEnd) ? null : CommandTextIssue.AlwaysTrueCondition;
                 return IsSelfComparison(condition, parenthesisDepth) ? CommandTextIssue.SelfComparison : null;
             }
@@ -198,7 +200,7 @@ namespace DataAccessTracing.Formatting
                         {
                             foreach (var reason in level.FindProblems())
                                 yield return reason;
-                            level = new(startsClause && !(level.IsSimpleCase && IsWord(i, "WHEN")), level.IsSimpleCase);
+                            level = new(startsClause && !(level.IsSimpleCase == true && IsWord(i, "WHEN")), level.IsSimpleCase);
                             if (!level.IsInCondition)
                                 continue;
                         }
@@ -239,7 +241,7 @@ namespace DataAccessTracing.Formatting
                 // break した字句 (条件を書く句の始まり、 AND / OR、条件の中の丸括弧とカンマ) の直後を、条件の始まりとして読む。
                 // 常に真になる条件と同じもの同士の比較は、句の始まりと AND / OR の直後だけで判定する。
                 // 丸括弧の中の条件は、外側の条件の始まりから括弧を外して判定済みで、カンマの直後は、条件ではなく値のことが多い (COALESCE(A, TRUE) など)。
-                if (Is(i, SqlTokenKind.Word) && FindConstantCondition(i) is { } constantCondition)
+                if (Is(i, SqlTokenKind.Word) && FindConstantCondition(i, level.IsSimpleCase) is { } constantCondition)
                     yield return constantCondition;
                 int conditionIndex = i + 1;
                 if (TryReadSimpleCondition(ref conditionIndex, out var condition))

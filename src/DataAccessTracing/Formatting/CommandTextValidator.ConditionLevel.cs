@@ -6,12 +6,13 @@ namespace DataAccessTracing.Formatting
     internal sealed partial class CommandTextValidator
     {
         // 条件の問題の検出で、括弧や CASE の段ごとに持つ状態。
-        private struct ConditionLevel(bool isInCondition, bool isSimpleCase = false)
+        private struct ConditionLevel(bool isInCondition, bool? isSimpleCase = null)
         {
             public bool IsInCondition { get; } = isInCondition;
 
-            // 単純 CASE (CASE expr WHEN ...) の中か。単純 CASE の WHEN は値であり条件ではない。
-            public bool IsSimpleCase { get; } = isSimpleCase;
+            // CASE の直下の段で、単純 CASE (CASE expr WHEN ...) か。単純 CASE の WHEN は値であり条件ではない。
+            // CASE の直下と分からない段 (CASE 文の中の ; の後を含む) では null。
+            public bool? IsSimpleCase { get; } = isSimpleCase;
 
             // BETWEEN の後で、対になる AND をまだ読んでいないか。
             public bool IsInBetween { get; set; }

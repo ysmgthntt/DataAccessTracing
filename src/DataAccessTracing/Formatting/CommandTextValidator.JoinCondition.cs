@@ -37,11 +37,21 @@ namespace DataAccessTracing.Formatting
                 table = null;
                 alias = null;
                 if (IsOpenRoundParenthesis(index))
+                {
                     SkipParentheses(ref index);
+                }
                 else if (TryReadReference(ref index, out _))
+                {
                     table = GetName(index - 1);
+                    // BigQuery では、パス全体を 1 組のバッククォートで囲んだ名前 (`p.d.V`) の最後の部分が、省略した別名になる。
+                    // ほかの囲み ([a.b] や "a.b") の中の . は、 1 つのテーブル名の一部。
+                    if (_commandText[_tokens[index - 1].Start] == '`' && table.LastIndexOf('.') is int separatorIndex and >= 0)
+                        alias = table.Substring(separatorIndex + 1);
+                }
                 else
+                {
                     return false;
+                }
 
                 // 別名を付けた結合先は、元のテーブル名では参照できない。自己結合 (FROM T JOIN T X ON T.ParentId = T.Id) では、元のテーブル名はもう一方のテーブルを指す。
                 // ただし、 AS のない FINAL は、別名ではなく ClickHouse の指定 (JOIN V FINAL ON V.Id = ...) のこともあるため、どちらの名前も結合先とみなす。

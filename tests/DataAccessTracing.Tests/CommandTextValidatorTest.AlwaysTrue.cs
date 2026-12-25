@@ -197,6 +197,22 @@
         }
 
         [Fact]
+        public void DoesNotDetectValueInWhenClauseOfCaseStatement()
+        {
+            // PL/SQL などの CASE 文では、 ; の後の WHEN が単純 CASE のものか分からないため、単独のリテラルは条件とみなさない。
+            AssertNotDetected(
+                "BEGIN CASE :x WHEN 1 THEN UPDATE T SET A = 1 WHERE Id = 1; WHEN 2 THEN UPDATE T SET A = 2 WHERE Id = 1; END CASE; END;",
+                "BEGIN CASE :x WHEN 1 THEN UPDATE T SET A = 1 WHERE Id = 1; WHEN (2) THEN UPDATE T SET A = 2 WHERE Id = 1; END CASE; END;",
+                "BEGIN CASE :x WHEN 1 THEN BEGIN UPDATE T SET A = 1 WHERE Id = 1; END; WHEN 2 THEN UPDATE T SET A = 2 WHERE Id = 1; END CASE; END;",
+                "BEGIN CASE :x WHEN FALSE THEN UPDATE T SET A = 1 WHERE Id = 1; WHEN TRUE THEN UPDATE T SET A = 2 WHERE Id = 1; END CASE; END;");
+            // 比較は、 ; の後でも条件と分かる。 ; の後で始まる CASE 式は、単純 CASE かどうかも分かる。
+            AssertAlwaysTrue(
+                "BEGIN CASE WHEN :x = 1 THEN DELETE FROM T WHERE Id = 1; WHEN 1 = 1 THEN DELETE FROM U WHERE Id = 1; END CASE; END;",
+                "DELETE FROM T WHERE Id = 1; SELECT CASE WHEN 1 THEN 1 END FROM T",
+                "DELETE FROM T WHERE Id = 1; SELECT CASE WHEN TRUE THEN 1 END FROM T");
+        }
+
+        [Fact]
         public void DoesNotDetectConditionFollowedByOperatorWords()
         {
             AssertNotDetected(

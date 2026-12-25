@@ -3,9 +3,8 @@ namespace DataAccessTracing.Formatting
 {
     internal sealed partial class CommandTextValidator
     {
-        // FROM のほかに、直後の副問い合わせから行を読む語 (JOIN (SELECT ...)、 WITH X AS (SELECT ...)、 AS MATERIALIZED (SELECT ...) など)。
-        // LATERAL (SELECT ...) の ORDER BY は、左側の表の 1 行ごとの並び順で、結果全体の並び順を決めないため含めない。
-        private static readonly string[] s_rowSourceLeadingWords = ["JOIN", "AS", "MATERIALIZED"];
+        // CTE の副問い合わせの直前の語 (WITH X AS (SELECT ...)、 AS MATERIALIZED (SELECT ...) など)。
+        private static readonly string[] s_cteLeadingWords = ["AS", "MATERIALIZED"];
 
         private static readonly string[] s_setOperatorWords = ["UNION", "INTERSECT", "EXCEPT", "MINUS"];
 
@@ -52,13 +51,17 @@ namespace DataAccessTracing.Formatting
             // 集合演算か。 BigQuery の SELECT * EXCEPT (A) は含めない。
             bool IsSetOperator(int index) => IsAnyWord(index, s_setOperatorWords) && !IsSymbol(index - 1, '*');
 
-            // 外側の問い合わせが行を読む副問い合わせ (FROM の副問い合わせと CTE) か、問い合わせ全体を囲む括弧か。
-            // 標準では、中の ORDER BY の並び順は外側に引き継がれないが、期待どおりに動くことが多いため、外側にも ORDER BY があるとみなす。
-            bool IsRowSource(int openIndex, bool isInFrom)
+            // FROM 句の、テーブルを書く位置の括弧か。副問い合わせのほか、結合やテーブルの並び ((T JOIN U ON ...)、 (T, U) など) も囲む。
+            // LATERAL (SELECT ...) の ORDER BY は、左側の表の 1 行ごとの並び順で、結果全体の並び順を決めないため含めない。
+            bool IsTableParenthesis(int openIndex, bool isInFrom)
+                => IsFromClause(openIndex - 1) || IsWord(openIndex - 1, "JOIN") || IsWord(openIndex - 1, "STRAIGHT_JOIN")
+                    || (isInFrom && (Is(openIndex - 1, SqlTokenKind.Comma) || IsOpenRoundParenthesis(openIndex - 1)));
+
+            // CTE か、問い合わせ全体を囲む括弧か。
+            bool IsQueryParenthesis(int openIndex)
                 => (IsWord(openIndex + 1, "SELECT") || IsWord(openIndex + 1, "WITH") || IsOpenRoundParenthesis(openIndex + 1))
                     && (openIndex == 0 || Is(openIndex - 1, SqlTokenKind.Semicolon) || IsOpenRoundParenthesis(openIndex - 1) || IsCloseRoundParenthesis(openIndex - 1)
-                        || IsFromClause(openIndex - 1) || (isInFrom && Is(openIndex - 1, SqlTokenKind.Comma))
-                        || IsAnyWord(openIndex - 1, s_rowSourceLeadingWords));
+                        || IsAnyWord(openIndex - 1, s_cteLeadingWords));
 
             Stack<OffsetLevel>? outer = null;
             var level = new OffsetLevel(isRowSource: false);
@@ -68,7 +71,8 @@ namespace DataAccessTracing.Formatting
                 {
                     case SqlTokenKind.OpenParenthesis:
                         (outer ??= new()).Push(level);
-                        level = new OffsetLevel(IsRowSource(i, level.IsInFrom));
+                        bool isTableParenthesis = IsTableParenthesis(i, level.IsInFrom);
+                        level = new OffsetLevel(isTableParenthesis || IsQueryParenthesis(i)) { IsInFrom = isTableParenthesis };
                         break;
                     case SqlTokenKind.CloseParenthesis when outer is { Count: > 0 }:
                         if (level.HasUnorderedOffset)
@@ -89,9 +93,9 @@ namespace DataAccessTracing.Formatting
                             level.HasFrom = true;
                             level.IsInFrom = true;
                         }
-                        else if (IsWord(i, "GROUP") || IsWord(i, "SELECT"))
+                        else if (IsWord(i, "GROUP") || IsWord(i, "SELECT") || IsWord(i, "VALUES"))
                         {
-                            // FROM 句のほかに、カンマで区切って値を並べる句。 SELECT は、 UNION などで続く問い合わせの始まり。
+                            // FROM 句のほかに、カンマで区切って値を並べる句。 SELECT は、 FROM 句の副問い合わせや、 UNION などで続く問い合わせの始まり。
                             level.IsInFrom = false;
                         }
                         else if (IsSetOperator(i))
@@ -133,6 +137,8 @@ namespace DataAccessTracing.Formatting
         // ORDER BY のない OFFSET の検出で、括弧の段ごとに持つ状態。
         private struct OffsetLevel(bool isRowSource)
         {
+            // 外側の問い合わせが行を読む括弧か。
+            // 標準では、中の ORDER BY の並び順は外側に引き継がれないが、期待どおりに動くことが多いため、外側にも ORDER BY があるとみなす。
             public bool IsRowSource { get; } = isRowSource;
 
             // FROM 句か、それより後か。
@@ -145,7 +151,7 @@ namespace DataAccessTracing.Formatting
 
             public bool HasOrderBy { get; set; }
 
-            // FROM の副問い合わせか CTE に ORDER BY があるか。
+            // 外側の問い合わせが行を読む括弧 (FROM の副問い合わせや CTE など) の中に ORDER BY があるか。
             public bool HasOrderedSource { get; set; }
 
             // OFFSET 0 以外の OFFSET があるか。

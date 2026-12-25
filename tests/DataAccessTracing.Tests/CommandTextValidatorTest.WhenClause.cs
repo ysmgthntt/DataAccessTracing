@@ -198,6 +198,16 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DoesNotDetectWhenClauseWithAssignment()
+        {
+            // MySQL のユーザー変数への代入は、評価するたびに変数の値を変える。
+            AssertNotDetected(
+                "SELECT CASE WHEN (@r := @r + 1) = 1 THEN 1 WHEN (@r := @r + 1) = 1 THEN 2 END FROM T",
+                "SELECT CASE A WHEN @r := @r + 1 THEN 1 WHEN @r := @r + 1 THEN 2 END FROM T");
+            AssertUnreachableWhenClause("SELECT CASE WHEN @r = 1 THEN @r := 2 WHEN @r = 1 THEN @r := 3 END FROM T");
+        }
+
+        [Fact]
         public void DetectsUnreachableWhenClauseWithNameSameAsRandomPackage()
         {
             // パッケージの DBMS_RANDOM には、必ず . が続く。

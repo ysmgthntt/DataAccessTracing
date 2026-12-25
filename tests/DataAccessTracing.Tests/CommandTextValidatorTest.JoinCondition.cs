@@ -173,6 +173,25 @@
         }
 
         [Fact]
+        public void TreatsLastPartOfQuotedPathAsJoinedTable()
+        {
+            // BigQuery では、パス全体を 1 組の引用符で囲み、最後の部分を別名のように使える。
+            AssertNotDetected(
+                "SELECT A FROM T JOIN `p.d.V` ON T.VId = V.Id",
+                "SELECT A FROM `p.d.T` JOIN `p.d.V` ON T.VId = V.Id",
+                "SELECT A FROM T JOIN `p.d`.V ON T.VId = V.Id",
+                "SELECT A FROM T JOIN `p.d.V` ON T.VId = `p.d.V`.Id",
+                "SELECT A FROM T JOIN `p.d.V` X ON T.VId = X.Id",
+                "SELECT A FROM T JOIN [a.b] ON T.VId = [a.b].Id");
+            AssertJoinConditionWithoutJoinedTable(
+                "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN `p.d.V` ON T.VId = U.Id",
+                "SELECT A FROM `p.d.T` JOIN `p.d.T` X ON T.ParentId = T.Id",
+                // バッククォート以外で囲んだ名前の . は、パスの区切りではなく、 1 つのテーブル名の一部。
+                "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN [archive.U] ON T.UId = U.Id",
+                "SELECT A FROM T JOIN U ON T.UId = U.Id JOIN \"archive.U\" ON T.UId = U.Id");
+        }
+
+        [Fact]
         public void DoesNotDetectJoinConditionWithUnqualifiedColumnNamedLikeKeyword()
         {
             // 演算子や AND / OR の直後にある語は、句や結合の始まりではなく列。

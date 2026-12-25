@@ -112,11 +112,15 @@ namespace DataAccessTracing.Formatting
             }
 
             // 説明の文に続けて WHERE や AND などの語があるコメント (-- all rows WHERE Id = @id など) で、その語の位置を返す。なければ -1 を返す。
-            // 句の語やカンマなどで始まるもの (-- AND Id = @id など) と、語の前に比較があるもの (-- A = 1 AND Id = @id など) は、意図したコメントアウトとみなす。
+            // 句の語、カンマ、関数などで始まるもの (-- AND Id = @id など) と、語の前に比較があるもの (-- A = 1 AND Id = @id など) は、意図したコメントアウトとみなす。
+            // 副問い合わせの中の語 (-- EXISTS (SELECT ... WHERE Id = @id) など) と CASE の WHEN も、改行を忘れた句の始まりではないため、同じく扱う。
             // 説明の文には閉じていない引用符 (user's など) もあるため、 SQL の字句ではなく、名前に使える文字の連続を語とする。
             int FindClauseAfterDescription(int start, int end)
             {
                 bool hasDescription = false;
+                bool hasCase = false;
+                // 直前の語との間にある、空白以外の最後の記号。
+                char precedingSymbol = default;
                 int position = start;
                 while (position < end)
                 {
@@ -125,6 +129,8 @@ namespace DataAccessTracing.Formatting
                     {
                         if (character is '=' or '<' or '>' || (!hasDescription && character is ',' or '('))
                             return -1;
+                        if (!char.IsWhiteSpace(character))
+                            precedingSymbol = character;
                         position++;
                         continue;
                     }
@@ -138,13 +144,21 @@ namespace DataAccessTracing.Formatting
                         string word = commandText.Substring(wordStart, position - wordStart);
                         if (!hasDescription && IsClauseWord(word))
                             return -1;
+                        if (precedingSymbol == '(' && string.Equals(word, "SELECT", StringComparison.OrdinalIgnoreCase))
+                            return -1;
+                        hasCase |= string.Equals(word, "CASE", StringComparison.OrdinalIgnoreCase);
                         foreach (var clauseWord in s_optionalClauseWords)
                         {
                             if (string.Equals(word, clauseWord, StringComparison.OrdinalIgnoreCase) || EndsWithClauseWord(word, clauseWord))
-                                return position - clauseWord.Length;
+                                return hasCase && clauseWord == "WHEN" ? -1 : position - clauseWord.Length;
                         }
+                        // 関数で始まる式。句の語が前の語につながったもの (rowsWHERE(Id = @id) など) と区別するため、句の語の後に判定する。
+                        // 日本語の説明では、語の直後に空白なしで括弧を書くことがあるため、 ASCII だけの語を関数とみなす。
+                        if (!hasDescription && position < end && commandText[position] == '(' && IsAscii(word))
+                            return -1;
                     }
                     hasDescription = true;
+                    precedingSymbol = default;
                 }
                 return -1;
             }
