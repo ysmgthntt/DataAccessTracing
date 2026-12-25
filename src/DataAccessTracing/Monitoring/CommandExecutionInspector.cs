@@ -128,8 +128,14 @@ namespace DataAccessTracing.Monitoring
                 if (TryNotify(reason))
                     return;
             }
-            if (HasParameterInStringLiteral())
-                TryNotify(CommandTextIssue.ParameterInStringLiteral);
+            // 位置指定では、名前ではなく順番で対応させるため、名前の場所は調べない。
+            if (context.ParameterBindingMode is not (ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive)
+                || info.ParameterCollection is not { Count: > 0 })
+                return;
+            if (HasParameterNamedAny(result.UnusedNames.InStringLiterals) && TryNotify(CommandTextIssue.ParameterInStringLiteral))
+                return;
+            if (HasParameterNamedAny(result.UnusedNames.InComments))
+                TryNotify(CommandTextIssue.ParameterInComment);
 
             bool TryNotify(CommandTextIssue reason)
             {
@@ -139,13 +145,10 @@ namespace DataAccessTracing.Monitoring
                 return true;
             }
 
-            // 登録済みのパラメーターの名前が、文字列リテラルの中だけにあるか。引用符の中は置き換えられず、パラメーターの値は使われない。
-            // 位置指定では、名前ではなく順番で対応させるため対象外とする。
-            bool HasParameterInStringLiteral()
+            // names のどれかが、登録済みのパラメーターの名前か。
+            bool HasParameterNamedAny(string[] names)
             {
-                if (context.ParameterBindingMode is not (ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive)
-                    || info.ParameterCollection is not { Count: > 0 }
-                    || result.NamesOnlyInStringLiterals is not { Length: > 0 } names)
+                if (names.Length == 0)
                     return false;
 
                 foreach (ParameterInfo parameter in info.ExpansionParameters)

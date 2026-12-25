@@ -19,6 +19,7 @@
     <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.cs" Link="CommandExecutionInfoTest.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.ParameterValidation.cs" Link="CommandExecutionInfoTest.ParameterValidation.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.CommandTextValidation.cs" Link="CommandExecutionInfoTest.CommandTextValidation.cs" />
+    <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.ParameterInComment.cs" Link="CommandExecutionInfoTest.ParameterInComment.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.ValidationSuppression.cs" Link="CommandExecutionInfoTest.ValidationSuppression.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandExecutionInfoTest.ParameterValues.cs" Link="CommandExecutionInfoTest.ParameterValues.cs" />
     <Compile Include="..\DataAccessTracing.Tests\CommandShapeTest.cs" Link="CommandShapeTest.cs" />

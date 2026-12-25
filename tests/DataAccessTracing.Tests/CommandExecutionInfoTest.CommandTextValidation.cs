@@ -303,6 +303,17 @@ namespace DataAccessTracing.Tests
             Assert.Equal($"A parameter name appears only inside a string literal, such as '@name' or '%@name%', so the value of the parameter is not used. Move the parameter outside the quotes. (CommandText hash: {info.CommandTextHash})", ex.Message);
         }
 
+        [Fact]
+        public void CommandTextIssueExceptionMessageForParameterInComment()
+        {
+            var info = CreateCommandExecutionInfo("SELECT A FROM T -- all rows WHERE Id = @id", CommandType.Text, [new TestParameter { ParameterName = "@id", Value = 1 }],
+                nameof(CommandTextIssueExceptionMessageForParameterInComment), new DefaultDataAccessTraceHandler(), false, isCommandTextValidationEnabled: true);
+
+            var ex = Assert.Throws<CommandTextIssueException>(() => info.Begin());
+            Assert.Equal(CommandTextIssue.ParameterInComment, ex.Reason);
+            Assert.Equal($"A parameter name appears only inside a comment, such as FROM T -- all rows WHERE Id = @id, so the clause or condition after -- is ignored and the value of the parameter is not used. Check whether a line break is missing after the comment. (CommandText hash: {info.CommandTextHash})", ex.Message);
+        }
+
         private static CommandTextIssue[] GetNotifiedIssues(string commandText, string[] parameterNames, ParameterBindingMode bindingMode = ParameterBindingMode.Named,
             CommandType commandType = CommandType.Text, CommandTextIssue[]? suppressedIssues = null)
         {

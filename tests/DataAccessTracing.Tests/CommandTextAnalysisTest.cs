@@ -16,8 +16,8 @@ namespace DataAccessTracing.Tests
             Assert.Same(analysis, CommandTextAnalysis.Get(commandText));
             Assert.Same(analysis.Shape, analysis.Shape);
             Assert.Same(analysis.GetValidationResult(ParameterBindingMode.Named).Issues, analysis.GetValidationResult(ParameterBindingMode.Named).Issues);
-            Assert.Equal(new[] { "@name" }, analysis.GetValidationResult(ParameterBindingMode.Named).NamesOnlyInStringLiterals);
-            Assert.Same(analysis.GetValidationResult(ParameterBindingMode.Named).NamesOnlyInStringLiterals, analysis.GetValidationResult(ParameterBindingMode.Named).NamesOnlyInStringLiterals);
+            Assert.Equal(new[] { "@name" }, analysis.GetValidationResult(ParameterBindingMode.Named).UnusedNames.InStringLiterals);
+            Assert.Same(analysis.GetValidationResult(ParameterBindingMode.Named).UnusedNames, analysis.GetValidationResult(ParameterBindingMode.Named).UnusedNames);
         }
 
         [Fact]

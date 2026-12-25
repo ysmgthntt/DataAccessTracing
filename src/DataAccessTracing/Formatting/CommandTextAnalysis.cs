@@ -59,7 +59,7 @@ namespace DataAccessTracing.Formatting
             internal CommandTextIssue[] Issues => field ??= CommandTextValidator.Validate(commandText, BindingMode).ToArray();
 
             // パラメーターを登録したコマンドでだけ使う。ほとんどのコマンドテキストでは空になる。
-            internal string[] NamesOnlyInStringLiterals => field ??= CommandTextValidator.FindNamesOnlyInStringLiterals(commandText, BindingMode);
+            internal CommandTextValidator.UnusedNames UnusedNames => field ??= CommandTextValidator.FindUnusedNames(commandText, BindingMode);
         }
 #endif
     }

@@ -176,5 +176,16 @@
         /// A parameter whose name also appears outside string literals and comments is not reported.
         /// </remarks>
         ParameterInStringLiteral,
+
+        /// <summary>
+        /// The name of a parameter appears only in text that is commented out by an earlier <c>--</c>, such as <c>FROM T -- all rows WHERE Id = @id</c>.
+        /// </summary>
+        /// <remarks>
+        /// This usually means that a line break is missing after the comment. The clause or condition is ignored, and many databases do not report an error.
+        /// Only a comment that follows other text on the same line, and has a description before a word such as WHERE or AND, is checked.
+        /// A condition that is commented out on purpose, such as <c>-- AND Id = @id</c>, is not reported.
+        /// Only parameters added to the command are checked, and only in named mode.
+        /// </remarks>
+        ParameterInComment,
     }
 }

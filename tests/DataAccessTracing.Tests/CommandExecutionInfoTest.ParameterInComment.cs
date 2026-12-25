@@ -1,0 +1,177 @@
+﻿using System.Data;
+using DataAccessTracing.Diagnostics;
+
+namespace DataAccessTracing.Tests
+{
+    public partial class CommandExecutionInfoTest
+    {
+        private static void AssertParameterInComment(bool expected, string parameterName, params string[] commandTexts)
+        {
+            foreach (var commandText in commandTexts)
+            {
+                CommandTextIssue[] expectedIssues = expected ? [CommandTextIssue.ParameterInComment] : [];
+                Assert.True(expectedIssues.SequenceEqual(GetNotifiedIssues(commandText, [parameterName])), $"{parameterName}: {commandText}");
+            }
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInComment()
+        {
+            AssertParameterInComment(true, "@id",
+                "SELECT A FROM T -- all rows WHERE Id = @id",
+                "SELECT A FROM T --all rows WHERE Id = @id",
+                "select a from t -- all rows where id = @ID",
+                "SELECT A FROM T WHERE B = 1 -- active only AND Id = @id",
+                "SELECT A FROM T WHERE B = 1 -- active only OR Id = @id",
+                "UPDATE T SET A = 1 WHERE B = 2 -- this tenant AND Id = @id",
+                "DELETE FROM T WHERE B = 2 -- this tenant AND Id = @id",
+                "SELECT A FROM T JOIN U ON U.TId = T.Id -- active only AND U.Id = @id",
+                "SELECT A FROM T GROUP BY A -- large groups HAVING COUNT(*) > @id",
+                "SELECT A FROM T ORDER BY A -- first page LIMIT @id",
+                "SELECT A FROM T ORDER BY A LIMIT 10 -- next page OFFSET @id",
+                "SELECT A FROM T ORDER BY A OFFSET 0 ROWS -- first page FETCH NEXT @id ROWS ONLY",
+                "SELECT A FROM T; -- the others SELECT A FROM U WHERE Id = @id",
+                // 説明の文の中の引用符は、閉じていないことがある。
+                "SELECT A FROM T -- the user's rows WHERE Id = @id",
+                "SELECT A FROM T -- 有効なユーザーのみ WHERE Id = @id",
+                "SELECT A FROM T -- TODO: WHERE Id = @id",
+                "SELECT A FROM T /* T */ -- all rows WHERE Id = @id");
+            AssertParameterInComment(true, ":id", "SELECT A FROM T -- all rows WHERE Id = :id");
+            AssertParameterInComment(true, "$id", "SELECT A FROM T -- all rows WHERE Id = $id");
+            AssertParameterInComment(true, "?id", "SELECT A FROM T -- all rows WHERE Id = ?id");
+            // 記号を付けずに登録した名前 (Dapper など)。
+            AssertParameterInComment(true, "id", "SELECT A FROM T -- all rows WHERE Id = @id");
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInCommentOfMultilineCommandText()
+        {
+            // 1 か所だけ改行を忘れた場合。
+            AssertParameterInComment(true, "@id",
+                "SELECT A\r\nFROM T -- all rows WHERE Id = @id\r\nORDER BY A",
+                "SELECT A\nFROM T\nWHERE B = 1 -- active only AND Id = @id\nORDER BY A",
+                "SELECT 'a\r\nb' FROM T -- all rows WHERE Id = @id");
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInCommentWithoutSpaceBeforeClause()
+        {
+            // 改行だけでなく空白も忘れると、句の語が前の語につながる。
+            AssertParameterInComment(true, "@id",
+                "SELECT A FROM T -- all rowsWHERE Id = @id",
+                "SELECT A FROM T -- rowsWHERE Id = @id",
+                "SELECT A FROM T WHERE B = 1 -- 有効なユーザーのみAND Id = @id");
+            AssertParameterInComment(false, "@id",
+                "SELECT A FROM T -- brand @id",
+                "SELECT A FROM T -- BRAND @id",
+                "SELECT A FROM T -- MAX_OR @id");
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterCommentedOutByNegativeNumber()
+        {
+            // 負の数を文字列として埋め込むと、 - が 2 つ続いてコメントになる。
+            AssertParameterInComment(true, "@id", "SELECT A FROM T WHERE B > C--1 AND Id = @id");
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyParameterReferencedOutsideComment()
+        {
+            AssertParameterInComment(false, "@id",
+                "SELECT A FROM T WHERE Id = @id",
+                "SELECT A FROM T WHERE Id = @id -- all rows WHERE Id = @id",
+                "SELECT A FROM T -- all rows WHERE Id = @id\r\nWHERE Id = @ID",
+                "SELECT A FROM T -- all rows WHERE Id = @id\r\nWHERE Id = :id",
+                "SELECT A FROM T WHERE N = '-- all rows WHERE' AND Id = @id");
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyParameterCommentedOutOnPurpose()
+        {
+            AssertParameterInComment(false, "@id",
+                "SELECT A FROM T -- WHERE Id = @id",
+                "SELECT A FROM T --WHERE Id = @id",
+                "SELECT A FROM T --- WHERE Id = @id AND B = 1",
+                "SELECT A FROM T WHERE B = 1 -- AND Id = @id",
+                "SELECT A FROM T WHERE B = 1 -- or Id = @id AND C = 2",
+                "SELECT A FROM T -- LEFT JOIN U ON U.Id = @id",
+                "SELECT A FROM T -- ORDER BY A LIMIT @id",
+                "SELECT A FROM T; -- DELETE FROM T WHERE Id = @id",
+                "SELECT A FROM T; -- WITH U AS (SELECT Id FROM V) SELECT * FROM U WHERE Id = @id",
+                "SELECT A FROM T; -- IF EXISTS (SELECT 1 FROM U WHERE Id = @id) DELETE FROM U",
+                "SELECT A FROM T; -- WHILE EXISTS (SELECT 1 FROM U WHERE Id = @id) DELETE TOP (10) FROM U",
+                "SELECT A FROM T; -- BEGIN DELETE FROM U WHERE Id = @id END",
+                "SELECT A FROM T; -- REPLACE INTO U SELECT A FROM V WHERE Id = @id",
+                "SELECT A FROM T; -- EXPLAIN SELECT A FROM U WHERE Id = @id",
+                "SELECT A FROM T -- WITH (NOLOCK) WHERE Id = @id",
+                "SELECT A -- , (SELECT MAX(B) FROM U WHERE Id = @id)\r\nFROM T",
+                "SELECT A FROM T WHERE B = 1 -- B = 2 AND Id = @id",
+                "SELECT A FROM T WHERE B = 1 -- (B IS NULL OR Id = @id)",
+                // 値を書く位置では、句の語で始まらなくても条件や値になる。
+                "SELECT A FROM T WHERE -- EXISTS (SELECT 1 FROM U WHERE U.Id = @id) AND\r\nB = 1",
+                "SELECT A FROM T WHERE B = 1 AND -- C IS NULL OR Id = @id AND\r\nD = 2",
+                "SELECT A, -- COALESCE((SELECT MAX(B) FROM U WHERE Id = @id), 0),\r\nC FROM T");
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotNotifyParameterInOtherComments()
+        {
+            AssertParameterInComment(false, "@id",
+                // 行の先頭から始まるコメントは、コメントアウトした行のことが多い。
+                "SELECT A FROM T\r\n-- active only AND Id = @id\r\nWHERE B = 1",
+                "SELECT A FROM T /* a\r\nb */ -- active only AND Id = @id",
+                "-- all rows WHERE Id = @id\r\nSELECT A FROM T",
+                "SELECT A FROM T /* all rows WHERE Id = @id */",
+                // 句の語がないか、名前が句の語より前にある。
+                "SELECT A FROM T -- @id",
+                "SELECT A FROM T -- see @id",
+                "SELECT A FROM T -- see @id WHERE B = 1",
+                "SELECT A FROM T -- see @where @id",
+                // 別のパラメーター。
+                "SELECT A FROM T -- all rows WHERE Id = @ids",
+                "SELECT A FROM T -- all rows WHERE Id = @@id",
+                "SELECT A FROM T -- all rows WHERE Id = id");
+            Assert.Empty(GetNotifiedIssues("SELECT A FROM T -- all rows WHERE Id = @id", []));
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotTreatParameterNamedLikeClauseAsClause()
+        {
+            AssertParameterInComment(false, "@offset", "SELECT A FROM T -- see @limit, @offset");
+            AssertParameterInComment(false, ":offset", "SELECT A FROM T -- see :limit, :offset");
+            AssertParameterInComment(false, "$offset", "SELECT A FROM T -- see $limit, $offset");
+            AssertParameterInComment(false, "?offset", "SELECT A FROM T -- see ?limit, ?offset");
+            // 名前の末尾が句の語と同じ場合も、句の語が前の語につながったものとはみなさない。
+            AssertParameterInComment(false, "@id", "SELECT A FROM T -- see @isON, @id");
+            AssertParameterInComment(false, ":id", "SELECT A FROM T -- see :isON, :id");
+            AssertParameterInComment(false, "$id", "SELECT A FROM T -- see $isON, $id");
+            AssertParameterInComment(false, "?id", "SELECT A FROM T -- see ?isON, ?id");
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInCommentOnlyInNamedMode()
+        {
+            const string commandText = "SELECT A FROM T -- all rows WHERE Id = :id";
+
+            Assert.Equal(new[] { CommandTextIssue.ParameterInComment }, GetNotifiedIssues(commandText, [":id"], ParameterBindingMode.NamedCaseSensitive));
+            Assert.Empty(GetNotifiedIssues(commandText, [":ID"], ParameterBindingMode.NamedCaseSensitive));
+            Assert.Empty(GetNotifiedIssues(commandText, [":id"], ParameterBindingMode.Positional));
+            Assert.Empty(GetNotifiedIssues(commandText, [":id"], ParameterBindingMode.OraclePositional));
+            Assert.Empty(GetNotifiedIssues(commandText, [":id"], commandType: CommandType.StoredProcedure));
+        }
+
+        [Fact]
+        public void CommandTextValidationNotifiesParameterInCommentAfterOtherIssues()
+        {
+            const string commandText = "UPDATE T SET N = '@name' -- all rows WHERE Id = @id";
+
+            Assert.Equal(new[] { CommandTextIssue.MissingWhereClause }, GetNotifiedIssues(commandText, ["@name", "@id"]));
+            Assert.Equal(new[] { CommandTextIssue.ParameterInStringLiteral },
+                GetNotifiedIssues(commandText, ["@name", "@id"], suppressedIssues: [CommandTextIssue.MissingWhereClause]));
+            Assert.Equal(new[] { CommandTextIssue.ParameterInComment },
+                GetNotifiedIssues(commandText, ["@name", "@id"], suppressedIssues: [CommandTextIssue.MissingWhereClause, CommandTextIssue.ParameterInStringLiteral]));
+            Assert.Empty(GetNotifiedIssues(commandText, ["@name", "@id"],
+                suppressedIssues: [CommandTextIssue.MissingWhereClause, CommandTextIssue.ParameterInStringLiteral, CommandTextIssue.ParameterInComment]));
+        }
+    }
+}

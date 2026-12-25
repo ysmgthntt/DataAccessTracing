@@ -57,6 +57,7 @@ namespace DataAccessTracing.Diagnostics
                 CommandTextIssue.ParameterInOrderOrGroupByClause => "An ORDER BY or GROUP BY clause contains a standalone parameter, which is treated as a value, not as a column name. Write the column name in the command text instead.",
                 CommandTextIssue.OffsetWithoutOrderByClause => "A query skips rows with OFFSET but has no ORDER BY clause, so the order of the rows is not determined and pages may overlap or miss rows. Add an ORDER BY clause.",
                 CommandTextIssue.ParameterInStringLiteral => "A parameter name appears only inside a string literal, such as '@name' or '%@name%', so the value of the parameter is not used. Move the parameter outside the quotes.",
+                CommandTextIssue.ParameterInComment => "A parameter name appears only inside a comment, such as FROM T -- all rows WHERE Id = @id, so the clause or condition after -- is ignored and the value of the parameter is not used. Check whether a line break is missing after the comment.",
                 _ => $"A command text issue was detected ({details.Reason}).",
             };
             // ValidationSuppressedCommandTextHashes に指定するハッシュ。
