@@ -120,6 +120,9 @@ namespace DataAccessTracing.Formatting
                             int countIndex = i + 1;
                             if (TryReadRowCount(ref countIndex) && Is(countIndex, SqlTokenKind.Comma))
                             {
+                                // カンマの後の副問い合わせは、テーブルではなく件数。
+                                // Limit という名前のテーブルや別名 (FROM T Limit, (SELECT ...) X) もあるため、件数が続くこの形だけを FROM 句の終わりとする。
+                                level.IsInFrom = false;
                                 level.HasOffset |= !IsRowCount(i + 1, '0');
                                 level.IsSingleRow |= IsRowCount(countIndex + 1, '1');
                             }
@@ -148,7 +151,8 @@ namespace DataAccessTracing.Formatting
             // FROM 句か、それより後か。
             public bool HasFrom { get; set; }
 
-            // FROM 句の中か。
+            // FROM 句の中か。カンマの直後の括弧が、テーブルを囲むかを判定するために使う。
+            // WHERE や ORDER BY などの中でも true のままだが、検出には影響しない。句の語と同じ名前のテーブル (FROM T Limit, ...) を、句の始まりと誤認しないよう、必要な句だけで false に戻す。
             public bool IsInFrom { get; set; }
 
             public bool HasSetOperator { get; set; }

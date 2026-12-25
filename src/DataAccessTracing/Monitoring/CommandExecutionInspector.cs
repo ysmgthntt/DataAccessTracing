@@ -125,37 +125,49 @@ namespace DataAccessTracing.Monitoring
             // 抑止された理由は飛ばし、同じコマンドテキストの別の理由を調べる。通知は最初の 1 つだけとする。
             foreach (var reason in result.Issues)
             {
-                if (TryNotify(reason))
-                    return;
+                if (suppression.IsSuppressed(info, reason))
+                    continue;
+                Notify(reason);
+                return;
             }
             // 位置指定では、名前ではなく順番で対応させるため、名前の場所は調べない。
             if (context.ParameterBindingMode is not (ParameterBindingMode.Named or ParameterBindingMode.NamedCaseSensitive)
-                || info.ParameterCollection is not { Count: > 0 })
+                || info.ParameterCollection is not { Count: > 0 } parameters)
                 return;
-            if (HasParameterNamedAny(result.UnusedNames.InStringLiterals) && TryNotify(CommandTextIssue.ParameterInStringLiteral))
+            // 抑止された理由のために、コマンドテキストから名前を探さない。
+            if (!suppression.IsReasonSuppressed(CommandTextIssue.ParameterInStringLiteral)
+                && TryNotifyUnusedName(CommandTextIssue.ParameterInStringLiteral, result.UnusedNames.InStringLiterals))
                 return;
-            if (HasParameterNamedAny(result.UnusedNames.InComments))
-                TryNotify(CommandTextIssue.ParameterInComment);
+            if (!suppression.IsReasonSuppressed(CommandTextIssue.ParameterInComment))
+                TryNotifyUnusedName(CommandTextIssue.ParameterInComment, result.UnusedNames.InComments);
 
-            bool TryNotify(CommandTextIssue reason)
+            void Notify(CommandTextIssue reason)
+                => context.TraceHandler.OnCommandTextIssueDetected(new CommandTextIssueDetails(info, reason));
+
+            bool TryNotifyUnusedName(CommandTextIssue reason, string[] names)
             {
-                if (suppression.IsSuppressed(info, reason))
+                if (!HasParameterNamedAny(names) || suppression.IsSuppressed(info, reason))
                     return false;
-                context.TraceHandler.OnCommandTextIssueDetected(new CommandTextIssueDetails(info, reason));
+                // ハンドラーが throw した後も、値が使われないパラメーターを調べられるよう、通知の前にパラメーターの一覧を保存する。
+                _ = info.ExpansionParameters;
+                Notify(reason);
                 return true;
             }
 
             // names のどれかが、登録済みのパラメーターの名前か。
+            // 'user@example.com' などのリテラルがあると実行のたびに照合するため、 ExpansionParameters や部分文字列を作らずに比べる。
             bool HasParameterNamedAny(string[] names)
             {
                 if (names.Length == 0)
                     return false;
 
-                foreach (ParameterInfo parameter in info.ExpansionParameters)
+                // foreach は列挙のたびに列挙子を割り当てるため、添字で回す。
+                for (int i = 0; i < parameters.Count; i++)
                 {
+                    string? parameterName = parameters[i].ParameterName;
                     foreach (var name in names)
                     {
-                        if (IsNameOf(parameter, name))
+                        if (IsNameOf(parameterName, name))
                             return true;
                     }
                 }
@@ -163,9 +175,10 @@ namespace DataAccessTracing.Monitoring
             }
 
             // 記号を付けずに登録した名前 (Dapper など) は、展開と同じく @ と : の後の名前に対応させる。
-            bool IsNameOf(ParameterInfo parameter, string name)
-                => string.Equals(name, parameter.ParameterName, context.ParameterNameComparison)
-                    || (name[0] is '@' or ':' && string.Equals(name.Substring(1), parameter.ParameterName, context.ParameterNameComparison));
+            bool IsNameOf(string? parameterName, string name)
+                => string.Equals(name, parameterName, context.ParameterNameComparison)
+                    || (name[0] is '@' or ':' && parameterName?.Length == name.Length - 1
+                        && string.Compare(name, 1, parameterName, 0, name.Length - 1, context.ParameterNameComparison) == 0);
         }
 #endif
 

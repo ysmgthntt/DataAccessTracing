@@ -60,11 +60,11 @@ namespace DataAccessTracing.Formatting
                         && IsSymbol(index + 1, '=')
                         && FollowsWithoutSpace(index + 1));
 
-            // 代入先の列名 (T.A や T.[A] を含む) を読む。 @x や $1 のような変数・パラメーターと、 :x の名前付きパラメーターは除く。
+            // 代入先の列名 (T.A や T.[A] を含む) を読む。 @x や $1 のような変数・パラメーターと、 :x や ?x の名前付きパラメーターは除く。
             bool TryReadColumnReference(ref int index, out string column)
             {
                 column = "";
-                if (index < _tokens.Count && _commandText[_tokens[index].Start] is '@' or '$' or ':')
+                if (index < _tokens.Count && _commandText[_tokens[index].Start] is '@' or '$' or ':' or '?')
                     return false;
                 return TryReadReference(ref index, out column);
             }

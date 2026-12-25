@@ -7,6 +7,7 @@ namespace DataAccessTracing.Formatting
     {
         // 数値 (符号と小数を含む) は decimal、文字列は引用符を含むテキスト、 TRUE / FALSE は bool として読む。
         // 修飾名の先頭の TRUE / FALSE (TRUE.A など) は、 TryReadReference と同じく識別子のためリテラルとしない。
+        // リテラルでなければ、呼び出し側が続けて列などとして読めるよう、 index を進めない。
         private bool TryReadLiteral(ref int index, out object? value)
         {
             value = null;
@@ -25,21 +26,22 @@ namespace DataAccessTracing.Formatting
                 return true;
             }
 
-            bool isNegative = IsSymbol(index, '-');
-            if (isNegative || IsSymbol(index, '+'))
-                index++;
-            if (!IsDigits(index))
+            int next = index;
+            bool isNegative = IsSymbol(next, '-');
+            if (isNegative || IsSymbol(next, '+'))
+                next++;
+            if (!IsDigits(next))
                 return false;
-            int start = _tokens[index].Start;
-            int length = _tokens[index].Length;
+            int start = _tokens[next].Start;
+            int length = _tokens[next].Length;
             int digitCount = length;
-            index++;
-            if (IsSymbol(index, '.') && FollowsWithoutSpace(index) && IsDigits(index + 1) && FollowsWithoutSpace(index + 1))
+            next++;
+            if (IsSymbol(next, '.') && FollowsWithoutSpace(next) && IsDigits(next + 1) && FollowsWithoutSpace(next + 1))
             {
-                int fractionLength = _tokens[index + 1].Length;
+                int fractionLength = _tokens[next + 1].Length;
                 length += 1 + fractionLength;
                 digitCount += fractionLength;
-                index += 2;
+                next += 2;
             }
             // decimal は 28 桁を超える数値を丸めることがあり、異なる数値を等しいとみなしてしまうため、リテラルとしない。
 #if !NETFRAMEWORK
@@ -48,6 +50,7 @@ namespace DataAccessTracing.Formatting
             if (digitCount > 28 || !decimal.TryParse(_commandText.Substring(start, length), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
 #endif
                 return false;
+            index = next;
             value = isNegative ? -number : number;
             return true;
         }
@@ -64,10 +67,8 @@ namespace DataAccessTracing.Formatting
         {
             bool TryReadOperand(ref int position, out string? reference, out object? literal)
             {
-                int next = position;
-                if (TryReadLiteral(ref next, out literal))
+                if (TryReadLiteral(ref position, out literal))
                 {
-                    position = next;
                     reference = null;
                     return true;
                 }

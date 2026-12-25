@@ -89,9 +89,12 @@ namespace DataAccessTracing.Formatting
 
             string[] ExceptOtherNames(List<string> names)
             {
-                names.RemoveAll(name => otherNames.Exists(other => string.Compare(name, 1, other, 1, name.Length, comparison) == 0));
+                names.RemoveAll(name => otherNames.Exists(other => EqualsWithoutPrefix(name, other)));
                 return names.ToArray();
             }
+
+            bool EqualsWithoutPrefix(string name, string other)
+                => name.Length == other.Length && string.Compare(name, 1, other, 1, name.Length - 1, comparison) == 0;
 
             // start から end の前までにある名前を加える。名前の区切りは、 CommandTextExpansion と同じ規則とする。
             void AddNames(List<string> names, int start, int end)

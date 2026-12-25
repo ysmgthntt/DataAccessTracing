@@ -85,6 +85,17 @@ namespace DataAccessTracing.Tests
         }
 
         [Fact]
+        public void DoesNotDetectConditionAfterLongNumberAsChainedComparison()
+        {
+            // 28 桁を超える数値はリテラルとして読まないため、続く AND や OR を値と読み違えないこと。
+            AssertNotDetected(
+                "SELECT A FROM T WHERE A = 100000000000000000000000000000 AND (B = 1) = TRUE",
+                "SELECT A FROM T WHERE A = 100000000000000000000000000000 AND -B = 1",
+                "SELECT A FROM T WHERE A < -100000000000000000000000000000 OR (B) = 1",
+                "SELECT A FROM T WHERE A = 1000000000000000000000000000.05 AND 'x' = N");
+        }
+
+        [Fact]
         public void DoesNotTreatPostgreSqlContainmentOperatorsAsChainedComparison()
         {
             // @ と # は名前に使える文字でもあるため、空白がなければ、前後の名前とつながった語になる。

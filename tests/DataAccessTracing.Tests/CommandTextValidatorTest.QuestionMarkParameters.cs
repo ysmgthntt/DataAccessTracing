@@ -44,7 +44,8 @@ namespace DataAccessTracing.Tests
             AssertReason(CommandTextIssue.ChainedComparison, ParameterBindingMode.Named, ["SELECT A FROM T WHERE 1 < ?a < 10"]);
             AssertUnreachableWhenClause(
                 "SELECT CASE WHEN A = ?a THEN 1 WHEN A = ?a THEN 2 END FROM T",
-                "SELECT CASE WHEN A > B + INTERVAL ?days DAY THEN 1 WHEN A > B + INTERVAL ?days DAY THEN 2 END FROM T");
+                "SELECT CASE WHEN A > B + INTERVAL ?days DAY THEN 1 WHEN A > B + INTERVAL ?days DAY THEN 2 END FROM T",
+                "SELECT CASE WHEN SUBSTRING(A FROM 1 FOR ?n) = 'x' THEN 1 WHEN SUBSTRING(A FROM 1 FOR ?n) = 'x' THEN 2 END FROM T");
             AssertJoinConditionWithoutJoinedTable("SELECT A FROM T JOIN U ON T.UId = U.Id JOIN V ON T.VId = U.Id AND T.B = ?b");
             AssertNotDetected(
                 "SELECT A FROM T ORDER BY ?base + A",
@@ -85,6 +86,38 @@ namespace DataAccessTracing.Tests
                 "SELECT A FROM T WHERE T.Data ?CASE WHEN B = 1 THEN 'x' WHEN B = 1 THEN 'y' END");
             // 内側の単純 CASE の WHEN の値 (1) を、外側の CASE の条件とみなさない。
             AssertNotDetected("SELECT CASE WHEN T.Data ?CASE B WHEN 1 THEN 'x' ELSE 'y' END THEN 1 END FROM T");
+        }
+
+        [Fact]
+        public void DetectsRepeatedWhenClauseWithJsonbOperator()
+        {
+            AssertUnreachableWhenClause(
+                "SELECT CASE WHEN T.Data ? 'a' THEN 1 WHEN T.Data ? 'a' THEN 2 END FROM T",
+                "SELECT CASE WHEN T.Data ? @key THEN 1 WHEN T.Data ? @key THEN 2 END FROM T",
+                "SELECT CASE WHEN T.Data ?| ARRAY['a', 'b'] THEN 1 WHEN T.Data ?| ARRAY['a', 'b'] THEN 2 END FROM T",
+                "SELECT CASE WHEN T.Data ?& ARRAY['a', 'b'] THEN 1 WHEN T.Data ?& ARRAY['a', 'b'] THEN 2 END FROM T");
+            AssertNotDetected("SELECT CASE WHEN T.Data ? 'a' THEN 1 WHEN T.Data ? 'b' THEN 2 END FROM T");
+        }
+
+        [Fact]
+        public void DoesNotDetectWhenClauseWithQuestionMarkAfterOtherWordsInPositionalMode()
+        {
+            // 値を書く位置と判定できない ? も、位置指定では、出てくる順に別の値が割り当てられるパラメーター。
+            AssertReason(null, ParameterBindingMode.Positional,
+            [
+                "SELECT CASE WHEN A SIMILAR TO ? THEN 1 WHEN A SIMILAR TO ? THEN 2 END FROM T",
+                "SELECT CASE WHEN A AT TIME ZONE ? > B THEN 1 WHEN A AT TIME ZONE ? > B THEN 2 END FROM T",
+                "SELECT CASE WHEN SUBSTRING(A FROM 1 FOR ?) = 'x' THEN 1 WHEN SUBSTRING(A FROM 1 FOR ?) = 'x' THEN 2 END FROM T",
+            ]);
+        }
+
+        [Fact]
+        public void DoesNotTreatQuestionMarkParameterAsColumnInSetClause()
+        {
+            // @p や :p と同じく、代入先がパラメーターの SQL (エラーになる) は対象としない。
+            AssertNotDetected(
+                "UPDATE T SET A = 1, ?p = ?p WHERE Id = 1",
+                "UPDATE T SET A = 1, ?p = 1, ?p = 2 WHERE Id = 1");
         }
 
         [Fact]

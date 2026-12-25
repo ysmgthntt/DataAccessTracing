@@ -53,7 +53,10 @@
                 "SELECT A FROM T LIMIT 20, 10",
                 "SELECT A FROM T LIMIT @skip, @take",
                 "SELECT A FROM T LIMIT ?, ?",
-                "SELECT A FROM T LIMIT :skip, :take");
+                "SELECT A FROM T LIMIT :skip, :take",
+                // カンマの後の副問い合わせは、テーブルではなく件数。
+                "SELECT A FROM T LIMIT 20, (SELECT B FROM U ORDER BY C LIMIT 1)",
+                "SELECT A FROM T WHERE B = 1 LIMIT @skip, (SELECT B FROM U ORDER BY C LIMIT 1)");
         }
 
         [Fact]
@@ -130,6 +133,9 @@
                 "WITH X AS (SELECT A FROM T) (SELECT A FROM X ORDER BY A) LIMIT 10 OFFSET 20",
                 "SELECT * FROM U JOIN (SELECT A FROM T ORDER BY A) X ON U.A = X.A LIMIT 10 OFFSET 20",
                 "SELECT * FROM U, (SELECT A FROM T ORDER BY A) X WHERE U.A = X.A LIMIT 10 OFFSET 20",
+                "SELECT * FROM U Limit, (SELECT A FROM T ORDER BY A) X LIMIT 10 OFFSET 20",
+                "SELECT * FROM U Offset, (SELECT A FROM T ORDER BY A) X LIMIT 20, 10",
+                "SELECT * FROM Window, (SELECT A FROM T ORDER BY A) X LIMIT 20, 10",
                 "SELECT * FROM (SELECT A FROM T ORDER BY A) X JOIN LATERAL (SELECT B FROM U WHERE U.A = X.A) Y ON TRUE LIMIT 10 OFFSET 20",
                 "WITH X AS (SELECT A FROM T ORDER BY A) SELECT * FROM X LIMIT 10 OFFSET 20",
                 "WITH X AS MATERIALIZED (SELECT A FROM T ORDER BY A) SELECT * FROM X LIMIT 10 OFFSET 20",

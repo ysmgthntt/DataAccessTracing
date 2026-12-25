@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using DataAccessTracing.Diagnostics;
+using DataAccessTracing.Tests.Mocks;
 
 namespace DataAccessTracing.Tests
 {
@@ -203,6 +204,65 @@ namespace DataAccessTracing.Tests
                 GetNotifiedIssues(commandText, ["@name", "@id"], suppressedIssues: [CommandTextIssue.MissingWhereClause, CommandTextIssue.ParameterInStringLiteral]));
             Assert.Empty(GetNotifiedIssues(commandText, ["@name", "@id"],
                 suppressedIssues: [CommandTextIssue.MissingWhereClause, CommandTextIssue.ParameterInStringLiteral, CommandTextIssue.ParameterInComment]));
+            Assert.Empty(GetNotifiedIssues(commandText, ["@name"],
+                suppressedIssues: [CommandTextIssue.MissingWhereClause, CommandTextIssue.ParameterInStringLiteral]));
+        }
+
+        [Fact]
+        public void CommandTextValidationKeepsParametersAfterThrowingForUnusedParameterName()
+        {
+            static void AssertParametersKept(CommandTextIssue expected, string commandText)
+            {
+                TestParameterCollection parameters =
+                [
+                    new TestParameter { ParameterName = "@other", Value = 1 },
+                    new TestParameter { ParameterName = "@id", Value = 2 },
+                ];
+                var info = CreateCommandExecutionInfo(commandText, CommandType.Text, parameters,
+                    nameof(CommandTextValidationKeepsParametersAfterThrowingForUnusedParameterName), new DefaultDataAccessTraceHandler(), false,
+                    isCommandTextValidationEnabled: true);
+
+                var ex = Assert.Throws<CommandTextIssueException>(() =>
+                {
+                    using (info.GetDisposer())
+                        info.Begin();
+                });
+
+                // 実行終了後も、値が使われないパラメーターを調べられること。
+                Assert.Equal(expected, ex.Reason);
+                Assert.Equal(new object?[] { 1, 2 }, ex.ExecutionInfo.GetParameters().Select(parameter => parameter.Value));
+            }
+
+            AssertParametersKept(CommandTextIssue.ParameterInStringLiteral, "SELECT A FROM T WHERE B = @other AND N = '@id'");
+            AssertParametersKept(CommandTextIssue.ParameterInComment, "SELECT A FROM T WHERE B = @other -- all rows AND Id = @id");
+        }
+
+        [Fact]
+        public void CommandTextValidationDoesNotKeepParametersWhenUnusedParameterNameIsSuppressed()
+        {
+            static CommandExecutionInfo CreateInfo(params string[] suppressedHashes)
+            {
+                TestParameterCollection parameters = [new TestParameter { ParameterName = "@id", Value = 1 }];
+                return CreateCommandExecutionInfo("SELECT A FROM T WHERE N = '@id'", CommandType.Text, parameters,
+                    nameof(CommandTextValidationDoesNotKeepParametersWhenUnusedParameterNameIsSuppressed), new DefaultDataAccessTraceHandler(), false,
+                    isCommandTextValidationEnabled: true, validationSuppressedCommandTextHashes: suppressedHashes);
+            }
+
+            var info = CreateInfo(CreateInfo().CommandTextHash);
+            using (info.GetDisposer())
+                info.Begin();
+
+            // 通知しない場合は、実行のたびにパラメーターの一覧を作らないこと (保存した一覧がなければ、実行終了後は空になる)。
+            Assert.Empty(info.GetParameters());
+        }
+
+        [Fact]
+        public void CommandTextValidationIgnoresParameterWithoutName()
+        {
+            const string commandText = "SELECT A FROM T WHERE N = '@name'";
+
+            Assert.Empty(GetNotifiedIssues(commandText, [null!, ""]));
+            Assert.Equal(new[] { CommandTextIssue.ParameterInStringLiteral }, GetNotifiedIssues(commandText, [null!, "", "name"]));
         }
     }
 }

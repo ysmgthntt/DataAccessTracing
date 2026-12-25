@@ -49,6 +49,13 @@ namespace DataAccessTracing.Formatting
                 return false;
             }
 
+            // 名前のないパラメーターの ? か。
+            // IsQuestionMarkParameter は、 SIMILAR TO ? のように判定できない位置の ? を jsonb の演算子とみなす。
+            // 位置指定では ? がすべてパラメーターのため、別の値の WHEN 句を同じ条件と誤認しないよう、位置によらずパラメーターとする。
+            bool IsUnnamedParameter(int index)
+                => IsSymbol(index, '?')
+                    && (_bindingMode == ParameterBindingMode.Positional || (IsQuestionMarkParameter(index) && !IsParameterName(index + 1)));
+
             // 同じ字面でも、 WHEN 句ごとに別の値になることがある条件か。
             // 名前のない ? と OraclePositional の :p には、出てくる順に別の値が割り当てられる。 MySQL のユーザー変数への代入 (@r := @r + 1) は、評価するたびに変数の値を変える。
             // 引数に列のない関数は、値の変わらない関数ならどの行でも同じ値になり、条件に書く意味がほとんどないため、乱数のように値の変わる関数とみなす。
@@ -57,7 +64,7 @@ namespace DataAccessTracing.Formatting
             {
                 for (int i = start; i < end; i++)
                 {
-                    if ((IsSymbol(i, '?') && !IsParameterName(i + 1)) || (IsSymbol(i, ':') && _bindingMode == ParameterBindingMode.OraclePositional)
+                    if (IsUnnamedParameter(i) || (IsSymbol(i, ':') && _bindingMode == ParameterBindingMode.OraclePositional)
                         || (IsSymbol(i, ':') && IsSymbol(i + 1, '=') && FollowsWithoutSpace(i + 1))
                         || (MatchesText(_tokens[i], "DBMS_RANDOM") && IsSymbol(i + 1, '.')) || IsFunctionWithoutColumn(i))
                         return true;
